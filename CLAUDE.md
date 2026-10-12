@@ -105,7 +105,7 @@
 - โควตา Claude Pro จำกัด: ทำทีละงานเล็ก ๆ ไม่ต้องอ่านทั้งโปรเจกต์ถ้าไม่จำเป็น และสรุปผลให้กระชับ
 - ใช้ git แล้ว (12 ต.ค. 2026, repo ในเครื่องเท่านั้น ยังไม่มี remote, branch `main`) ติดตั้งผ่าน winget ที่ `%LOCALAPPDATA%\Programs\Git\cmd\git.exe`
   (เทอร์มินัลเก่าอาจยังไม่เจอคำสั่ง `git` ให้เปิดใหม่ หรือเรียกด้วย path เต็ม) ตั้ง user เฉพาะ repo นี้ (`soc-validator-app` / `chalita_ka@dtgo.com`) และ `core.autocrlf=false` (ห้ามเปิด เพราะโปรเจกต์ตั้งใจใช้ CRLF/LF ต่างกันตามไฟล์)
-  `.gitignore` กัน `.env`, `*.db`, `backups/`, `datafortest/`, PDF/CSV/XLSX ห้ามใช้ `git add -f` กับไฟล์เหล่านี้
+  `.gitignore` กัน `.env`, `*.db`, `backups/`, PDF/CSV/XLSX ห้ามใช้ `git add -f` กับไฟล์เหล่านี้
   วิธี commit: รัน `python smoke_test.py` ให้ผ่านก่อน -> `git status` -> `git add -A` -> `git commit -m "ข้อความสั้น ๆ"` (commit เมื่อผู้ใช้สั่งเท่านั้น); ย้อนไฟล์เดียว: `git restore ชื่อไฟล์`
   โฟลเดอร์ `.git` อยู่ใน OneDrive อาจซิงก์แล้วเสียหายได้ ถ้าเจอปัญหาให้ย้ายโปรเจกต์ไปไว้นอก OneDrive; git ในเครื่องไม่ใช่การสำรองข้อมูล ควรคัดลอกโฟลเดอร์ไปที่อื่นเป็นครั้งคราว
   โปรเจกต์อยู่ใน OneDrive ของบริษัท ก่อนแก้ครั้งใหญ่ให้เตือนให้ copy โฟลเดอร์สำรอง

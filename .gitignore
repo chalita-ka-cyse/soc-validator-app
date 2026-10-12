@@ -5,7 +5,6 @@
 *.db-shm
 *.sqlite
 backups/
-datafortest/
 *.pdf
 *.csv
 *.xlsx
