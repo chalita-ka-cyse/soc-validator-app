@@ -128,8 +128,8 @@
 ## สถานะปัจจุบัน
 - `python smoke_test.py` ผ่านทั้งหมด 184 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
-  โฟลเดอร์ `backups` ในโฟลเดอร์โปรเจกต์ (OneDrive) เป็นสำเนาข้อมูลจริงที่เกิดโดยไม่ตั้งใจ รอเจ้าของลบเอง
-  ไฟล์เดิมในโฟลเดอร์โปรเจกต์เปลี่ยนชื่อเป็น `vendor_incidents.OLD_use_local_copy.db` (ข้อมูล ณ 9 ต.ค. 13:50 ห้ามใช้ ลบได้เมื่อเจ้าของมั่นใจ) และมีไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` ที่เจ้าของสั่งเก็บไว้
+  (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
+  ยังมีไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` ในโฟลเดอร์โปรเจกต์ ที่เจ้าของสั่งเก็บไว้
   ถ้าจะรันสคริปต์ที่แตะ DB ต้องรันจากโฟลเดอร์โปรเจกต์ เพื่อให้อ่าน `.env` เจอ
 - **DB จริงมีข้อมูลแล้ว** (นำเข้าเมื่อ 5-6 ต.ค. 2026 ตอนนั้น 262 เคส ปัจจุบัน 284 เคส) จาก PDF โฟลเดอร์ Sep 224 ไฟล์ + Oct 38 ไฟล์ ใช้เวลา ~2.5 ชม. + ~18 นาที (ทำทีละ 2 ไฟล์)
   เติม Vendor Severity / สถานะ / SLA vendor / ชื่อเหตุการณ์จากไฟล์ Export แล้ว มีเคสติดธง `needs_review` ราว 139 เคส (ส่วนใหญ่ไม่พบชื่อเครื่อง)
@@ -159,10 +159,8 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 1. SLA จริงและ MTTR จากเวลารับทราบ->ปิดงาน (เคสที่ปิดจาก vendor ยังไม่มีเวลา ต้องกรอกหรือข้ามเคสพวกนั้น) และกฎระเบียบ "Medium แก้ไม่ได้ใน 24 ชม. ให้ยกเป็น High" (SLA นับตั้งแต่รับทราบ)
    + ต้องถาม vendor ว่าคอลัมน์ SLA ใน Export หมายถึงอะไร แล้วค่อยทำการ์ด SLA ใน Executive
 2. (เสร็จแล้ว 12 ต.ค. 2026: ป้าย FP ใน Tab 1 เป็นสีเหลือง "รอตรวจสอบ" เมื่อติดธง `needs_review` ยังไม่ได้ดูหน้าตาจริงในเบราว์เซอร์; และ FP ที่ vendor ประเมิน Medium/High/Critical ติดธงทั้งหมด เดิมเฉพาะ High/Critical)
-2.5 **ตรวจ keyword ของ Verdict (`VERDICT_POLICY_KEYWORDS`)**: ระบบตัดสิน TP เฉพาะชื่อ policy ที่ตรง keyword 6 คำ ที่เหลือเป็น FP ทั้งหมด (fail-open)
-   ผลสรุปจาก DB จริง 12 ต.ค. 2026 พบ policy ที่น่าสงสัยว่าควรเป็น TP แต่ถูกตัดเป็น FP: Possible NTLM Password Spraying, Suspicious NoFilter PrivEsc Attack Behavior Analytic,
-   Log Clearing Analytics, MS Exchange UM spawning suspicious, Scheduled Task with Password Content, Multiple Lockouts, Mass User Password Reset, Remote interactive logon to domain controller by non-admin
-   รอเจ้าของตัดสินว่าจะเพิ่ม keyword ใดบ้าง แล้วนำเข้าซ้ำ `--force` ครั้งเดียวหลังสิ้นเดือน ต.ค.
+2.5 (ปิดแล้ว 12 ต.ค. 2026: เจ้าของตรวจ policy ที่ตกเป็น FP ทั้งหมดใน DB จริงแล้ว ยืนยันว่าเป็น False Positive จริง **ไม่ต้องเพิ่ม keyword** `VERDICT_POLICY_KEYWORDS` คงเดิม)
+   หมายเหตุ: ระบบตัดสิน TP เฉพาะชื่อ policy ที่ตรง keyword 6 คำ ที่เหลือเป็น FP โดยปริยาย (fail-open) ถ้า vendor เพิ่ม policy ใหม่ ควรตรวจชื่อ policy ใหม่เป็นครั้งคราว
 3. (เสร็จแล้ว 9 ต.ค. 2026: ติดธงเมื่อ FP แต่ log กล่าวถึง Domain Controller)
 4. Parser: กรองค่าที่เป็นชื่อช่องหลุดเป็น hostname/user (เช่น "Device Hostname", "Violator ID", "Process", "Sourceusername") อัตโนมัติ
 5. Threat Intel ของการวิเคราะห์เคส: cache IP ซ้ำข้ามไฟล์ และหมุนใช้หลาย key (IP Quick Check มี cache ในหน่วยความจำ 1 ชม. แล้ว แต่ยังใช้ key แรกเท่านั้น)
@@ -173,7 +171,7 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 9.5 ผลตรวจโปรเจกต์ที่ยังไม่ได้แก้ (9 ต.ค. 2026): (ก) log ดิบถูกส่งไป OpenRouter/DeepSeek ทั้งก้อน (ฝ่ายความปลอดภัยของบริษัทอนุมัติแล้ว เจ้าของยืนยัน 9 ต.ค. 2026 ไม่ต้องเปลี่ยน) แต่ยังเหลือ prompt injection จาก log
     (ไฟล์ DB สำรอง `vendor_incidents.backup_before_policy_names_20261006_102940.db` เจ้าของสั่งเก็บไว้ ห้ามลบ/ย้าย; นำเข้าซ้ำ `--force` ให้รอหลังสิ้นเดือน ต.ค. 2026 ตามเดิม)
     (ข) (แก้แล้ว 9 ต.ค. 2026: กฎ Verdict ค้นเฉพาะชื่อ policy และ IP อย่างเดียวติดธงแทน) ที่ยังเหลือ: เกณฑ์ AbuseIPDB `total_reports >= 5` ไม่ดูคะแนน/อายุ ใช้แค่ติดธง
-    (ค) (ย้าย DB ออกนอก OneDrive + WAL + สำรองอัตโนมัติ เสร็จแล้ว 9 ต.ค. 2026) ที่ยังเหลือ: `.env` ยังอยู่ใน OneDrive, ไฟล์ `.OLD_use_local_copy.db` และไฟล์สำรองเก่าในโฟลเดอร์โปรเจกต์ยังมีข้อมูลจริง,
+    (ค) (ย้าย DB ออกนอก OneDrive + WAL + สำรองอัตโนมัติ เสร็จแล้ว 9 ต.ค. 2026) ที่ยังเหลือ: `.env` ยังอยู่ใน OneDrive (เจ้าของสั่ง 12 ต.ค. 2026 ว่ายังไม่ต้องย้าย), ไฟล์สำรองเก่า `backup_before_policy_names` ในโฟลเดอร์โปรเจกต์ยังมีข้อมูลจริง,
     ไฟล์สำรองรายวันอยู่ดิสก์เดียวกับ DB (ควรคัดลอกไปที่อื่นเป็นครั้งคราว), และป้องกัน prompt injection ทำแล้ว (system/user แยก + ล้างข้อความ + ตรวจคำตอบ AI/MITRE)
     (ง) (EasyOCR lazy load แล้ว; History แยก 3 ไฟล์ + API compact/แบ่งช่วงแล้ว แต่ตารางประวัติยังกรอง/ค้นหาฝั่งหน้าเว็บจากข้อมูลทั้งหมด ยังไม่ได้ย้ายไปกรองฝั่งเซิร์ฟเวอร์) อัปโหลดไม่จำกัดขนาด/ชนิดไฟล์, ใช้ CDN (Tailwind/Chart.js/html2pdf) ต้องมีอินเทอร์เน็ต, ยังไม่มี pytest ทดสอบ parser
 10. (เสร็จแล้ว: ติดตั้ง Node.js แล้ว) ถ้าต้องการตรวจหน้าเว็บจริงอัตโนมัติ ให้พิจารณา Playwright
