@@ -14,6 +14,7 @@
   6. frontend: มีองค์ประกอบ/ฟังก์ชันครบ, ไม่มีตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ไม่ซ้ำ,
      และ node --check ถ้าเครื่องมี Node.js (ถ้าไม่มี จะข้ามและแจ้งไว้ เพราะเทสนี้รันโค้ด JS ไม่ได้)
   7. line ending ของไฟล์โปรเจกต์ไม่ปนกัน (CRLF + LF ในไฟล์เดียว)
+  8. git: .gitignore กันไฟล์ลับ (.env, *.db, backups/, PDF) และ repo ตั้ง core.autocrlf=false
 
 รันที่โฟลเดอร์โปรเจกต์ (ข้าง main.py):   python smoke_test.py
 ผ่านหมดจะขึ้น ✅ ทุกบรรทัด ถ้ามี ❌ แปลว่าไฟล์บางตัวไม่ตรงเวอร์ชันกัน
@@ -901,6 +902,21 @@ def main():
         if crlf and raw.count(b"\n") - crlf:
             mixed.append(rel)
     check("ไฟล์โปรเจกต์ไม่มี line ending ปนกัน (CRLF + LF)", not mixed, f"ปนกัน: {mixed}")
+
+    # --- git: .gitignore ต้องกันไฟล์ลับ/ข้อมูลจริง และห้ามให้ git แปลง line ending ---
+    gi_path = os.path.join(BASE, ".gitignore")
+    gi = open(gi_path, encoding="utf-8").read().splitlines() if os.path.isfile(gi_path) else []
+    gi = {ln.strip() for ln in gi if ln.strip() and not ln.strip().startswith("#")}
+    need = {".env", "*.db", "backups/", "*.pdf"}
+    check("git: .gitignore กันไฟล์ลับและข้อมูลจริง (.env, *.db, backups/, *.pdf)", need <= gi,
+          f"ขาด: {sorted(need - gi)}")
+    cfg_path = os.path.join(BASE, ".git", "config")
+    if os.path.isfile(cfg_path):
+        cfg = open(cfg_path, encoding="utf-8", errors="ignore").read().lower().replace(" ", "")
+        check("git: ตั้ง core.autocrlf=false (กัน git แปลง CRLF/LF ที่โปรเจกต์ตั้งใจใช้ต่างกัน)",
+              "autocrlf=false" in cfg)
+    else:
+        print("ℹ️ ข้ามการตรวจค่า git (ไม่พบโฟลเดอร์ .git)")
 
     print("\n" + ("🎉 ผ่านทุกข้อ ชุดไฟล์เข้ากันครบ" if failures == 0 else f"⚠️ ไม่ผ่าน {failures} ข้อ"))
     sys.exit(1 if failures else 0)
