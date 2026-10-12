@@ -203,6 +203,11 @@ html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-ro
 
 /* หัวข้อกราฟ Top MITRE ATT&CK Tactics: ม่วง Amethyst #7A70BA ของแท่งกราฟ (chartTheme().bar ใน config.js) ตัวหนังสือเล็กจึงใช้เฉดอ่อน/เข้มกว่าเล็กน้อยให้อ่านชัด */
 .mitre-title { color: #9b92d4; }
+/* ตัวเลขการ์ด "ปิดงานแล้ว" ใน Executive: ม่วงชุดเดียวกับ Amethyst (Dark = เฉดอ่อนเท่าหัวข้อ MITRE, Light = Amethyst #7A70BA ตัวใหญ่) */
+.exec-num-purple { color: #9b92d4; }
+html.light .exec-num-purple { color: #7a70ba; }
+html .cyber-panel.exec-border-purple { border-color: var(--b700); }
+html.light .cyber-panel.exec-border-purple { border-color: #7a70ba; }
 /* การ์ด Recommended สี "ขาว": Dark = กรอบ/ตัวหนังสือสีขาว, Light = กรอบ/หัวข้อสีดำบนพื้นขาว */
 .dash-card-white { background-color: rgb(255 255 255 / 0.06); border-color: rgb(241 245 249 / 0.7); color: #f1f5f9; }
 .dash-title-white { color: #ffffff; }

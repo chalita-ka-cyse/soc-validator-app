@@ -485,13 +485,34 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
     const kpis = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
             ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700', items.length, 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
-            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-red-800/70', severeNow, 'text-red-400', 'Critical + High',
+            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-red-800/70', severeNow, 'text-orange-400', 'Critical + High',
                 `<div class="text-xs text-slate-400 mt-1">Critical ${cur.critical} · High ${cur.high}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
-            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'border-emerald-800/70', `${closedNow.text}%`, 'text-emerald-400', 'ปิดงานแล้ว',
+            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'exec-border-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
                 `<div class="text-xs text-slate-400 mt-1">${closedNow.closed} จาก ${closedNow.counted} Ticket</div>${pctExtra}`)}
             ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-amber-800/70', needReview, 'text-amber-400', 'รอ Analyst ตรวจสอบ',
                 '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
         </div>`;
+
+    // สัดส่วน True Positive / False Positive ของ Ticket ทั้งเดือน (Verdict สุดท้าย = override_verdict || verdict) ไม่ขึ้นกับว่าระบุ Severity ได้หรือไม่
+    const vStats = its => {
+        const tp = its.filter(it => (it.override_verdict || it.verdict) === 'True Positive').length;
+        const fp = its.filter(it => (it.override_verdict || it.verdict) === 'False Positive').length;
+        return { tp, fp, other: its.length - tp - fp, total: its.length };
+    };
+    const vNow = vStats(items);
+    const vPrev = vStats(prevItems);
+    const vPctExtra = (n, nPrev, cls) => {
+        if (!vPrev.total) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
+        const d = Math.round((n / vNow.total) * 100) - Math.round((nPrev / vPrev.total) * 100);
+        return `<div class="text-xs ${cls} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${execPctText(nPrev, vPrev.total)}%)</div>`;
+    };
+    const verdictKpis = vNow.total ? `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
+            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-red-800/70', `${execPctText(vNow.tp, vNow.total)}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
+                `<div class="text-xs text-slate-400 mt-1">${vNow.tp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.tp, vPrev.tp, 'text-red-400')}`)}
+            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-emerald-800/70', `${execPctText(vNow.fp, vNow.total)}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
+                `<div class="text-xs text-slate-400 mt-1">${vNow.fp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.fp, vPrev.fp, 'text-emerald-400')}`)}
+        </div>` : '';
 
     const unknownNote = unknownSev > 0
         ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3">⚠️ มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)</div>` : '';
@@ -509,6 +530,7 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
             </div>
             <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
             ${kpis}
+            ${verdictKpis}
             ${unknownNote}
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 ${execChartPanel('lg:col-span-4', 'สัดส่วนตามระดับความรุนแรง', 'Severity ของ Ticket ทั้งเดือน', 'execChartSeverity', countedTotal > 0)}

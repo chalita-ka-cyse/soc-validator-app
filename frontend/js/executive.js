@@ -86,6 +86,13 @@ function execGoToReview() {
     filterHistoryTable();
 }
 
+// คลิกการ์ด True Positive / False Positive: ไป Tab 3 เฉพาะ Ticket ของเดือนที่เลือกที่มี Verdict สุดท้ายตามนั้น (ทุกระดับ Severity)
+function execGoToVerdict(verdict) {
+    execGoToHistory('');
+    document.getElementById('verdictSelectFilter').value = verdict;
+    filterHistoryTable();
+}
+
 // คลิกชื่อเหตุการณ์ในตาราง Top 5: ไป Tab 3 เฉพาะเคสของเหตุการณ์นั้น (ระดับ Vendor Severity ของส่วนนั้น + เดือนที่เลือก)
 function execGoToEvent(sevLabel, ref) {
     const name = execEventNames[ref];
