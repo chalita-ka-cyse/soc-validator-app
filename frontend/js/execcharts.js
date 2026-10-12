@@ -1,0 +1,559 @@
+// =========================================================
+// 📊 EXECUTIVE CHARTS MODULE (js/execcharts.js) - มุมมองกราฟของ Tab 4
+// มุมมอง "ภาพรวมผู้บริหาร": การ์ดตัวเลขเทียบเดือนก่อน + กราฟ 6 อัน (นับตาม Vendor Severity เหมือนมุมมองรายละเอียด)
+// ใช้ข้อมูลและฟังก์ชันร่วมกับ executive.js (execAllItems, execBucketOf, execGoToHistory ฯลฯ) ไม่ดึงข้อมูลเพิ่ม
+// ชื่อเหตุการณ์/ระบบมาจาก log: ใส่ใน HTML ต้องผ่าน escapeHtml, ส่งให้กราฟเป็นข้อความล้วน, ห้ามฝังลงใน onclick
+// =========================================================
+
+const EXEC_SEV_COLORS = { critical: '#ef4444', high: '#f97316', medium: '#facc15', low: '#10b981' };
+const EXEC_STATUS_DEFS = [
+    { key: 'closed', label: 'ปิดแล้ว', color: '#10b981' },
+    { key: 'in_progress', label: 'กำลังดำเนินการ', color: '#f59e0b' },
+    { key: 'pending', label: 'รอดำเนินการ', color: '#94a3b8' }
+];
+const EXEC_COMPARE_DEFAULT = 2;   // จำนวนเดือนที่เทียบ รวมเดือนที่เลือก (ค่าจากตัวเลือก "เปรียบเทียบ" บนหัวแท็บ; เดือนแรกๆ ที่ไม่มีข้อมูลถูกตัดทิ้ง)
+const EXEC_LABEL_MAX = 34;       // ตัดชื่อยาวบนแกนกราฟ (ชื่อเต็มอยู่ใน tooltip)
+
+let execChartInstances = {};
+let execChartState = null;   // ข้อมูลที่เตรียมไว้ของเดือนที่แสดง ใช้วาดกราฟใหม่ตอนเปลี่ยนธีม / ส่งออก PDF
+let execShowValues = true;   // ปุ่ม "แสดงตัวเลข" บนกราฟ (จำค่าไว้ในเบราว์เซอร์)
+try { if (localStorage.getItem('soc_exec_values') === '0') execShowValues = false; } catch (e) { /* ไม่จำค่าก็ใช้ได้ */ }
+let execForceValues = false; // บังคับแสดงตัวเลขตอนส่งออก PDF (บนกระดาษเลื่อนเมาส์ดูไม่ได้)
+const execLabelSpec = {};    // วิธีใส่ตัวเลขของแต่ละกราฟ (คีย์ = id ของ canvas) อ่านโดยปลั๊กอิน execValueLabelsPlugin
+
+// ---------- สลับมุมมอง / ปุ่ม ----------
+function execSetView(view) {
+    execView = view === 'detail' ? 'detail' : 'charts';
+    renderExecutiveReport();
+}
+
+function execUpdateViewButtons() {
+    const base = 'px-3 py-1 rounded border font-mono text-xs transition-colors ';
+    const on = 'bg-sky-900/60 border-sky-700 text-sky-200';
+    const off = 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700';
+    const btnCharts = document.getElementById('execViewBtnCharts');
+    const btnDetail = document.getElementById('execViewBtnDetail');
+    const btnPdf = document.getElementById('execPdfBtn');
+    if (btnCharts) btnCharts.className = base + (execView === 'charts' ? on : off);
+    if (btnDetail) btnDetail.className = base + (execView === 'detail' ? on : off);
+    if (btnPdf) btnPdf.className = base + off + (execView === 'charts' ? '' : ' hidden');
+    const btnVals = document.getElementById('execValuesBtn');
+    if (btnVals) btnVals.className = base + (execShowValues ? on : off) + (execView === 'charts' ? '' : ' hidden');
+    const compareWrap = document.getElementById('execCompareWrap');
+    if (compareWrap) compareWrap.classList.toggle('hidden', execView !== 'charts');
+}
+
+function execToggleValues() {
+    execShowValues = !execShowValues;
+    try { localStorage.setItem('soc_exec_values', execShowValues ? '1' : '0'); } catch (e) { /* ไม่จำค่าก็ใช้ได้ */ }
+    execUpdateViewButtons();
+    execRedrawCharts();
+}
+
+// ---------- ตัวช่วยคำนวณ ----------
+function execShiftMonth(ym, delta) {
+    const [y, m] = ym.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function execMonthShort(ym) {
+    const [y, m] = ym.split('-');
+    return `${(EXEC_MONTHS[parseInt(m, 10) - 1] || m).slice(0, 3)} ${y}`;
+}
+
+function execCountByBucket(items) {
+    const c = { critical: 0, high: 0, medium: 0, low: 0 };
+    items.forEach(it => { const b = execBucketOf(it); if (b) c[b]++; });
+    return c;
+}
+
+// ข้อความเปอร์เซ็นต์ปิดงาน: ไม่ปัดขึ้นเป็น 100% ถ้ายังปิดไม่ครบ (252 จาก 253 = 99.6% ไม่ใช่ 100%) ใกล้ 0 หรือ 100 แสดงทศนิยม 1 ตำแหน่ง (ปัดลง)
+function execPctText(part, total) {
+    if (!total) return '0';
+    if (part >= total) return '100';
+    const p = (part / total) * 100;
+    return (p >= 99 || (p < 1 && part > 0)) ? String(Math.floor(p * 10) / 10) : String(Math.round(p));
+}
+
+// สัดส่วนปิดงาน นับเฉพาะเคสที่ระบุระดับความรุนแรงได้ (ให้ตรงกับการ์ดสถานะในมุมมองรายละเอียด)
+function execClosedStats(items) {
+    const counted = items.filter(it => execBucketOf(it));
+    const closed = counted.filter(it => execStatusOf(it) === 'closed').length;
+    return { counted: counted.length, closed, pct: counted.length ? Math.round((closed / counted.length) * 100) : 0, text: execPctText(closed, counted.length) };
+}
+
+function execDeltaHtml(cur, prev, upIsBad) {
+    if (!prev) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
+    const diff = cur - prev;
+    if (diff === 0) return `<div class="text-xs text-slate-400 mt-1">เท่าเดือนก่อน (${prev} Ticket)</div>`;
+    const pct = Math.round((Math.abs(diff) / prev) * 100);
+    const bad = (diff > 0) === upIsBad;
+    return `<div class="text-xs ${bad ? 'text-red-400' : 'text-emerald-400'} mt-1">${diff > 0 ? '▲' : '▼'} ${pct}% จากเดือนก่อน (${prev} Ticket)</div>`;
+}
+
+// จัดกลุ่มเคสตามชื่อ (เหตุการณ์ / ระบบ) แยกจำนวนตามระดับ เอา Top N; nameOf คืนค่าว่าง = ไม่ระบุ (นับแยก)
+function execGroupBySeverity(buckets, nameOf) {
+    const map = new Map();
+    let missing = 0;
+    EXEC_SEVERITIES.forEach(s => buckets[s.key].forEach(it => {
+        const name = nameOf(it);
+        if (!name) { missing++; return; }
+        const key = name.toLowerCase();
+        if (!map.has(key)) map.set(key, { name, total: 0, sev: { critical: 0, high: 0, medium: 0, low: 0 } });
+        const g = map.get(key);
+        g.total++;
+        g.sev[s.key]++;
+    }));
+    const rows = [...map.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)).slice(0, EXEC_TOP_N);
+    return { rows, missing };
+}
+
+// คลิกจุดบนกราฟรายวัน: ไป Tab 3 เฉพาะวันนั้น (และระดับที่คลิก)
+function execGoToDay(sevLabel, day) {
+    const ym = document.getElementById('execMonthSelect').value;
+    if (!ym) return;
+    execGoToHistory(sevLabel);
+    const dd = `${ym}-${String(day).padStart(2, '0')}`;
+    document.getElementById('startDateFilter').value = dd;
+    document.getElementById('endDateFilter').value = dd;
+    filterHistoryTable();
+}
+
+// ไปดู Ticket ทุกระดับของเดือนที่ระบุใน Tab 3 โดยไม่เปลี่ยนเดือนที่เลือกไว้ใน Tab Executive (execGoToHistory อ่านเดือนจากช่องเลือกเดือน จึงสลับค่าชั่วคราว)
+function execGoToMonthHistory(ym) {
+    const select = document.getElementById('execMonthSelect');
+    if (!select || ![...select.options].some(o => o.value === ym)) return;   // เดือนที่ไม่มีข้อมูลเลยไม่มีให้ดู
+    const previous = select.value;
+    select.value = ym;
+    execGoToHistory('');
+    select.value = previous;
+}
+
+// ---------- ตัวช่วยกราฟ ----------
+function execChartScales(stacked, horizontal) {
+    const t = chartTheme();
+    const tick = { color: t.tick, font: { family: 'JetBrains Mono', size: chartFontSize() } };
+    const cat = { stacked, grid: { display: false }, ticks: horizontal ? { ...tick, autoSkip: false } : tick };
+    const val = { stacked, beginAtZero: true, grace: '12%', grid: { color: t.grid }, ticks: { ...tick, precision: 0 } };
+    return horizontal ? { x: val, y: cat } : { x: cat, y: val };
+}
+
+function execLegend() {
+    return {
+        position: 'bottom',
+        labels: {
+            color: chartTheme().label,
+            font: { family: 'JetBrains Mono', size: chartFontSize() },
+            usePointStyle: true, pointStyle: 'rect', boxWidth: 10, boxHeight: 10, padding: 15
+        }
+    };
+}
+
+function execMakeChart(id, config) {
+    const canvas = document.getElementById(id);
+    if (!canvas) return;
+    if (config.type === 'bar') {   // จำกัดความหนาแท่ง ไม่ให้อ้วนเมื่อมีข้อมูลน้อย (กรอบกราฟยังสูงเท่าเดิม)
+        const horizontal = (config.options || {}).indexAxis === 'y';
+        const stacked = !!(((config.options || {}).scales || {}).x || {}).stacked;
+        config.data.datasets.forEach(ds => { ds.maxBarThickness = horizontal ? 30 : (stacked ? 48 : 28); });
+    }
+    if (execChartInstances[id]) execChartInstances[id].destroy();
+    config.options = Object.assign({
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,   // วาดทันที (ส่งออก PDF ไม่ติดกราฟที่ยังวาดไม่เสร็จ)
+        devicePixelRatio: chartDpr()   // วาดละเอียดอย่างน้อย 2 เท่า ตัวอักษรบนกราฟจะไม่เบลอ
+    }, config.options);
+    config.plugins = (config.plugins || []).concat([execValueLabelsPlugin]);
+    execChartInstances[id] = new Chart(canvas, config);
+}
+
+function execDestroyCharts() {
+    Object.values(execChartInstances).forEach(c => c.destroy());
+    execChartInstances = {};
+}
+
+// ---------- ตัวเลขบนกราฟ (ปลั๊กอินเล็กๆ ของเราเอง ไม่ใช้ไลบรารีเพิ่ม) ----------
+// ใส่เฉพาะตัวเลขสำคัญ: ซ่อนค่า 0 และช่วงที่เล็กเกินจะอ่านออก ส่วนรายละเอียดทั้งหมดยังดูได้ตอนเลื่อนเมาส์
+// โหมด (execLabelSpec): donut = ยอดรวมกลางวง + จำนวน/% บนชิ้น, stack-h = จำนวนในช่วงสี + ยอดรวมท้ายแท่ง,
+//   stack-v = จำนวนในช่วงสี + ข้อความเหนือแท่ง (spec.top), peak = ป้ายวันสูงสุด, grouped = จำนวนบนหัวแท่ง
+const execValueLabelsPlugin = {
+    id: 'execValueLabels',
+    afterDatasetsDraw(chart) {
+        const spec = execLabelSpec[chart.canvas.id];
+        if (!spec || !(execShowValues || execForceValues)) return;
+        const ctx = chart.ctx;
+        const fs = chartFontSize();
+        const outside = chartTheme().label;
+        const onFill = '#0b1220';   // ตัวหนังสือสีเข้มบนแท่งสี (อ่านชัดทุกสีที่ใช้)
+        const fontOf = (px) => `bold ${px}px "JetBrains Mono", monospace`;
+        const put = (str, x, y, color, align, base) => {
+            ctx.fillStyle = color;
+            ctx.textAlign = align || 'center';
+            ctx.textBaseline = base || 'middle';
+            ctx.fillText(str, x, y);
+        };
+        const datasets = chart.data.datasets;
+        const metas = datasets.map((ds, i) => chart.getDatasetMeta(i));
+        ctx.save();
+        ctx.font = fontOf(fs);
+
+        if (spec.mode === 'donut') {
+            const values = datasets[0].data.map((v, i) => (chart.getDataVisibility(i) ? v : 0));
+            const total = values.reduce((a, b) => a + b, 0);
+            metas[0].data.forEach((arc, i) => {
+                const share = total ? values[i] / total : 0;
+                if (values[i] <= 0 || share < 0.06) return;   // ชิ้นเล็กไม่ใส่ตัวเลข (มีใน legend แล้ว)
+                const mid = (arc.startAngle + arc.endAngle) / 2;
+                const r = (arc.innerRadius + arc.outerRadius) / 2;
+                const x = arc.x + Math.cos(mid) * r;
+                const y = arc.y + Math.sin(mid) * r;
+                if (share >= 0.1) {
+                    put(String(values[i]), x, y - fs * 0.55, onFill);
+                    put(`${Math.round(share * 100)}%`, x, y + fs * 0.55, onFill);
+                } else {
+                    put(String(values[i]), x, y, onFill);
+                }
+            });
+            const center = metas[0].data[0];
+            if (total && center) {
+                ctx.font = fontOf(Math.round(fs * 2));
+                put(String(total), center.x, center.y - fs * 0.5, outside);
+                ctx.font = fontOf(fs);
+                put('Ticket', center.x, center.y + fs * 1.2, outside);
+            }
+        } else if (spec.mode === 'grouped') {
+            metas.forEach((meta, d) => {
+                if (!chart.isDatasetVisible(d)) return;
+                meta.data.forEach((el, i) => {
+                    if (datasets[d].data[i] > 0) put(String(datasets[d].data[i]), el.x, el.y - 4, outside, 'center', 'bottom');
+                });
+            });
+        } else {
+            const horizontal = chart.options.indexAxis === 'y';
+            let peak = null;
+            for (let i = 0; i < chart.data.labels.length; i++) {
+                let total = 0;
+                let edge = null;   // ส่วนปลายสุดของแท่งซ้อน (ขวาสุดถ้าแนวนอน / บนสุดถ้าแนวตั้ง)
+                metas.forEach((meta, d) => {
+                    const v = datasets[d].data[i];
+                    const el = meta.data[i];
+                    if (!v || !el || !chart.isDatasetVisible(d)) return;
+                    total += v;
+                    if (horizontal) {
+                        if (!edge || el.x > edge.x) edge = el;
+                        if (spec.mode === 'stack-h' && Math.abs(el.x - el.base) >= fs * 1.6) put(String(v), (el.x + el.base) / 2, el.y, onFill);
+                    } else {
+                        if (!edge || el.y < edge.y) edge = el;
+                        if (spec.mode === 'stack-v' && Math.abs(el.base - el.y) >= fs * 1.5) put(String(v), el.x, (el.y + el.base) / 2, onFill);
+                    }
+                });
+                if (!total || !edge) continue;
+                if (spec.mode === 'stack-h') put(String(total), edge.x + 6, edge.y, outside, 'left');
+                if (spec.mode === 'stack-v' && spec.top && spec.top[i]) put(spec.top[i], edge.x, edge.y - 6, outside, 'center', 'bottom');
+                if (spec.mode === 'peak' && (!peak || total > peak.total)) peak = { total, x: edge.x, y: edge.y };
+            }
+            if (peak) {
+                const label = `สูงสุด ${peak.total} Ticket`;
+                const half = ctx.measureText(label).width / 2;
+                const x = Math.min(Math.max(peak.x, chart.chartArea.left + half), chart.chartArea.right - half);
+                put(label, x, peak.y - 6, outside, 'center', 'bottom');
+            }
+        }
+        ctx.restore();
+    }
+};
+
+// ---------- กราฟทั้ง 6 ----------
+function execDrawSeverityDonut() {
+    const st = execChartState;
+    const counts = EXEC_SEVERITIES.map(s => st.buckets[s.key].length);
+    execLabelSpec.execChartSeverity = { mode: 'donut' };
+    execMakeChart('execChartSeverity', {
+        type: 'doughnut',
+        data: {
+            labels: EXEC_SEVERITIES.map((s, i) => `${s.label} (${counts[i]})`),
+            datasets: [{
+                data: counts,
+                backgroundColor: EXEC_SEVERITIES.map(s => EXEC_SEV_COLORS[s.key]),
+                borderColor: chartTheme().sliceBorder, borderWidth: 3, hoverOffset: 6
+            }]
+        },
+        options: {
+            cutout: '55%',
+            plugins: {
+                legend: execLegend(),
+                tooltip: { callbacks: { label: (c) => {
+                    const total = c.dataset.data.reduce((a, b) => a + b, 0);
+                    return ` ${c.raw} Ticket (${total ? ((c.raw / total) * 100).toFixed(1) : 0}%)`;
+                } } }
+            },
+            onClick: (evt, els) => { if (els.length) execGoToHistory(EXEC_SEVERITIES[els[0].index].label); }
+        }
+    });
+}
+
+function execDrawDailyTrend() {
+    const st = execChartState;
+    const [y, m] = st.ym.split('-').map(Number);
+    const days = new Date(y, m, 0).getDate();
+    const perSev = {};
+    EXEC_SEVERITIES.forEach(s => { perSev[s.key] = new Array(days).fill(0); });
+    EXEC_SEVERITIES.forEach(s => st.buckets[s.key].forEach(it => {
+        const hit = /^\d{4}-\d{2}-(\d{2})/.exec(String(it.event_timestamp || it.created_at || ''));
+        const d = hit ? parseInt(hit[1], 10) : 0;
+        if (d >= 1 && d <= days) perSev[s.key][d - 1]++;
+    }));
+    execLabelSpec.execChartDaily = { mode: 'peak' };
+    execMakeChart('execChartDaily', {
+        type: 'bar',
+        data: {
+            labels: Array.from({ length: days }, (_, i) => String(i + 1)),
+            datasets: EXEC_SEVERITIES.map(s => ({ label: s.label, data: perSev[s.key], backgroundColor: EXEC_SEV_COLORS[s.key], borderRadius: 2 }))
+        },
+        options: {
+            scales: execChartScales(true, false),
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: execLegend() },
+            onClick: (evt, els, chart) => {
+                // คลิกตรงไหนในคอลัมน์ของวันก็ได้ (ไม่ต้องคลิกโดนแท่งสี) เปิด Ticket ทุกระดับของวันนั้น วันที่ไม่มี Ticket ไม่ทำอะไร
+                const hit = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+                if (hit.length && chart.data.datasets.some(ds => ds.data[hit[0].index] > 0)) execGoToDay('', hit[0].index + 1);
+            }
+        }
+    });
+}
+
+// แท่งแนวนอนซ้อนตามระดับ ใช้กับ Top เหตุการณ์ และ Top ระบบ
+function execDrawHBar(canvasId, rows, onPick) {
+    const names = rows.map(r => r.name);
+    execLabelSpec[canvasId] = { mode: 'stack-h' };
+    execMakeChart(canvasId, {
+        type: 'bar',
+        data: {
+            labels: names.map(n => (n.length > EXEC_LABEL_MAX ? n.slice(0, EXEC_LABEL_MAX - 1) + '…' : n)),
+            datasets: EXEC_SEVERITIES.map(s => ({ label: s.label, data: rows.map(r => r.sev[s.key]), backgroundColor: EXEC_SEV_COLORS[s.key], borderRadius: 2 }))
+        },
+        options: {
+            indexAxis: 'y',
+            scales: execChartScales(true, true),
+            plugins: {
+                legend: execLegend(),
+                tooltip: { callbacks: { title: (tips) => names[tips[0].dataIndex] } }
+            },
+            onClick: (evt, els) => { if (els.length && onPick) onPick(els[0].datasetIndex, els[0].index); }
+        }
+    });
+}
+
+function execDrawStatusBars() {
+    const st = execChartState;
+    const hist = st.history;
+    execLabelSpec.execChartStatus = {
+        mode: 'stack-v',
+        top: hist.map(h => {   // ข้อความเหนือแท่ง: % ปิดงานของเดือนนั้น
+            const total = h.status.closed + h.status.in_progress + h.status.pending;
+            return total ? `ปิดแล้ว ${execPctText(h.status.closed, total)}%` : '';
+        })
+    };
+    execMakeChart('execChartStatus', {
+        type: 'bar',
+        data: {
+            labels: hist.map(h => execMonthShort(h.ym)),
+            datasets: EXEC_STATUS_DEFS.map(d => ({ label: d.label, data: hist.map(h => h.status[d.key]), backgroundColor: d.color, borderRadius: 2 }))
+        },
+        options: {
+            scales: execChartScales(true, false),
+            plugins: {
+                legend: execLegend(),
+                tooltip: { callbacks: { footer: (tips) => {
+                    const h = hist[tips[0].dataIndex];
+                    const total = h.status.closed + h.status.in_progress + h.status.pending;
+                    return `ปิดแล้ว ${execPctText(h.status.closed, total)}% จาก ${total} Ticket`;
+                } } }
+            },
+            // คลิกตรงไหนในคอลัมน์ของเดือนก็ได้ (แท่งเล็กก็คลิกง่าย) เปิด Ticket ทุกสถานะของเดือนนั้นใน Tab 3
+            onClick: (evt, els, chart) => {
+                const hit = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+                if (hit.length) execGoToMonthHistory(hist[hit[0].index].ym);
+            }
+        }
+    });
+}
+
+function execDrawHistory() {
+    const hist = execChartState.history;
+    execLabelSpec.execChartHistory = { mode: 'grouped' };
+    execMakeChart('execChartHistory', {
+        type: 'bar',
+        data: {
+            labels: hist.map(h => execMonthShort(h.ym)),
+            datasets: EXEC_SEVERITIES.map(s => ({ label: s.label, data: hist.map(h => h.counts[s.key]), backgroundColor: EXEC_SEV_COLORS[s.key], borderRadius: 2 }))
+        },
+        options: {
+            scales: execChartScales(false, false),
+            plugins: { legend: execLegend() },
+            // คลิกตรงไหนในคอลัมน์ของเดือนก็ได้ เปิด Ticket ทุกระดับของเดือนนั้นใน Tab 3
+            onClick: (evt, els, chart) => {
+                const hit = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+                if (hit.length) execGoToMonthHistory(hist[hit[0].index].ym);
+            }
+        }
+    });
+}
+
+function execDrawAllCharts() {
+    const st = execChartState;
+    if (!st) return;
+    execDrawSeverityDonut();
+    execDrawDailyTrend();
+    execDrawHBar('execChartEvents', st.events.rows, (ds, idx) => execGoToHistory(EXEC_SEVERITIES[ds].label, st.events.rows[idx].name));
+    execDrawStatusBars();
+    execDrawHistory();
+    execDrawHBar('execChartSystems', st.systems.rows, null);
+}
+
+// วาดกราฟใหม่ด้วยสีของธีมปัจจุบัน (เรียกจาก setTheme ใน config.js)
+function execRedrawCharts() {
+    if (execView !== 'charts' || !execChartState || !document.getElementById('execChartsView')) return;
+    execDrawAllCharts();
+}
+
+// ---------- ประกอบหน้า ----------
+function execChartPanel(span, title, sub, canvasId, hasData) {
+    const body = hasData
+        ? `<div class="relative h-[320px]"><canvas id="${canvasId}"></canvas></div>`
+        : '<div class="h-[320px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>';
+    return `
+        <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700">
+            <h4 class="font-bold text-slate-100">${title}</h4>
+            <p class="text-xs text-slate-400 mb-3 font-mono">${sub}</p>
+            ${body}
+        </section>`;
+}
+
+async function execRenderChartsView(ym, items, buckets, unknownSev) {
+    const content = document.getElementById('execContent');
+    document.getElementById('execSubtitle').textContent =
+        `ภาพรวมผู้บริหาร เดือน ${execMonthLabel(ym)} (นับตาม Vendor Severity) · คลิกกราฟเพื่อดู Ticket ใน Tab Incident History Logs`;
+
+    // --- เตรียมข้อมูล ---
+    const prevYm = execShiftMonth(ym, -1);
+    const prevItems = execAllItems.filter(it => execMonthOf(it) === prevYm);
+    const cur = execCountByBucket(items);
+    const prev = execCountByBucket(prevItems);
+    const severeNow = cur.critical + cur.high;
+    const severePrev = prev.critical + prev.high;
+    const closedNow = execClosedStats(items);
+    const closedPrev = execClosedStats(prevItems);
+    const needReview = items.filter(it => it.needs_review).length;
+    const countedTotal = closedNow.counted;
+
+    const span = parseInt((document.getElementById('execCompareSelect') || {}).value, 10) || EXEC_COMPARE_DEFAULT;   // จำนวนเดือนรวมเดือนที่เลือก (12 = ถอยไปอีก 11 เดือน)
+    const back = span - 1;
+    const months = [];
+    for (let i = back; i >= 0; i--) months.push(execShiftMonth(ym, -i));
+    const history = months.map(m => {
+        const monthItems = execAllItems.filter(it => execMonthOf(it) === m);
+        return { ym: m, counts: execCountByBucket(monthItems), status: execStatusCounts(monthItems.filter(it => execBucketOf(it))) };
+    });
+    const sumOf = h => h.counts.critical + h.counts.high + h.counts.medium + h.counts.low;
+    const firstWithData = history.findIndex(h => sumOf(h) > 0);
+    const startAt = Math.min(firstWithData < 0 ? history.length - 1 : firstWithData, history.length - 2);
+
+    execChartState = {
+        ym, items, buckets,
+        events: execGroupBySeverity(buckets, it => String(it.policy_name || 'Unknown Policy').trim() || 'Unknown Policy'),
+        systems: execGroupBySeverity(buckets, it => String(it.log_source || '').trim()),
+        history: history.slice(startAt)
+    };
+    const st = execChartState;
+
+    // --- การ์ดตัวเลข ---
+    const card = (onclick, title, border, value, valueCls, label, extra) => `
+        <button type="button" onclick="${onclick}" title="${title}"
+            class="cyber-panel rounded-xl p-4 border ${border} text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors">
+            <div class="text-4xl font-bold font-mono ${valueCls}">${value}</div>
+            <div class="text-sm text-slate-200 mt-1">${label}</div>
+            ${extra}
+        </button>`;
+    const pctDiff = closedPrev.counted ? closedNow.pct - closedPrev.pct : null;
+    const pctExtra = pctDiff === null
+        ? '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>'
+        : `<div class="text-xs ${pctDiff >= 0 ? 'text-emerald-400' : 'text-red-400'} mt-1">${pctDiff > 0 ? `▲ เพิ่มขึ้น ${pctDiff}%` : (pctDiff < 0 ? `▼ ลดลง ${Math.abs(pctDiff)}%` : '= เท่าเดิม')} จากเดือนก่อน (${closedPrev.text}%)</div>`;
+    const kpis = `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
+            ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700', items.length, 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
+            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-red-800/70', severeNow, 'text-red-400', 'Critical + High',
+                `<div class="text-xs text-slate-400 mt-1">Critical ${cur.critical} · High ${cur.high}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
+            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'border-emerald-800/70', `${closedNow.text}%`, 'text-emerald-400', 'ปิดงานแล้ว',
+                `<div class="text-xs text-slate-400 mt-1">${closedNow.closed} จาก ${closedNow.counted} Ticket</div>${pctExtra}`)}
+            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-amber-800/70', needReview, 'text-amber-400', 'รอ Analyst ตรวจสอบ',
+                '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
+        </div>`;
+
+    const unknownNote = unknownSev > 0
+        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3">⚠️ มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)</div>` : '';
+    const sysNote = st.systems.missing > 0 ? ` · ไม่ระบุระบบ ${st.systems.missing} Ticket` : '';
+
+    execDestroyCharts();
+    content.innerHTML = `
+        <div id="execChartsView" class="space-y-6">
+            <div class="cyber-panel p-5 rounded-xl border border-slate-700 flex justify-between items-center gap-4">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-100">SOC Executive Summary · ${escapeHtml(execMonthLabel(ym))}</h3>
+                    <p class="text-xs text-slate-400 font-mono mt-1">นับตาม Vendor Severity · เทียบกับ ${escapeHtml(execMonthLabel(prevYm))} · สร้างเมื่อ ${escapeHtml(new Date().toLocaleDateString('en-GB'))}</p>
+                </div>
+                <div class="text-xs text-slate-400 font-mono text-right">DTGO Group Confidential</div>
+            </div>
+            <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
+            ${kpis}
+            ${unknownNote}
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                ${execChartPanel('lg:col-span-4', 'สัดส่วนตามระดับความรุนแรง', 'Severity ของ Ticket ทั้งเดือน', 'execChartSeverity', countedTotal > 0)}
+                ${execChartPanel('lg:col-span-8', 'แนวโน้มรายวัน', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0)}
+                ${execChartPanel('lg:col-span-6', `Top ${EXEC_TOP_N} เหตุการณ์`, 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
+                ${execChartPanel('lg:col-span-6', 'สถานะการดำเนินงาน', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
+                ${execChartPanel('lg:col-span-6', 'เทียบย้อนหลัง', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
+                ${execChartPanel('lg:col-span-6', `Top ${EXEC_TOP_N} ระบบที่ถูกตรวจพบบ่อยที่สุด`, `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
+            </div>
+        </div>`;
+    execDrawAllCharts();
+
+    // ข้อความสรุปรายเดือน (พิมพ์เอง เก็บใน DB) ใช้กล่องเดียวกับมุมมองรายละเอียด
+    const monthNotes = await execLoadNotes(ym);
+    if (document.getElementById('execMonthSelect').value !== ym || execView !== 'charts') return;  // ผู้ใช้เปลี่ยนเดือน/มุมมองระหว่างรอ
+    execNotes = monthNotes;
+    execRenderNotesBox(false);
+}
+
+// ---------- ส่งออก PDF (A4 แนวนอน) ----------
+// พิมพ์เป็นธีมสว่างเสมอ (ประหยัดหมึก อ่านง่ายบนกระดาษ) สลับธีมชั่วคราวแล้วคืนค่าเดิมเมื่อเสร็จ
+function execExportPdf() {
+    const el = document.getElementById('execChartsView');
+    if (!el || typeof html2pdf !== 'function') {
+        alert('ส่งออก PDF ไม่ได้: ยังไม่มีมุมมองกราฟ หรือโหลดไลบรารี PDF ไม่สำเร็จ (ต้องมีอินเทอร์เน็ต)');
+        return;
+    }
+    const ym = document.getElementById('execMonthSelect').value;
+    const root = document.documentElement;
+    const wasLight = root.classList.contains('light');
+    execForceValues = true;   // PDF แสดงตัวเลขบนกราฟเสมอ
+    if (!wasLight) root.classList.add('light');
+    execDrawAllCharts();
+    const restore = () => {
+        execForceValues = false;
+        if (!wasLight) root.classList.remove('light');
+        execDrawAllCharts();
+    };
+    const opt = {
+        margin: 8,
+        filename: `DTGO_Executive_Report_${ym}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, logging: false, backgroundColor: '#ffffff' },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+        pagebreak: { mode: ['avoid-all', 'css'] }
+    };
+    html2pdf().set(opt).from(el).save().then(restore, restore);
+}

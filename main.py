@@ -1,0 +1,357 @@
+import os
+import re
+import sys
+import time
+import webbrowser
+import threading
+from typing import List, Optional
+
+from fastapi import FastAPI, HTTPException, File, UploadFile, Form, Response, Query
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from backend import db_manager
+from backend import ip_check as ip_check_service
+from backend import export_xlsx
+from backend import policy_info
+from backend.ocr_service import extract_text_from_file
+from backend.log_parser import process_log_analysis
+
+# -----------------------------------------------
+# 🎯 Helper หา Path สำหรับ PyInstaller (.exe)
+# -----------------------------------------------
+def get_frontend_path():
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, 'frontend')
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'frontend')
+
+frontend_path = get_frontend_path()
+
+# Init Database
+db_manager.init_db()
+db_manager.backup_database()   # สำรอง DB วันละครั้งตอนเปิดโปรแกรม (ไม่ล้มถ้าสำรองไม่ได้)
+
+app = FastAPI(title="Log Validation API")
+
+# ไม่เปิด CORS: หน้าเว็บกับ API อยู่เซิร์ฟเวอร์เดียวกัน (เว็บอื่นจึงอ่านข้อมูลผ่านเบราว์เซอร์ไม่ได้)
+
+# -----------------------------------------------
+# 🎨 Mount Frontend Routes & Static Files
+# -----------------------------------------------
+if os.path.exists(os.path.join(frontend_path, "js")):
+    app.mount("/js", StaticFiles(directory=os.path.join(frontend_path, "js")), name="js")
+
+if os.path.exists(os.path.join(frontend_path, "css")):
+    app.mount("/css", StaticFiles(directory=os.path.join(frontend_path, "css")), name="css")
+
+@app.get("/")
+async def read_root():
+    index_file = os.path.join(frontend_path, "index.html")
+    if os.path.exists(index_file):
+        return FileResponse(index_file)
+    raise HTTPException(status_code=404, detail="index.html not found in frontend directory")
+
+# -----------------------------------------------
+# 🚀 API Endpoints
+# -----------------------------------------------
+class LogPayload(BaseModel):
+    raw_log: str
+    manual_incident_id: Optional[str] = None
+    from_image: bool = False   # True เมื่อข้อความมาจากการ OCR รูป (ใช้ติดธงให้ตรวจซ้ำ)
+
+class OverridePayload(BaseModel):
+    incident_id: str
+    new_verdict: str
+    remark_category: str
+    remark_detail: Optional[str] = ""
+    service_impact: Optional[str] = None   # individual | degraded | partial_outage | total_outage
+
+@app.post("/api/v1/parse-and-validate")
+async def parse_and_validate(payload: LogPayload):
+    if not payload.raw_log.strip():
+        raise HTTPException(status_code=400, detail="Log content is empty")
+
+    result = await process_log_analysis(payload.raw_log, payload.manual_incident_id, from_image=payload.from_image)
+    
+    existing_incident = db_manager.get_incident_by_id(result["incident_id"])
+    
+    is_duplicate = False
+    prev_time = None
+    
+    if existing_incident:
+        is_duplicate = True
+        prev_time = existing_incident.get("created_at")
+
+    try:
+        db_manager.save_incident(result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"บันทึกลง Database ไม่สำเร็จ: {e}")
+
+    # เคสที่เคยถูก Analyst Override: แสดง severity ตามที่บันทึกจริงใน DB ไม่ใช่ค่าจากการวิเคราะห์รอบใหม่
+    saved = db_manager.get_incident_by_id(result["incident_id"])
+    if saved and saved.get("override_verdict"):
+        result["override_verdict"] = saved["override_verdict"]
+        result["internal_severity"] = saved["internal_severity"]
+    
+    result["is_duplicate"] = is_duplicate
+    result["previous_analyzed_at"] = prev_time
+    
+    return result
+
+@app.post("/api/v1/upload-file")
+async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None)):
+    _t0 = time.perf_counter()
+    contents = await file.read()
+    extracted_text = await extract_text_from_file(contents, file.filename)
+    print(f"[timing] {file.filename}: อ่านไฟล์/OCR {time.perf_counter() - _t0:.1f}s")
+    is_image = file.filename.lower().rsplit(".", 1)[-1] in ("png", "jpg", "jpeg", "webp")
+    payload = LogPayload(raw_log=extracted_text, manual_incident_id=manual_incident_id, from_image=is_image)
+    # 🎯 ใส่ await เพิ่มตรงนี้ครับ
+    _t1 = time.perf_counter()
+    result = await parse_and_validate(payload)
+    print(f"[timing] {file.filename}: วิเคราะห์+บันทึกรวม {time.perf_counter() - _t1:.1f}s | ทั้งหมด {time.perf_counter() - _t0:.1f}s")
+    return result
+
+@app.put("/api/v1/override-verdict")
+async def override_verdict(payload: OverridePayload):
+    if payload.new_verdict not in ("True Positive", "False Positive"):
+        raise HTTPException(status_code=400, detail="new_verdict must be 'True Positive' or 'False Positive'")
+    if payload.service_impact and payload.service_impact not in ("individual", "degraded", "partial_outage", "total_outage"):
+        raise HTTPException(status_code=400, detail="invalid service_impact")
+    try:
+        change = db_manager.update_verdict_override(
+            payload.incident_id,
+            payload.new_verdict,
+            payload.remark_category,
+            payload.remark_detail,
+            payload.service_impact or None
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if change is None:
+        raise HTTPException(status_code=404, detail=f"Incident {payload.incident_id} not found")
+    return {"status": "success", "message": "Verdict & Remark updated successfully", **change}
+
+class CaseStatusPayload(BaseModel):
+    incident_id: str
+    status: str                                # pending | in_progress | closed
+    assigned_team: Optional[str] = None        # Security | Infra | Security / Infra
+    acknowledged_at: Optional[str] = None      # YYYY-MM-DD HH:MM[:SS] (ว่าง = ใช้ค่าเดิมหรือเวลาปัจจุบัน)
+    resolved_at: Optional[str] = None
+
+@app.put("/api/v1/case-status")
+async def update_case_status(payload: CaseStatusPayload):
+    try:
+        result = db_manager.update_case_status(
+            payload.incident_id, payload.status, payload.assigned_team,
+            payload.acknowledged_at, payload.resolved_at)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Incident {payload.incident_id} not found")
+    return result
+
+class PolicyDescriptionPayload(BaseModel):
+    policy_name: str
+    description: str = ""          # ว่าง = ลบค่าที่แก้ กลับเป็นค่าเริ่มต้น
+
+@app.get("/api/v1/policy-descriptions")
+async def get_policy_descriptions():
+    """คำอธิบายเหตุการณ์ทั้งหมด (ค่าเริ่มต้น + ที่ Analyst แก้) คีย์ = ชื่อที่ normalize แล้ว"""
+    try:
+        return {"items": policy_info.get_all()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.put("/api/v1/policy-descriptions")
+async def save_policy_description(payload: PolicyDescriptionPayload):
+    try:
+        return policy_info.save(payload.policy_name, payload.description)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+class ExportIncidentsPayload(BaseModel):
+    incident_ids: List[str]          # เคสที่ต้องการส่งออก (ตามลำดับในตาราง)
+    filters_text: str = ""           # คำอธิบายตัวกรองที่ใช้ ใส่ในชีต Export Info
+
+@app.post("/api/v1/export/incidents")
+async def export_incidents_xlsx(payload: ExportIncidentsPayload):
+    if not payload.incident_ids:
+        raise HTTPException(status_code=400, detail="ไม่มีเคสให้ส่งออก")
+    if len(payload.incident_ids) > 5000:
+        raise HTTPException(status_code=400, detail="ส่งออกได้ครั้งละไม่เกิน 5,000 เคส")
+    rows = db_manager.get_incidents_by_ids(payload.incident_ids)
+    if not rows:
+        raise HTTPException(status_code=404, detail="ไม่พบเคสที่ต้องการส่งออก")
+    try:
+        data = export_xlsx.build_incidents_workbook(rows, payload.filters_text[:500])
+    except ImportError:
+        raise HTTPException(status_code=501, detail="ยังไม่ได้ติดตั้ง openpyxl (pip install openpyxl)")
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="incident_history.xlsx"'})
+
+class IpCheckPayload(BaseModel):
+    ips: List[str]
+    max_age_days: int = 90      # ช่วงย้อนหลังที่ AbuseIPDB นับรายงาน: 30 / 90 / 365
+
+@app.post("/api/v1/ip-check")
+async def quick_ip_check(payload: IpCheckPayload):
+    if payload.max_age_days not in ip_check_service.ALLOWED_DAYS:
+        raise HTTPException(status_code=400, detail="max_age_days must be 30, 90 or 365")
+    if len(payload.ips) > 5000:
+        raise HTTPException(status_code=400, detail="too many items (max 5000)")
+    valid, invalid = ip_check_service.parse_ips(payload.ips)
+    if not valid:
+        raise HTTPException(status_code=400, detail="ไม่พบ IP ที่ถูกต้องในข้อมูลที่ส่งมา")
+    if len(valid) > ip_check_service.MAX_IPS_PER_REQUEST:
+        raise HTTPException(status_code=400,
+                            detail=f"ตรวจได้ครั้งละไม่เกิน {ip_check_service.MAX_IPS_PER_REQUEST} IP (พบ {len(valid)} IP) แบ่งเป็นหลายครั้ง")
+    try:
+        results, remaining = await ip_check_service.check_ips(valid, payload.max_age_days)
+    except ip_check_service.NoApiKeyError:
+        raise HTTPException(status_code=400, detail="ยังไม่ได้ตั้งค่า ABUSEIPDB_API_KEY ในไฟล์ .env")
+    return {
+        "results": results,
+        "invalid": invalid,
+        "requested": len(payload.ips),
+        "unique": len(valid),
+        "remaining_quota": remaining,
+        "rate_limited": any(r["status"] == "rate_limited" for r in results),
+    }
+
+class DashCardPayload(BaseModel):
+    title: str
+    text: str = ""
+    color: str = "sky"                         # amber | red | sky | emerald
+
+class DashboardNotesPayload(BaseModel):
+    start: Optional[str] = None                # YYYY-MM-DD (ว่าง = ไม่จำกัด)
+    end: Optional[str] = None
+    summary_text: Optional[str] = None         # ว่าง/null = ใช้ข้อความอัตโนมัติ
+    cards: Optional[List[DashCardPayload]] = None   # null = ใช้การ์ดอัตโนมัติ
+
+@app.get("/api/v1/dashboard-notes")
+async def get_dashboard_notes(start: Optional[str] = None, end: Optional[str] = None):
+    try:
+        return db_manager.get_dashboard_notes(start, end)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="start/end must be YYYY-MM-DD")
+
+@app.put("/api/v1/dashboard-notes")
+async def save_dashboard_notes(payload: DashboardNotesPayload):
+    cards = None if payload.cards is None else [
+        {"title": c.title, "text": c.text, "color": c.color} for c in payload.cards]
+    try:
+        return db_manager.save_dashboard_notes(payload.start, payload.end, payload.summary_text, cards)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+class IncidentDetailsPayload(BaseModel):
+    policy_name: Optional[str] = None
+    vendor_severity: Optional[str] = None
+    event_timestamp: Optional[str] = None      # YYYY-MM-DD HH:MM[:SS]
+    hostname: Optional[str] = None
+    account_name: Optional[str] = None
+    log_source: Optional[str] = None
+    source_address: Optional[str] = None
+    destination_address: Optional[str] = None
+    mark_reviewed: bool = False                # True = ปลดธงรอตรวจสอบ
+
+@app.put("/api/v1/incidents/{incident_id}/details")
+async def update_incident_details(incident_id: str, payload: IncidentDetailsPayload):
+    changes = {k: getattr(payload, k) for k in db_manager.INCIDENT_EDITABLE_FIELDS}
+    try:
+        row = db_manager.update_incident_details(incident_id, changes, payload.mark_reviewed)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+    return row
+
+class BulkCaseStatusPayload(BaseModel):
+    incident_ids: List[str]
+    status: str
+    assigned_team: Optional[str] = None
+    keep_team: bool = False                    # True = ไม่เปลี่ยนทีมของแต่ละเคส
+    acknowledged_at: Optional[str] = None
+    resolved_at: Optional[str] = None
+
+@app.put("/api/v1/case-status/bulk")
+async def update_case_status_bulk(payload: BulkCaseStatusPayload):
+    if not payload.incident_ids:
+        raise HTTPException(status_code=400, detail="incident_ids is empty")
+    if len(payload.incident_ids) > 2000:
+        raise HTTPException(status_code=400, detail="too many incidents (max 2000 per request)")
+    try:
+        return db_manager.update_case_status_bulk(
+            payload.incident_ids, payload.status, payload.assigned_team, payload.keep_team,
+            payload.acknowledged_at, payload.resolved_at)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/v1/incidents")
+async def get_all_incidents(response: Response, compact: bool = False,
+                            limit: Optional[int] = Query(None, ge=1, le=5000), offset: int = Query(0, ge=0)):
+    """รายการเคส  compact=1 ตัดข้อความยาว (บทวิเคราะห์ ฯลฯ)  limit/offset = ดึงเป็นช่วง  จำนวนเคสทั้งหมดอยู่ใน header X-Total-Count"""
+    try:
+        incidents = db_manager.get_all_incidents(compact=compact, limit=limit, offset=offset)
+        response.headers["X-Total-Count"] = str(db_manager.count_incidents())
+        return incidents
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/v1/incidents/{incident_id}")
+async def get_incident(incident_id: str):
+    """ข้อมูลเต็มของเคสเดียว (รวมบทวิเคราะห์) ใช้ตอนเปิดหน้ารายละเอียดเคส"""
+    row = db_manager.get_incident_by_id(incident_id)
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+    return row
+
+class ExecNotesPayload(BaseModel):
+    highlights: str = ""
+    keynote: str = ""
+
+def _check_month(month: str):
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        raise HTTPException(status_code=400, detail="month must be YYYY-MM")
+
+@app.get("/api/v1/executive-notes/{month}")
+async def get_executive_notes(month: str):
+    _check_month(month)
+    return db_manager.get_exec_notes(month)
+
+@app.put("/api/v1/executive-notes/{month}")
+async def save_executive_notes(month: str, payload: ExecNotesPayload):
+    _check_month(month)
+    if len(payload.highlights) > 5000 or len(payload.keynote) > 5000:
+        raise HTTPException(status_code=400, detail="text too long (max 5000 characters)")
+    return db_manager.save_exec_notes(month, payload.highlights.strip(), payload.keynote.strip())
+
+# -----------------------------------------------
+# 🎨 Run Server & Auto-open Browser
+# -----------------------------------------------
+def open_browser():
+    webbrowser.open("http://127.0.0.1:8000")
+
+if __name__ == "__main__":
+    import uvicorn
+    
+    # สั่งเปิดเบราว์เซอร์เฉพาะตอนไม่ได้ใช้ --reload (เช่น รันผ่าน .exe หรือ python main.py ตรงๆ)
+    if "--reload" not in sys.argv:
+        threading.Timer(1.5, open_browser).start()
+        
+    # .exe (PyInstaller) ใช้ reload ไม่ได้ และต้องส่งตัวแอปตรงๆ แทนชื่อ "main:app"
+    frozen = getattr(sys, "frozen", False)
+    uvicorn.run(app if frozen else "main:app", host="127.0.0.1", port=8000, reload=not frozen)

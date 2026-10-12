@@ -1,0 +1,97 @@
+// ==========================================
+// 🚀 APP LOGIC & API CALLS (js/app.js)
+// ==========================================
+
+async function processValidation() {
+    const rawLog = document.getElementById('rawLogInput')?.value.trim();
+    const customIncId = document.getElementById('customIncId')?.value.trim();
+    
+    // ตรวจสอบว่ามีไฟล์ที่เลือกไว้ หรือมีข้อความใน Textarea
+    const hasFile = window.selectedFile !== null && window.selectedFile !== undefined;
+    const hasText = rawLog && rawLog.length > 0;
+
+    if (!hasFile && !hasText) {
+        alert('กรุณากรอก Raw Log หรืออัปโหลดไฟล์ก่อนทำการวิเคราะห์ครับ');
+        return;
+    }
+
+    // ซ่อนหน้าว่าง แล้วเปิด Loading
+    document.getElementById('emptyState')?.classList.add('hidden');
+    document.getElementById('reportBox')?.classList.add('hidden');
+    document.getElementById('actionFooter')?.classList.add('hidden');
+    document.getElementById('loadingState')?.classList.remove('hidden');
+
+    // ล้าง AI Verdict Status ของเคสก่อนหน้า (กลับเป็น Awaiting Log) ระหว่างรอผลของเคสใหม่
+    updateVerdictBadges(null);
+
+    try {
+        let response;
+
+        // 1. กรณีมีการเลือกไฟล์ (PDF, PNG, JPG, TXT)
+        if (hasFile && (window.currentTab === 'file' || !hasText)) {
+            const formData = new FormData();
+            formData.append('file', window.selectedFile);
+            
+            // 🎯 แนบ Incident ID ที่พิมพ์ในช่อง (ถ้ามี)
+            if (customIncId && customIncId !== '') {
+                formData.append('manual_incident_id', customIncId);
+            }
+
+            response = await fetch(`${CONFIG.API_BASE_URL}/upload-file`, {
+                method: 'POST',
+                body: formData
+            });
+        } 
+        // 2. กรณีเป็นการวาง Raw Log ใน Textarea
+        else {
+            response = await fetch(`${CONFIG.API_BASE_URL}/parse-and-validate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    raw_log: rawLog, 
+                    manual_incident_id: customIncId || null 
+                })
+            });
+        }
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.detail || 'เกิดข้อผิดพลาดในการประมวลผลระบบ Backend');
+        }
+
+        const data = await response.json();
+        
+        // Render ผลลัพธ์
+        renderReport(data);
+
+    } catch (err) {
+        alert('Error: ' + err.message);
+        document.getElementById('loadingState')?.classList.add('hidden');
+        document.getElementById('emptyState')?.classList.remove('hidden');
+    }
+}
+
+// ปุ่ม Clear: ใช้ resetAllInputs() (ui.js) ล้างครบทุกอย่าง ทั้งช่อง Incident ID / ข้อความ / ไฟล์ที่เลือก (selectedFile)
+// / รายงานผล / AI Verdict Status (เดิมไม่ล้าง selectedFile ทำให้กด Validate ต่อแล้วส่งไฟล์เดิมซ้ำ และไม่ซ่อนรายงาน)
+function clearAllInputs() {
+    resetAllInputs();
+}
+
+// โหลด Preset ตัวอย่างสำหรับทดสอบ
+function loadPreset(type) {
+    if (typeof switchTab === 'function') switchTab('text');
+    window.selectedFile = null;
+    
+    const nameDisplay = document.getElementById('fileNameDisplay');
+    if (nameDisplay) nameDisplay.classList.add('hidden');
+
+    const input = document.getElementById('rawLogInput');
+    if (input) {
+        if (type === 'tp') {
+            input.value = `accountname = THIPPAYANATE_KL , destinationprocessname = vssadmin.exe , policyname = Use of credential dumpers , criticality = Medium`;
+        } else {
+            input.value = `Incident ID: DTGO-INC-000267\nPolicyname: User Account Disabled\nSeverity: Low`;
+        }
+    }
+    if (typeof updateCharCount === 'function') updateCharCount();
+}

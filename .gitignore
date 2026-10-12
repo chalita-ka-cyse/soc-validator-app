@@ -1,0 +1,22 @@
+# --- ความลับ / ข้อมูลจริงของ SOC ห้ามเข้า git ---
+.env
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+backups/
+datafortest/
+*.pdf
+*.csv
+*.xlsx
+
+# --- ไฟล์ที่ระบบสร้าง ---
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+venv/
+*.log
+
+# --- ตั้งค่าเครื่องส่วนตัวของ Claude Code ---
+.claude/settings.local.json

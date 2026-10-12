@@ -1,0 +1,547 @@
+{
+ "_about": "คำอธิบายเหตุการณ์ภาษาไทยแบบสั้นสำหรับผู้บริหาร ค่าเริ่มต้น (Analyst แก้เองได้ในหน้า Executive ค่าที่แก้เก็บใน DB ไม่ทับไฟล์นี้) source=vendor: เรียบเรียงจาก DTGO_Securonix_Existing Rule Set_V1.0.xlsx (BMSP, 2026-09-03) / source=inferred: ไม่มีใน Rule Set อธิบายจากชื่อกฎ ควรให้ vendor ยืนยัน การจับคู่ชื่อทำที่ตัวพิมพ์เล็ก ตัดคำว่า [DTGO] และ (Sandbox) และเครื่องหมายต่าง ๆ (ดู policy_info.normalize)",
+ "entries": [
+  {
+   "names": [
+    "[DTGO] Suspicious Subject Campaign From External Sender"
+   ],
+   "th": "อีเมลจากภายนอกหัวข้อเดียวกันถูกส่งหาพนักงานจำนวนมากในเวลาสั้น ๆ มักเป็นสัญญาณของแคมเปญฟิชชิ่งหรือสแปม",
+   "source": "vendor",
+   "rule_no": 1
+  },
+  {
+   "names": [
+    "Suspicious Process Activity - Potential Mimikatz or Hash Passing Token Creation - Powershell Privileged Service Call Analytic"
+   ],
+   "th": "พบการใช้ PowerShell เรียกบริการสิทธิ์สูง คล้ายเครื่องมือขโมยรหัสผ่าน (Mimikatz) ควรตรวจสอบโดยเร็ว",
+   "source": "vendor",
+   "rule_no": 2
+  },
+  {
+   "names": [
+    "Malicious IP Outbound Allowed By Firewall - TPI"
+   ],
+   "th": "Firewall ปล่อยให้เครื่องภายในติดต่อไปยัง IP อันตราย อาจติดมัลแวร์หรือถูกแฮกเกอร์ควบคุม",
+   "source": "vendor",
+   "rule_no": 3
+  },
+  {
+   "names": [
+    "Abnormal number of hosts accessed - Logon Success"
+   ],
+   "th": "บัญชีเดียวล็อกอินสำเร็จไปยังหลายเครื่องผิดปกติ อาจเป็นการแอบเจาะลามไปเครื่องอื่น",
+   "source": "vendor",
+   "rule_no": 4
+  },
+  {
+   "names": [
+    "Successful Access to Hidden Administrative Shares via SMB Admin Shares"
+   ],
+   "th": "มีการเข้าถึงโฟลเดอร์แชร์ผู้ดูแลระบบที่ซ่อนอยู่ (เช่น C$, ADMIN$) ซึ่งแฮกเกอร์ใช้ส่งมัลแวร์ไปเครื่องอื่น",
+   "source": "vendor",
+   "rule_no": 5
+  },
+  {
+   "names": [
+    "Tasks Folder Evasion"
+   ],
+   "th": "มีการวางหรือแก้ไฟล์ในโฟลเดอร์ Tasks ของ Windows อาจเป็นการยกระดับสิทธิ์หรือแอบฝังโปรแกรมอันตราย",
+   "source": "vendor",
+   "rule_no": 6
+  },
+  {
+   "names": [
+    "New Scheduled Task Created for Persistence - Microsoft Windows"
+   ],
+   "th": "มีการสร้างงานตั้งเวลา (Scheduled Task) ใหม่ แฮกเกอร์มักใช้เพื่อให้มัลแวร์รันซ้ำอัตโนมัติ",
+   "source": "vendor",
+   "rule_no": 7
+  },
+  {
+   "names": [
+    "Potential PetitPotam NTLM Relay Attack NTLM Logon Analytic"
+   ],
+   "th": "ตรวจพบการโจมตี PetitPotam ที่บังคับให้เซิร์ฟเวอร์หลัก (Domain Controller) ส่งข้อมูลยืนยันตัวตนให้แฮกเกอร์",
+   "source": "vendor",
+   "rule_no": 8
+  },
+  {
+   "names": [
+    "Remote interactive logon to domain controller by a non-admin account"
+   ],
+   "th": "ผู้ใช้ทั่วไป (ไม่ใช่ผู้ดูแลระบบ) รีโมตเข้าเซิร์ฟเวอร์หลัก (Domain Controller) ซึ่งไม่ปกติ ต้องตรวจว่าได้รับอนุญาตหรือไม่",
+   "source": "vendor",
+   "rule_no": 9
+  },
+  {
+   "names": [
+    "Brute Force Success - Successful Login after Multiple Failed - Microsoft Windows"
+   ],
+   "th": "มีการล็อกอินล้มเหลวหลายครั้งแล้วเข้าสำเร็จ อาจเป็นการเดารหัสผ่านจนเข้าได้",
+   "source": "vendor",
+   "rule_no": 10
+  },
+  {
+   "names": [
+    "Possible Password Spraying Attack detected - SIEM-Microsoft Windows"
+   ],
+   "th": "ผู้ไม่หวังดีลองรหัสผ่านเดียวกับผู้ใช้จำนวนมาก (Password Spraying) เพื่อเลี่ยงการถูกล็อกบัญชี",
+   "source": "vendor",
+   "rule_no": 11
+  },
+  {
+   "names": [
+    "Member Added to Global Group"
+   ],
+   "th": "มีการเพิ่มบัญชีเข้ากลุ่มสิทธิ์สูงของโดเมน (Global Group) ควรเช็กว่าเป็นการเปลี่ยนแปลงที่ได้รับอนุญาต",
+   "source": "vendor",
+   "rule_no": 12
+  },
+  {
+   "names": [
+    "Abnormal number of account enumeration attempts on a host"
+   ],
+   "th": "มีการไล่ค้นรายชื่อบัญชีผู้ใช้จำนวนมากบนเครื่อง มักเป็นขั้นเตรียมเดารหัสผ่าน",
+   "source": "vendor",
+   "rule_no": 13
+  },
+  {
+   "names": [
+    "Browser Spawned Suspicious Child Process - LOLBIN Execution"
+   ],
+   "th": "เว็บเบราว์เซอร์สั่งเปิดโปรแกรมคำสั่ง (เช่น PowerShell, CMD) อาจเกิดจากไฟล์หรือเว็บอันตราย",
+   "source": "vendor",
+   "rule_no": 14
+  },
+  {
+   "names": [
+    "Member Added to Local Group"
+   ],
+   "th": "มีการเพิ่มผู้ใช้เข้ากลุ่มสิทธิ์สูงประจำเครื่อง (เช่น Administrators) ควรเช็กว่าได้รับอนุญาต",
+   "source": "vendor",
+   "rule_no": 15
+  },
+  {
+   "names": [
+    "Suspicious Process Activity using Log Clearing Analytics-Microsoft Windows ( Sandbox)"
+   ],
+   "th": "มีการลบ Log ของ Windows อาจเป็นการทำลายหลักฐานของผู้โจมตี",
+   "source": "vendor",
+   "rule_no": 16
+  },
+  {
+   "names": [
+    "Possible Password Spraying Attempts from IP - Windows"
+   ],
+   "th": "พบการสุ่มรหัสผ่านใส่หลายบัญชีจาก IP เดียวกันบน Windows",
+   "source": "vendor",
+   "rule_no": 17
+  },
+  {
+   "names": [
+    "Successful Remote Desktop Protocol RDP Logon"
+   ],
+   "th": "มีการรีโมตเข้าเครื่องสำเร็จผ่าน Remote Desktop (RDP) แสดงผู้ใช้และ IP ต้นทางให้ตรวจสอบ",
+   "source": "vendor",
+   "rule_no": 18
+  },
+  {
+   "names": [
+    "Suspicious Privilege Escalation via Account Manipulation Commands"
+   ],
+   "th": "มีการใช้คำสั่ง Windows ตรวจหรือแก้สิทธิ์ หรือแอบเพิ่มผู้ดูแลระบบ อาจเป็นการยกระดับสิทธิ์",
+   "source": "vendor",
+   "rule_no": 19
+  },
+  {
+   "names": [
+    "Abnormal number of host access attempts - Logon Failure-WEL"
+   ],
+   "th": "บัญชีเดียวล็อกอินล้มเหลวไปยังหลายเครื่อง อาจเป็นการเดารหัสผ่านข้ามเครื่อง",
+   "source": "vendor",
+   "rule_no": 20
+  },
+  {
+   "names": [
+    "Use of credential dumpers"
+   ],
+   "th": "พบการรันโปรแกรมดึงรหัสผ่านจากหน่วยความจำเครื่อง (Credential Dumper)",
+   "source": "vendor",
+   "rule_no": 21
+  },
+  {
+   "names": [
+    "Abnormal number of account creation"
+   ],
+   "th": "มีการสร้างบัญชีผู้ใช้ใหม่จำนวนมากผิดปกติใน Active Directory",
+   "source": "vendor",
+   "rule_no": 22
+  },
+  {
+   "names": [
+    "User Account Added to Admin Group - Windows - SIEM"
+   ],
+   "th": "มีบัญชีถูกเพิ่มเข้ากลุ่มผู้ดูแลระบบ (Admin) ควรเช็กว่าได้รับอนุญาต",
+   "source": "vendor",
+   "rule_no": 23
+  },
+  {
+   "names": [
+    "Rare Client observed accessing Mailbox"
+   ],
+   "th": "มีอุปกรณ์หรือโปรแกรมที่ไม่เคยใช้มาก่อนเข้าถึงกล่องอีเมล Microsoft 365 เป็นครั้งแรก",
+   "source": "vendor",
+   "rule_no": 24
+  },
+  {
+   "names": [
+    "Multiple Inbox Rules Created - Microsoft 365 (Sandbox)"
+   ],
+   "th": "มีการสร้างกฎอีเมลหลายข้อพร้อมกัน มักใช้ซ่อนหรือส่งต่ออีเมลหลังถูกยึดบัญชี",
+   "source": "vendor",
+   "rule_no": 25
+  },
+  {
+   "names": [
+    "Mailbox Folder Permissions - Microsoft 365 Exchange (Sandbox)"
+   ],
+   "th": "มีการเพิ่มหรือเปลี่ยนสิทธิ์โฟลเดอร์ในกล่องอีเมล อาจเพื่อแอบอ่านอีเมลต่อไป",
+   "source": "vendor",
+   "rule_no": 26
+  },
+  {
+   "names": [
+    "Mailbox Delegation - Microsoft 365 Exchange (Sandbox)"
+   ],
+   "th": "มีการมอบสิทธิ์ให้บัญชีอื่นอ่านหรือตอบอีเมลแทนเจ้าของกล่อง",
+   "source": "vendor",
+   "rule_no": 27
+  },
+  {
+   "names": [
+    "Possible BEC Delete Emails Setup Analytic - Microsoft 365 Exchange (Sandbox)"
+   ],
+   "th": "มีการตั้งกฎลบอีเมลขาเข้าอัตโนมัติ มักใช้ซ่อนการแจ้งเตือนในการโจมตีแบบ BEC (หลอกให้โอนเงิน)",
+   "source": "vendor",
+   "rule_no": 28
+  },
+  {
+   "names": [
+    "Large Frequency of Failed SSH Authentication Attempts From an IP"
+   ],
+   "th": "มีการล็อกอิน SSH ล้มเหลวถี่ ๆ จาก IP เดียวกันบน Linux อาจเป็นการเดารหัสผ่าน (Brute Force)",
+   "source": "vendor",
+   "rule_no": 29
+  },
+  {
+   "names": [
+    "Password spraying attempts from an IP"
+   ],
+   "th": "พบการสุ่มรหัสผ่านใส่หลายบัญชีจาก IP เดียวกันบน Linux",
+   "source": "vendor",
+   "rule_no": 30
+  },
+  {
+   "names": [
+    "Password spraying attempts from an IP - Unix-Linux-AIX"
+   ],
+   "th": "พบการสุ่มรหัสผ่านใส่หลายบัญชีจาก IP เดียวกันบน Unix/Linux/AIX",
+   "source": "vendor",
+   "rule_no": 31
+  },
+  {
+   "names": [
+    "Spike In Failed SSHD Logs-Behavior"
+   ],
+   "th": "จำนวนการล็อกอิน SSH ที่ล้มเหลวสูงผิดปกติในบัญชีใดบัญชีหนึ่ง",
+   "source": "vendor",
+   "rule_no": 32
+  },
+  {
+   "names": [
+    "Detection of password retrievals from a file that was not secured"
+   ],
+   "th": "มีความพยายามอ่านไฟล์เก็บรหัสผ่านของ Linux (/etc/passwd, /etc/shadow)",
+   "source": "vendor",
+   "rule_no": 33
+  },
+  {
+   "names": [
+    "Possible Cryptocurrency Mining CommandLine Analytic - Unix-Linux-AIX"
+   ],
+   "th": "พบคำสั่งที่เกี่ยวกับการขุดเหรียญคริปโตบน Linux/Unix อาจมีคนแอบใช้ทรัพยากรเครื่อง",
+   "source": "vendor",
+   "rule_no": 34
+  },
+  {
+   "names": [
+    "Detected Successful SSH login"
+   ],
+   "th": "มีการล็อกอินเข้า Linux สำเร็จผ่าน SSH แจ้งเพื่อให้ตรวจสอบว่าเป็นผู้ที่ควรเข้าหรือไม่",
+   "source": "vendor",
+   "rule_no": 35
+  },
+  {
+   "names": [
+    "Brute Force Followed By a Successful Login from internal account- SIEM"
+   ],
+   "th": "พบการเดารหัสผ่านแล้วล็อกอินสำเร็จจากเครื่องภายในองค์กร",
+   "source": "vendor",
+   "rule_no": 36
+  },
+  {
+   "names": [
+    "Rare Basic Service Operation detected"
+   ],
+   "th": "พบการทำงานของบริการพื้นฐานที่นาน ๆ จะเกิดขึ้น (พฤติกรรมไม่ปกติ)",
+   "source": "vendor",
+   "rule_no": 37
+  },
+  {
+   "names": [
+    "Password Reset Attempted - Microsoft Windows"
+   ],
+   "th": "มีการพยายามรีเซ็ตรหัสผ่านบัญชีใน Windows แจ้งไว้เพื่อติดตามว่าทำโดยผู้ที่มีสิทธิ์",
+   "source": "vendor",
+   "rule_no": 38
+  },
+  {
+   "names": [
+    "Mass User Password Reset - Microsoft Windows"
+   ],
+   "th": "บัญชีเดียวรีเซ็ตรหัสผ่านให้หลายบัญชีพร้อมกัน (เกิน 5 บัญชีใน 10 นาที)",
+   "source": "vendor",
+   "rule_no": 39
+  },
+  {
+   "names": [
+    "User Account Disabled - Microsoft Windows"
+   ],
+   "th": "มีการสั่งปิดใช้งานบัญชีผู้ใช้",
+   "source": "vendor",
+   "rule_no": 40
+  },
+  {
+   "names": [
+    "RDP Successful Logons - Microsoft Windows"
+   ],
+   "th": "จำนวนการรีโมตเข้าใช้งาน (Remote Desktop) สำเร็จสูงขึ้นผิดปกติ",
+   "source": "vendor",
+   "rule_no": 41
+  },
+  {
+   "names": [
+    "Account Added or Removed from Security Group - Microsoft Windows"
+   ],
+   "th": "มีการเพิ่มหรือลบสมาชิกในกลุ่มความปลอดภัย (Security Group) ของ Windows",
+   "source": "vendor",
+   "rule_no": 42
+  },
+  {
+   "names": [
+    "User Account Enabled - Microsoft Windows"
+   ],
+   "th": "มีการเปิดใช้งานบัญชีผู้ใช้ที่เคยถูกปิดไว้",
+   "source": "vendor",
+   "rule_no": 43
+  },
+  {
+   "names": [
+    "Successful Linux Login Using Privileged Account"
+   ],
+   "th": "มีการล็อกอินเข้า Linux ด้วยบัญชีสิทธิ์สูง เช่น root",
+   "source": "vendor",
+   "rule_no": 44
+  },
+  {
+   "names": [
+    "User Account Created - Microsoft Windows"
+   ],
+   "th": "มีการสร้างบัญชีผู้ใช้ใหม่ในระบบ Windows",
+   "source": "vendor",
+   "rule_no": 45
+  },
+  {
+   "names": [
+    "Detection of Asymmetric Pre-Authentication in TGT Requests in Active Directory"
+   ],
+   "th": "พบการขอบัตรยืนยันตัวตน (TGT) ด้วยใบรับรองดิจิทัลลักษณะผิดปกติ เสี่ยงถูกโจมตีแบบ NTLM Relay",
+   "source": "vendor",
+   "rule_no": 46
+  },
+  {
+   "names": [
+    "User Removed from Administrators Group"
+   ],
+   "th": "มีการถอดผู้ใช้ออกจากกลุ่มผู้ดูแลระบบ (Administrators)",
+   "source": "vendor",
+   "rule_no": 47
+  },
+  {
+   "names": [
+    "Suspicious NoFilter PrivEsc Attack Behavior Analytic"
+   ],
+   "th": "พบพฤติกรรมคล้ายการโจมตีเพื่อขโมยสิทธิ์ระดับ SYSTEM ผ่านกลไกของ Windows (NoFilter)",
+   "source": "vendor",
+   "rule_no": 48
+  },
+  {
+   "names": [
+    "Short Lived Scheduled Task (Sandbox)"
+   ],
+   "th": "มีการสร้างงานตั้งเวลาแล้วลบทิ้งในเวลาสั้น ๆ อาจเป็นการรันมัลแวร์แล้วลบหลักฐาน",
+   "source": "vendor",
+   "rule_no": 49
+  },
+  {
+   "names": [
+    "Possible Privilege Enumeration on a host"
+   ],
+   "th": "มีการสแกนค้นหาสิทธิ์บนเครื่อง (ผ่าน LDAP) เพื่อหาช่องยกระดับสิทธิ์",
+   "source": "vendor",
+   "rule_no": 50
+  },
+  {
+   "names": [
+    "Usage of potential Trusted Developer Utilities"
+   ],
+   "th": "มีการใช้เครื่องมือนักพัฒนาบนเครื่องของผู้ใช้ทั่วไป อาจถูกใช้แอบรันโค้ดอันตราย",
+   "source": "vendor",
+   "rule_no": 51
+  },
+  {
+   "names": [
+    "Possible NTLM Password Spraying attempt on Host"
+   ],
+   "th": "พบการสุ่มรหัสผ่านผ่านการยืนยันตัวตนแบบ NTLM บนเครื่องเป้าหมาย",
+   "source": "vendor",
+   "rule_no": 52
+  },
+  {
+   "names": [
+    "Peak LsaRegisterLogonProcess Increase Analytic"
+   ],
+   "th": "มีโปรแกรมเข้าถึงบริการยืนยันตัวตน (LSA) สูงผิดปกติ อาจเป็นเครื่องมือโจมตี Kerberos เช่น Rubeus",
+   "source": "vendor",
+   "rule_no": 53
+  },
+  {
+   "names": [
+    "Failed Login Using Expired User Account"
+   ],
+   "th": "มีการล็อกอินล้มเหลวด้วยบัญชีที่หมดอายุแล้ว",
+   "source": "vendor",
+   "rule_no": 54
+  },
+  {
+   "names": [
+    "A user account was deleted"
+   ],
+   "th": "มีบัญชีผู้ใช้ใน Active Directory ถูกลบ",
+   "source": "vendor",
+   "rule_no": 55
+  },
+  {
+   "names": [
+    "Domain Account Created -Microsoft Windows"
+   ],
+   "th": "มีการสร้างบัญชีโดเมนใหม่ใน Active Directory",
+   "source": "vendor",
+   "rule_no": 56
+  },
+  {
+   "names": [
+    "New Inbox Rule Created - Microsoft 365"
+   ],
+   "th": "มีการสร้างกฎอีเมลใหม่ใน Microsoft 365 (การเฝ้าระวังทั่วไป)",
+   "source": "vendor",
+   "rule_no": 57
+  },
+  {
+   "names": [
+    "ForwardingSMTP Address Redirector Setup - Microsoft 365"
+   ],
+   "th": "มีการตั้งค่าส่งต่ออีเมลไปยังที่อยู่ภายนอกองค์กร",
+   "source": "vendor",
+   "rule_no": 58
+  },
+  {
+   "names": [
+    "Abnormal Number of Distinct Emails Deleted - Exchange-CAAU"
+   ],
+   "th": "มีการลบอีเมลจำนวนมากผิดปกติ อาจเป็นการทำลายหลักฐาน",
+   "source": "vendor",
+   "rule_no": 59
+  },
+  {
+   "names": [
+    "Multiple Lockouts - SIEM"
+   ],
+   "th": "บัญชีผู้ใช้ถูกล็อกซ้ำหลายครั้ง อาจเกิดจากการเดารหัสผ่านหรือผู้ใช้ลืมรหัสผ่าน",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "Multiple Accounts Locked Out"
+   ],
+   "th": "หลายบัญชีถูกล็อกในเวลาใกล้กัน อาจเป็นการเดารหัสผ่านแบบหว่านหลายบัญชี",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "[DTGO] ESET Repeated Access to Same Blocked URL"
+   ],
+   "th": "เครื่องพยายามเข้าเว็บที่ ESET บล็อกไว้ซ้ำ ๆ อาจติดมัลแวร์หรือผู้ใช้เข้าเว็บเสี่ยง",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "ESET Inspect Alert with Severity Score"
+   ],
+   "th": "การแจ้งเตือนจากระบบ ESET Inspect (ตรวจจับภัยที่เครื่องผู้ใช้) พร้อมคะแนนความรุนแรง",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "Scheduled Task with Password Content"
+   ],
+   "th": "พบงานตั้งเวลา (Scheduled Task) ที่มีรหัสผ่านอยู่ในคำสั่ง เสี่ยงรหัสผ่านรั่วไหล",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "MS Exchange unified messaging service spawning potentially suspicious child process - Microsoft Windows"
+   ],
+   "th": "บริการ Exchange (Unified Messaging) เปิดโปรแกรมย่อยที่น่าสงสัย อาจเป็นสัญญาณถูกเจาะช่องโหว่ของ Exchange",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "User Account Deleted - Microsoft Windows"
+   ],
+   "th": "มีการลบบัญชีผู้ใช้ในระบบ Windows",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "Brute Force Attempt - Multiple Logon Failures - Microsoft Windows"
+   ],
+   "th": "มีการล็อกอินล้มเหลวหลายครั้งติดกัน อาจเป็นการเดารหัสผ่าน (Brute Force)",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "Spike in number of password resets"
+   ],
+   "th": "จำนวนการรีเซ็ตรหัสผ่านพุ่งสูงขึ้นผิดปกติ",
+   "source": "inferred"
+  },
+  {
+   "names": [
+    "Activity towards a rare hostname never connected before-UNX"
+   ],
+   "th": "เครื่อง Unix/Linux เชื่อมต่อไปยังเครื่องปลายทางที่ไม่เคยติดต่อมาก่อน",
+   "source": "inferred"
+  }
+ ]
+}

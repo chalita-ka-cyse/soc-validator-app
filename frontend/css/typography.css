@@ -1,0 +1,65 @@
+/* =====================================================================
+   🔤 TYPOGRAPHY (สเกลขนาดตัวอักษรของทั้งแอป)  css/typography.css  โหลดต่อจาก theme.css
+   - ตัวที่เล็กสุด = 14px (หน้าจอกว้าง >= 1280px) แล้วขยายตามลำดับความสำคัญ
+   - ปรับขนาดทั้งแอปได้ที่ตัวแปรด้านล่างที่เดียว (ไม่ต้องแก้ทีละคลาส)
+   - ทับคลาสขนาดของ Tailwind (text-xs, text-sm, ... และ text-[10px] ฯลฯ) ทั้งใน HTML และ HTML ที่ JS สร้าง
+   - ถ้าเพิ่มคลาสขนาดใหม่ในโค้ด (เช่น text-[12px]) ต้องใส่ในกลุ่มที่เหมาะสมด้านล่าง smoke_test.py จะตรวจให้
+   ===================================================================== */
+
+:root {
+    /* หน้าจอกว้าง (>= 1280px) */
+    --fs-micro: 14px;    /* text-xs, text-[10px], text-[11px]  ป้าย ข้อความกำกับ ตาราง */
+    --fs-small: 15px;    /* text-sm, text-[13px]               เนื้อหาทั่วไป หัวข้อกล่อง */
+    --fs-base: 16px;     /* text-base และข้อความที่ไม่ระบุขนาด */
+    --fs-lg: 19px;       /* text-lg   หัวข้อรอง */
+    --fs-xl: 22px;       /* text-xl   หัวข้อ */
+    --fs-2xl: 26px;      /* text-2xl */
+    --fs-3xl: 32px;      /* text-3xl  ตัวเลขเด่น */
+    --fs-4xl: 40px;      /* text-4xl  ตัวเลขเด่นที่สุด */
+    --lh-micro: 1.5;
+    --lh-small: 1.5;
+    --lh-base: 1.55;
+    --lh-lg: 1.4;
+    --lh-xl: 1.35;
+    --lh-2xl: 1.3;
+    --lh-3xl: 1.2;
+    --lh-4xl: 1.15;
+}
+
+/* หน้าจอเล็กกว่า 1280px: ลดลง 1px ทุกระดับ (เล็กสุด 13px) กันตัวหนังสือล้นกล่อง */
+@media (max-width: 1279px) {
+    :root {
+        --fs-micro: 13px;
+        --fs-small: 14px;
+        --fs-base: 15px;
+        --fs-lg: 18px;
+        --fs-xl: 20px;
+        --fs-2xl: 24px;
+        --fs-3xl: 30px;
+        --fs-4xl: 36px;
+    }
+}
+
+html body { font-size: var(--fs-base); line-height: var(--lh-base); }
+
+/* เล็กสุด */
+html .text-xs,
+html .text-\[10px\],
+html .text-\[11px\] { font-size: var(--fs-micro); line-height: var(--lh-micro); }
+
+/* เล็ก */
+html .text-sm,
+html .text-\[13px\] { font-size: var(--fs-small); line-height: var(--lh-small); }
+
+/* ปกติ และใหญ่ขึ้นไป */
+html .text-base { font-size: var(--fs-base); line-height: var(--lh-base); }
+html .text-lg { font-size: var(--fs-lg); line-height: var(--lh-lg); }
+html .text-xl { font-size: var(--fs-xl); line-height: var(--lh-xl); }
+html .text-2xl { font-size: var(--fs-2xl); line-height: var(--lh-2xl); }
+html .text-3xl { font-size: var(--fs-3xl); line-height: var(--lh-3xl); }
+html .text-4xl { font-size: var(--fs-4xl); line-height: var(--lh-4xl); }
+
+/* ตัวแปรตามขนาดหน้าจอของ Tailwind (md:text-4xl) ต้องอยู่หลังกฎ text-3xl */
+@media (min-width: 768px) {
+    html .md\:text-4xl { font-size: var(--fs-4xl); line-height: var(--lh-4xl); }
+}

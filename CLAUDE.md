@@ -1,0 +1,172 @@
+# SOC Log Validation & Executive Summary (soc-validator-app)
+
+เครื่องมือภายใน SOC สำหรับรีวิวรายงาน incident ที่ vendor ส่งมา (PDF / รูป / ข้อความ) แล้วกำหนด
+**Internal Severity ตามระเบียบบริษัท** พร้อม Dashboard สำหรับผู้บริหาร (C-level)
+
+## Stack และวิธีรัน
+- Backend: FastAPI + SQLite (`vendor_incidents.db`), OCR ด้วย EasyOCR, Threat Intel (AbuseIPDB / VirusTotal),
+  AI เขียนคำวิเคราะห์ผ่าน OpenRouter (`deepseek/deepseek-chat`), ส่งออก Excel ด้วย openpyxl
+- โมดูลใน `backend/`: `db_manager` (DB ทั้งหมด), `log_parser` (parser + verdict + AI), `internal_policy` (ตารางระเบียบ),
+  `threat_intel`, `ocr_service`, `ip_check` (Tab IP Quick Check), `export_xlsx` (ส่งออก Excel),
+  `policy_info` (คำอธิบายเหตุการณ์ภาษาไทย ค่าเริ่มต้นอยู่ใน `backend/policy_descriptions_th.json` ถ้า build เป็น .exe ต้องรวมไฟล์นี้ด้วย), `seed_data` / `clear_db` (ยังไม่เคยถูกทดสอบ)
+- Frontend: HTML + vanilla JS + Tailwind (CDN) + Chart.js ใน `frontend/`
+  ลำดับโหลดสคริปต์: config → history → historycase → historybulk (ทั้ง 3 ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน แยกจาก history.js เดิม) → dashinsights → charts → dashnotes → executive → execcharts (มุมมองกราฟของ Tab Executive) → ipcheck → ui → app (ธีมสี Dark/Light: ตัวแปรสีและกฎสีทั้งแอปอยู่ใน `css/theme.css` โหลดหลัง `style.css`, ตัวสลับและสีกราฟอยู่ใน `config.js`)
+- รันจากโฟลเดอร์โปรเจกต์: `python main.py` (เปิดที่ http://127.0.0.1:8000 ควรเปิดผ่านที่อยู่นี้ ไม่ใช่ดับเบิลคลิกไฟล์ index.html)
+- นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
+- สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
+- **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 176 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง
+  + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
+  **ข้อจำกัด: เทสนี้รัน JavaScript ไม่ได้และไม่เปิดเบราว์เซอร์** (ผ่านทุกข้อ ไม่ได้แปลว่าหน้าเว็บแสดงผลถูก ต้องลองกดในหน้าเว็บเสมอ)
+  เครื่องนี้ติดตั้ง Node.js แล้ว (ผ่าน winget, 9 ต.ค. 2026) เทสจะรัน `node --check` ตรวจไวยากรณ์ JS ให้เอง (ต้องเปิดเทอร์มินัลใหม่ให้ PATH อัปเดต) แต่ยังตรวจได้แค่ไวยากรณ์ ไม่ได้รันหน้าเว็บ
+
+## หน้าเว็บ (ลำดับเมนูที่เห็น)
+1. Log Analyzer & Validation (`mainPage1`) 2. Internal Summary & Dashboard (`mainPage2`) 3. Executive Report (`mainPage4`)
+4. IP Quick Check (`mainPage5`) 5. Incident History Logs (`mainPage3` อยู่แท็บสุดท้าย)
+**เลขรหัสแท็บในโค้ด (`switchMainTab(n)`, `mainTab/mainPage n`) ไม่ตรงกับลำดับที่เห็น** อย่าเปลี่ยนเลขโดยไม่จำเป็น (โค้ดหลายจุดอ้างถึง เช่น คลิกกล่องใน Executive แล้วไป `switchMainTab(3)` = History)
+- Dashboard (tab 2): Summary และการ์ดข้อเสนอแนะแก้เองได้ เก็บแยกตามช่วงวันที่ที่เลือก (ตาราง `dashboard_notes`) มีร่างอัตโนมัติเป็นจุดเริ่มต้น
+  ร่างอัตโนมัติสร้างด้วยกฎใน `frontend/js/dashinsights.js` (มุม Cyber Security Manager, เทียบช่วงก่อนหน้าที่ยาวเท่ากัน, เกณฑ์ตัวเลขทั้งหมดอยู่ที่ `INSIGHT_RULES`,
+  สีการ์ดอัตโนมัติ 5 สีตามลำดับความสำคัญ (แดง เหลือง ฟ้า ขาว เขียว ตั้งที่ `INSIGHT_RULES.cardColors`; ขาว = ดำในธีมสว่าง, `db_manager.DASH_CARD_COLORS` ต้องตรงกับ `DASH_COLORS` ใน dashnotes.js) การ์ดขึ้นเฉพาะที่เข้าเงื่อนไข: Case Backlog / Repeated Attack / Core Asset / Detection Tuning / Verdict Rule Review / Visibility & Data Quality ไม่ใช้ AI)
+  กฎกลุ่มบัญชี/สิทธิ์ห้ามแนะนำ Whitelist ทั้งกฎ และการ์ด Detection Tuning ขึ้นเฉพาะกฎที่ไม่มี TP เลยในช่วงนั้น
+  (เคยทำปุ่ม "✨ ให้ AI เรียบเรียง" แต่ลบทิ้งแล้ว เพราะล้มบ่อย ใช้ยุ่งยาก ไม่คุ้มกับประโยชน์ ร่างจากกฎอ่านเข้าใจอยู่แล้ว ถ้าจะทำใหม่ ให้ผ่อนตัวตรวจเป็น "ห้ามมีตัวเลขที่ไม่มีในร่าง" แทน "ต้องครบทุกตัว")
+- Executive Report มี 2 มุมมอง สลับด้วยปุ่มบนหัวแท็บ (`execView` ใน executive.js): **📊 ภาพรวมผู้บริหาร (ค่าเริ่มต้น, `execcharts.js`)** = การ์ดตัวเลข 4 ใบเทียบเดือนก่อน + กราฟ 6 อัน
+  (สัดส่วน Severity, แนวโน้มรายวัน, Top 5 เหตุการณ์, สถานะเทียบรายเดือน, เทียบย้อนหลังตาม Severity, Top 5 ระบบ/Log Source; ตัวเลือก "เปรียบเทียบ" 2/3/6/12 เดือน (นับรวมเดือนที่เลือก 12 = ถอยไปอีก 11 เดือน) ค่าเริ่มต้น 2 ใช้กับ 2 กราฟหลัง; สถานะของเดือนเก่าคือสถานะปัจจุบันของเคส ไม่ใช่ภาพ ณ สิ้นเดือนนั้น) คลิกกราฟไปดูเคสใน History ได้, ปุ่ม 🔢 แสดงตัวเลข (เปิดเป็นค่าเริ่มต้น จำค่าใน localStorage `soc_exec_values`; ตัวเลขบนกราฟวาดด้วยปลั๊กอิน `execValueLabelsPlugin` ของเราเอง ไม่ใช้ไลบรารีเพิ่ม; PDF แสดงตัวเลขเสมอ), ปุ่ม 📄 ส่งออก PDF (A4 แนวนอน ผ่าน html2pdf, สลับเป็นธีมสว่างชั่วคราวตอนพิมพ์; ยังไม่เคยทดสอบในเบราว์เซอร์จริง)
+  และ **📋 รายละเอียด** = หน้าเดิมทั้งหมดด้านล่าง (ไม่ถูกแก้) กล่อง "ผลเดือน" ใช้ร่วมกัน (อยู่ตำแหน่งบนสุดของมุมมองกราฟ)
+- Executive Report (มุมมองรายละเอียด): เลือกเดือน, นับตาม **Vendor Severity** (เจ้าของโปรเจกต์กำหนด), Top 5 เหตุการณ์ต่อระดับ + สถานะ/ทีม, กล่อง "ผลเดือน" พิมพ์เอง (`exec_monthly_notes`), คลิกกล่อง/ชื่อเหตุการณ์ไปดูเคสใน History,
+  ส่วน "📖 คำอธิบายเหตุการณ์" ใต้การ์ดทั้งหมด (คำอธิบายไทยสั้นๆ ของเหตุการณ์ใน Top 5 ของเดือน สำหรับผู้บริหาร Analyst แก้ได้ ป้าย "คาดการณ์" = ไม่มีใน Rule Set ของ vendor)
+  ยังไม่มีการ์ด SLA เพราะยังไม่ได้ทำการคำนวณ SLA จริง
+- History: ค้นหา, กรอง (วันที่/Severity/สถานะ/ชื่อเหตุการณ์), มุมมอง Severity Internal/Vendor/เปรียบเทียบ, คลิก Incident ID = รายละเอียด + แก้ข้อมูล,
+  ตั้งสถานะ/ทีม/เวลารับทราบ-ปิดงานแก้ได้ในหน้ารายละเอียดเคสโดยตรง (ฟอร์มเหนือชื่อเหตุการณ์ กด "บันทึกสถานะ") ไม่มีปุ่ม/หน้าต่างแยกและไม่มีคอลัมน์ท้ายตารางแล้วเพราะแถวยาวเกิน, ติ๊กหลายเคสตั้งสถานะพร้อมกัน, Export Excel (เฉพาะเคสที่กรองอยู่)
+- API หลัก (`/api/v1/...`): `parse-and-validate`, `upload-file`, `override-verdict`, `incidents` (รองรับ `?compact=1` ตัดข้อความยาว, `?limit=&offset=` แบ่งช่วง, header `X-Total-Count`), `incidents/{id}` (GET ข้อมูลเต็มเคสเดียว), `incidents/{id}/details`,
+  `case-status`, `case-status/bulk`, `executive-notes/{month}`, `dashboard-notes`, `policy-descriptions`, `ip-check`, `export/incidents`
+
+## กฎสำคัญ (ห้ามเปลี่ยนโดยไม่ถาม)
+- **Verdict (TP/FP) มาจากกฎ keyword ใน `log_parser.py`** AI แค่เขียนเหตุผลรองรับ ไม่ใช่ผู้ตัดสิน
+  (ตั้งแต่ 9 ต.ค. 2026: ค้น keyword เฉพาะ **ชื่อ policy** ตาม `VERDICT_POLICY_KEYWORDS` ไม่ค้นทั้ง log; IP ที่ Threat Intel ว่าอันตรายอย่างเดียว **ไม่ตัดสิน TP** แต่ติดธง `needs_review`;
+  FP ที่ log กล่าวถึง Domain Controller ติดธงด้วย เคสที่นำเข้าก่อนวันนี้ยังใช้กฎเก่า ต้องนำเข้าซ้ำด้วย `--force` ถึงจะใช้กฎใหม่ ซึ่งอาจเปลี่ยน verdict บางเคส ควรดูผล `--dry-run` ก่อน)
+  (เปลี่ยน policy_name ทีหลังไม่ทำให้ verdict/MITRE คำนวณใหม่ ต้องนำเข้าซ้ำด้วย `--force`)
+- **Internal Severity ตามตารางที่ 1 ของระเบียบ ตัดสินจาก "ผลกระทบต่อบริการ"** (ไม่ใช่ vendor severity)
+  - Critical: SLA 4 ชม. / High: 8 ชม. / Medium: 24 ชม. / Low: 48 ชม. (ค่าใน `internal_policy.py` ตรงกันแล้ว เจ้าของแก้ Low เป็น 48 แล้ว **อย่าแก้ตัวเลขนี้**)
+  - Critical และ High ต้องรายงาน Technology C-Cell ภายใน 1 ชม.; Medium ไม่ต้องรายงาน C-Cell
+- `service_impact` (Analyst ยืนยันผ่านหน้าต่าง Override) -> `individual`=Low, `degraded`=Medium,
+  `partial_outage`=High, `total_outage`=Critical (ดู `IMPACT_TO_SEVERITY` ใน `internal_policy.py`)
+- TP ที่ยังไม่ยืนยันผลกระทบ: ระบบเสนอได้สูงสุด **Medium** (เครื่อง core ถูกโจมตีแต่บริการยังปกติ = Medium)
+  ดังนั้น High/Critical บน Dashboard = เคสที่คนยืนยันแล้วเท่านั้น
+- FP ให้ Low แต่ถ้า vendor บอก High/Critical ได้ Medium เป็นพื้นขั้นต่ำ (`FP_FLOOR_FOR_HIGH_VENDOR`)
+- เครื่อง core กำหนดใน `CORE_HOST_PATTERNS` / `CORE_HOST_EXACT` (`internal_policy.py`) เจ้าของโปรเจกต์ต้องเติมชื่อเครื่องจริงเอง
+- Dashboard (tab 2) และ History ค่าเริ่มต้นใช้ `internal_severity` (ฟังก์ชัน `sevOf` ใน `config.js`) verdict สุดท้ายคือ `override_verdict || verdict`
+  ข้อยกเว้นที่เจ้าของสั่ง: Executive Report ใช้ `vendor_severity`, History มีตัวเลือกดู Vendor / เปรียบเทียบ
+- **SLA ของ vendor (`sla_vendor_minutes`) ยังไม่ทราบความหมายแน่ชัด** (ข้อมูล ก.ย.: Low 110 เคสเป็น 240 นาทีทั้งหมด ระดับอื่นแทบว่าง ไม่ตรงกับ SLA ตามสัญญาในสไลด์ผู้บริหาร)
+  เก็บเป็นข้อมูลดิบเท่านั้น **ห้ามเอาไปคำนวณ % ผ่าน SLA หรือแสดงเป็น SLA ตามสัญญา** จนกว่าจะถาม vendor ให้ชัด และไม่ปนกับ SLA ตามระเบียบบริษัท
+
+## ข้อมูลและ schema
+- path ของ DB ตรึงใน `db_manager.DB_NAME` (หรือ env `SOC_DB_PATH` ซึ่งตั้งในไฟล์ `.env` ได้ เพราะ db_manager เรียก `load_dotenv()`) สคริปต์ทุกตัวต้อง import ค่านี้ ห้ามใช้ path แบบ relative
+  DB เปิดโหมด WAL (มีไฟล์ `-wal`/`-shm` ข้างไฟล์ DB เป็นเรื่องปกติ ห้ามลบ/ย้ายไฟล์ .db ขณะแอปเปิดอยู่) และ timeout 30 วิ
+  `backup_database()` สำรองวันละไฟล์ตอนเปิดแอป (โฟลเดอร์ `backups` ข้างไฟล์ DB หรือ env `SOC_BACKUP_DIR` เก็บ 14 ไฟล์ล่าสุด) และ `bulk_import_pdf.py` สำรองก่อนนำเข้า (tag `before_import`) ถ้าไม่ตั้ง `SOC_DB_PATH` ไฟล์สำรองจะไปอยู่โฟลเดอร์โปรเจกต์ (ใน OneDrive) ซึ่งไม่ควร
+- คอลัมน์ใหม่เพิ่มผ่านลูป ALTER ใน `init_db()` (แต่ละคอลัมน์แยก try) ตารางใหม่ใช้ `CREATE TABLE IF NOT EXISTS`
+- ตารางอื่นนอกจาก `vendor_incidents`: `exec_monthly_notes` (ข้อความรายเดือนของ Executive),
+  `policy_descriptions` (คำอธิบายเหตุการณ์ที่ Analyst แก้ ทับค่าเริ่มต้นในไฟล์ JSON จับคู่ด้วย `policy_info.normalize` ซึ่งต้องตรงกับ `execPolicyKey` ใน `executive.js` ทุกประการ), `dashboard_notes` (ข้อความ Dashboard ตามช่วงวันที่,
+  คีย์ `"YYYY-MM-DD|YYYY-MM-DD"` ฝั่งที่ว่าง = ไม่จำกัด `NULL` = ใช้ข้อความอัตโนมัติ)
+- **ฟิลด์ที่ Analyst เขียนเอง ห้ามใส่ใน ON CONFLICT ของ `save_incident` (กันวิเคราะห์/นำเข้าซ้ำทับ) และเขียนได้เฉพาะฟังก์ชันของมัน:**
+  - `service_impact`, `override_*` -> `update_verdict_override()`
+  - `status`, `assigned_team`, `acknowledged_at`, `resolved_at` -> `update_case_status()` / `update_case_status_bulk()` (ทั้งหมดหรือไม่เลย)
+  - `sla_vendor_minutes` ไม่อยู่ใน ON CONFLICT (ไม่ถูกทับ)
+  - ฟิลด์ที่แก้ได้ในหน้ารายละเอียดเคส (`INCIDENT_EDITABLE_FIELDS`: policy_name, vendor_severity, event_timestamp, hostname, account_name, log_source,
+    source_address, destination_address) -> `update_incident_details()` จด `edited_fields` / `edited_at` / `original_values` (ค่าเดิมจาก PDF)
+    ON CONFLICT ใช้ `_keep_if_edited()` คงค่าที่แก้ไว้ และแก้ vendor_severity/hostname จะคำนวณ internal_severity ใหม่ (`needs_review` ของเคสที่เคยแก้จะไม่ถูกตั้งกลับ)
+- สถานะเคส: `pending` (รอดำเนินการ) / `in_progress` / `closed` ทีม: `Security` / `Infra` / `Security / Infra`
+  กฎเวลา: pending ล้างเวลา, in_progress ตั้งเวลารับทราบ (ค่าที่ให้ > ค่าเดิม > เวลาปัจจุบัน), closed ตั้งเวลาปิดเพิ่ม และเวลาปิดห้ามก่อนเวลารับทราบ
+  **เคสที่ปิดจากไฟล์ Export ของ vendor ไม่มีเวลารับทราบ/ปิด (NULL)** การคำนวณ SLA/MTTR ในอนาคตต้องข้ามเคสพวกนี้ (ห้ามสร้างเวลาปลอม)
+- `is_business_disrupted` เป็นคอลัมน์เดิมที่ไม่ใช้แล้ว (เป็น 0 ตลอด) เก็บไว้เพื่อความเข้ากันได้
+- เคส vendor รุ่นแรก (กลาง ก.ย.) มี field ผิดจากฝั่ง vendor (hostname "User"/"Logon"/"Device Hostname"/"Violator ID", severity "—", `{{cnvalue}}`)
+  ระบบตั้งใจให้เป็น `UNKNOWN` + ติดธง `needs_review` (ค่าที่เป็นชื่อช่องบางแบบยังหลุดเป็น hostname ได้ ดูงานค้าง)
+- รูป (OCR): ใช้โมเดลอังกฤษอย่างเดียว + ขยายภาพ 2 เท่า; ข้อความที่ได้คั่นช่องด้วยช่องว่างคู่ (parser ตัดค่าที่ช่องว่างคู่) จุดใน hostname มักหาย
+  (เช่น `UAT-SOC dtgsiam local`) ระบบจึงติด `needs_review` ให้เคสจากรูปที่ hostname/username/policy ดูผิดปกติ (ส่งตัวบอก `from_image`)
+
+## ข้อห้ามและวิธีทำงาน (สำคัญ)
+- ข้อมูลจริงเป็นความลับของ SOC: **ห้ามอ่านหรือพิมพ์เนื้อหา `.env`, `vendor_incidents.db` หรือ PDF รายงานจริง** (สรุปเป็นจำนวน/ค่าเฉลี่ยได้ ห้ามแสดงแถวข้อมูลดิบ)
+- ห้ามฝัง API key ในโค้ด/สคริปต์/เอกสาร ใช้ `.env` เท่านั้น (IP Quick Check ใช้ `ABUSEIPDB_API_KEY` จาก `.env` ผ่าน `threat_intel.py`)
+- ห้ามรันสคริปต์ที่เขียน/ลบ DB จริง (`seed_data`, `clear_db`, `bulk_import_pdf` แบบไม่มี `--dry-run`) โดยไม่ถามก่อน
+  ถ้าต้องทดสอบ ให้ตั้ง `SOC_DB_PATH` ไปไฟล์ชั่วคราว ก่อนแก้/ลบ/นำเข้าข้อมูลจริงให้ copy `vendor_incidents.db` สำรองไว้ก่อนเสมอ
+  (ไฟล์สำรองมีข้อมูลจริง ลบทิ้งเมื่อไม่ต้องใช้แล้ว ไม่ปล่อยทิ้งไว้ใน OneDrive นาน)
+- สคริปต์ชั่วคราว (ลองข้อมูล/แก้ข้อมูลครั้งเดียว) ให้เขียนในโฟลเดอร์ scratchpad ไม่ใส่ในโปรเจกต์ ใช้ `dry-run` ก่อนแก้จริงเสมอ
+- ขออนุญาตก่อนแก้ไฟล์ แสดงสิ่งที่จะเปลี่ยน แก้เฉพาะที่จำเป็น และ **อ่านไฟล์ใหม่ทุกครั้งก่อนแก้** (เจ้าของอาจทับไฟล์ระหว่างทำงาน)
+- คงรูปแบบ line ending เดิมของไฟล์ (โค้ดโปรเจกต์ส่วนใหญ่ = CRLF, `CLAUDE.md` และ `smoke_test.py` = LF) ห้ามให้ปนกันในไฟล์เดียว (smoke test เช็กให้)
+- ฝั่ง frontend ข้อความจาก log ที่ใส่ `innerHTML` ต้องผ่าน `escapeHtml()` เสมอ (log อาจมีเนื้อหาอันตราย) ห้ามฝังข้อความจาก log ลงใน `onclick`
+  ค่าที่ส่งออก Excel/CSV ต้องกันสูตร (ขึ้นต้น `= + - @`)
+- สีของแอปมาจากตัวแปรใน `css/theme.css` ถ้าเพิ่มคลาสสี Tailwind ใหม่ (เช่น `text-pink-400`) ต้องเพิ่มกฎใน theme.css หรือใส่ชื่อคลาสในบรรทัด `THEME-KEEP`
+  (ไม่งั้นธีมสว่างจะสีเพี้ยน smoke test จับให้) สีของกราฟ Chart.js ต้องใช้ `chartTheme()` ห้ามฝัง hex และทุกกราฟต้องใส่ `devicePixelRatio: chartDpr()` (วาดละเอียด 2 เท่า กันตัวอักษรบนกราฟเบลอเมื่อ Windows ตั้งสเกล 125%/150%)
+  ขนาดตัวอักษรทั้งแอปควบคุมที่ `css/typography.css` (ตัวแปร `--fs-*` เล็กสุด 14px เมื่อจอ >= 1280px, ต่ำกว่านั้นลดลง 1px) ห้ามใช้ขนาดนอกสเกล (เช่น `text-[9px]`) ถ้าเพิ่มคลาสขนาดใหม่ต้องใส่ใน typography.css ตัวหนังสือบนกราฟต้องใช้ `chartFontSize()` ห้ามฝังเลข px กล่องกราฟสูง 540px (smoke test เช็กให้)
+- แก้ JS ต้องระวังตัวแปร `const` ชื่อซ้ำในฟังก์ชันเดียว (ทำให้ทั้งไฟล์โหลดไม่ขึ้น เคยทำให้ Tab Executive ว่างเปล่า) และต้องมีเช็กใน smoke test
+
+## เจ้าของโปรเจกต์ (สำคัญต่อวิธีสื่อสาร)
+- เป็น SOC analyst ไม่ใช่โปรแกรมเมอร์ ตอบ **ภาษาไทย** อธิบายสั้น ๆ เข้าใจง่าย บอกทีละขั้น ไม่ใช้ศัพท์เทคนิคเกินจำเป็น
+- **ข้อความที่แสดงในหน้าเว็บ/Excel ใช้คำว่า "Ticket" แทน "เคส"** (เจ้าของสั่ง 12 ต.ค. 2026; คำว่าเคสในคอมเมนต์โค้ดไม่ได้แก้) ข้อความใหม่ต้องใช้ Ticket และเว้นวรรคระหว่างคำไทยกับ Ticket
+- โควตา Claude Pro จำกัด: ทำทีละงานเล็ก ๆ ไม่ต้องอ่านทั้งโปรเจกต์ถ้าไม่จำเป็น และสรุปผลให้กระชับ
+- ไม่ได้ใช้ git (ยังไม่ได้ติดตั้ง) โปรเจกต์อยู่ใน OneDrive ของบริษัท ก่อนแก้ครั้งใหญ่ให้เตือนให้ copy โฟลเดอร์สำรอง
+- หลังแก้โค้ดทุกครั้งให้รัน `python smoke_test.py` และรายงานผลตามจริง บอกข้อจำกัด (ยังไม่ได้เปิดหน้าเว็บ) และบอกวิธีลองกดในหน้าเว็บ
+- ถ้ามีเรื่องที่ตัดสินใจไม่ได้ (เช่น ความหมายของข้อมูล vendor) ให้ถามหรือบอกข้อสันนิษฐานชัดๆ อย่าเดา และอย่าลืมแก้คำที่เคยบอกผิดเมื่อพบว่าผิด
+- ชอบให้เสนอทางเลือกพร้อมคำแนะนำก่อนทำงานใหญ่ และให้แสดงสิ่งที่จะเปลี่ยนก่อนแก้
+
+## ลักษณะ PDF รายงานของ vendor (เรียนรู้จากไฟล์จริง)
+- ข้อความที่ดึงจาก PDF มีตัวอักษร NUL (`\x00`) แทนวรรณยุกต์ไทยบางตัว และบรรทัดอาจถูกตัดกลางประโยค (เช่น Policy Name ยาว)
+- ช่องที่ไม่มีข้อมูลเป็น `—` (em dash) หรือ `{{cnvalue}}` ซึ่ง parser ต้องถือว่า "ไม่มีข้อมูล"
+- ชื่อไฟล์รูปแบบ `incident-report-DTGO-INC-000001.pdf` และอาจมีฉบับแก้ไข `...-v2.pdf` (ใช้ฉบับ v ล่าสุด)
+- โฟลเดอร์ `datafortest/` เก็บ PDF จริงชุดเล็กสำหรับทดสอบ (ห้ามอ่านเนื้อหา, ใช้ผ่าน `bulk_import_pdf.py --folder datafortest --dry-run` เท่านั้น)
+- เคสตัวอย่างที่เป็นบทเรียน: DTGO-INC-000001 = TP (brute force จาก IP ภายนอก), 000002 = Remote logon เข้า Domain Controller
+  โดยบัญชี non-admin (ระบบตัดสิน FP แต่ vendor บอกผลกระทบรุนแรง จึงต้องให้คนตัดสิน), 000003 = รีเซ็ตรหัสผ่านโดยบัญชี agent ของ cloud
+- **ไฟล์ Export ตารางจากระบบ vendor** (PDF ตาราง ใน Downloads): มี 2 แบบ คือ (ก) `INC No. | Priority | Status | SLA(นาที)` (ข) `INC No. | Incident Name`
+  ใช้เติมค่าที่ PDF รายเคสขาด: Priority -> `vendor_severity`, Status: `In Progress` = pending, `False Positive` / `Closed` = closed, Incident Name -> `policy_name`
+  INC ที่ยังไม่มีใน DB ข้าม รหัสที่ปรากฏซ้ำด้วยชื่อต่างกัน (เช่น 000470, 000469) = กำกวม ต้องถามก่อน
+  ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
+
+## สถานะปัจจุบัน
+- `python smoke_test.py` ผ่านทั้งหมด 176 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
+  โฟลเดอร์ `backups` ในโฟลเดอร์โปรเจกต์ (OneDrive) เป็นสำเนาข้อมูลจริงที่เกิดโดยไม่ตั้งใจ รอเจ้าของลบเอง
+  ไฟล์เดิมในโฟลเดอร์โปรเจกต์เปลี่ยนชื่อเป็น `vendor_incidents.OLD_use_local_copy.db` (ข้อมูล ณ 9 ต.ค. 13:50 ห้ามใช้ ลบได้เมื่อเจ้าของมั่นใจ) และมีไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` ที่เจ้าของสั่งเก็บไว้
+  ถ้าจะรันสคริปต์ที่แตะ DB ต้องรันจากโฟลเดอร์โปรเจกต์ เพื่อให้อ่าน `.env` เจอ
+- **DB จริงมีข้อมูลแล้ว** (นำเข้าเมื่อ 5-6 ต.ค. 2026 ตอนนั้น 262 เคส ปัจจุบัน 284 เคส) จาก PDF โฟลเดอร์ Sep 224 ไฟล์ + Oct 38 ไฟล์ ใช้เวลา ~2.5 ชม. + ~18 นาที (ทำทีละ 2 ไฟล์)
+  เติม Vendor Severity / สถานะ / SLA vendor / ชื่อเหตุการณ์จากไฟล์ Export แล้ว มีเคสติดธง `needs_review` ราว 139 เคส (ส่วนใหญ่ไม่พบชื่อเครื่อง)
+  vendor ส่งข้อมูลผิด (parser ฝั่ง vendor) จะแก้ให้ถึงสิ้นเดือน ต.ค. 2026 -> **นำเข้าซ้ำด้วย `--force` หลังนั้น** (ฟิลด์ที่ Analyst แก้ สถานะ ทีม Override ไม่ถูกทับ)
+  ตัวเลข Executive Report ของ ก.ย./ต.ค. ยังเชื่อถือไม่ได้เต็มที่จนกว่าจะนำเข้าซ้ำ และ vendor ยังไม่ส่งเคสอีกราว 200 เคส (INC ที่ยังไม่มีใน DB)
+- IP Quick Check ยังไม่เคยลองยิง AbuseIPDB จริงผ่านหน้าเว็บ (เทสใช้ตัวจำลอง) ต้องมี `ABUSEIPDB_API_KEY` ใน `.env`
+- ธีมสี: ออกแบบพาเลตต์จริงแล้วใน `css/theme.css` (Dark = กรมท่าเข้มปรับให้อ่านสบาย, Light = ฟ้าเทาอ่อน + กล่องขาว + ป้ายพาสเทลสด) แทนวิธีกลับสีเดิม
+  ธีม Light ปรับตามที่เจ้าของขอ (เจ้าของยืนยันว่า Dark อ่านง่ายขึ้นแล้ว): **การ์ดพื้นขาวล้วน** (ไม่ใส่พื้นสีอ่อน) กรอบสีสด ตัวหนังสือสีสด
+  (ตัวใหญ่ใช้เฉด 600 / ตัวเล็กใช้เฉดสดที่ยังอ่านชัดบนขาว >= 4.5:1 สีเหลืองตัวเล็กจะเข้มกว่าสีอื่นเพราะเหลืองสว่างกว่านี้อ่านไม่ชัด)
+  smoke test เช็กว่าทุกคลาสสีมีกฎในธีม, คอนทราสต์ตัวหนังสือ >= 4.5:1 ทั้งสองธีม, ตัวใหญ่สีสด >= 3:1, ตัวเล็กสีสด >= 4.5:1 บนขาว แต่ **ยังไม่ได้ดูหน้าตาจริงทุกจุด** (เทสดูสีในเบราว์เซอร์ไม่ได้) เจ้าของต้องช่วยดูแล้วบอกจุดที่ต้องปรับ
+- `backend/seed_data.py` และ `backend/clear_db.py` ยังไม่เคยถูกทดสอบอย่างเป็นระบบ (`clear_db` เคยใช้จริงครั้งเดียวหลังสำรอง DB)
+
+## งานที่ทำไปแล้ว
+`service_impact` + Override, คำนวณ severity ใหม่ตอน Override (วิเคราะห์ซ้ำไม่ทับ), ธง `needs_review` + `review_reasons`, `intel_status` / `ai_status` / `time_source`,
+parser กรองค่า placeholder, AI retry, bulk import (เวอร์ชันล่าสุดของ `-v2`, ข้ามเคสที่มีแล้ว, CSV รายงาน), escapeHtml, DB path ตรึง,
+OCR รูป (โมเดลอังกฤษ + ขยายภาพ + parser ตัดช่อง + ดึงเวลา `15.11.44` + ธงตรวจซ้ำ), รูปแบบเวลาแสดงผล `28 Aug 2026, 03:11:44 PM`,
+สถานะเคส/ทีม/เวลา + ตั้งทีละหลายเคส, แก้รายละเอียดเคส (ป้องกันการทับ + เก็บค่าเดิม), ค้นหา/กรองสถานะ/ชื่อเหตุการณ์/มุมมอง Severity ใน History, Export Excel,
+Tab Executive (เลือกเดือน, Top 5, ข้อความรายเดือน, คลิกไปดูเคส), Dashboard แก้ Summary/การ์ดได้ตามช่วงวันที่, IP Quick Check (ย้ายจากสคริปต์ `check ip.py`),
+ธีม Dark/Light (พาเลตต์จริงใน `css/theme.css` + สีกราฟตามธีม), ปุ่ม Clear ล้างครบ, smoke test ครอบคลุมกว้าง,
+ตรวจโปรเจกต์ทั้งหมดและแก้ความปลอดภัยเบื้องต้น (9 ต.ค. 2026): หน้าเว็บเรียก API ด้วย path `/api/v1` (ไม่ฝัง `localhost`) และ **ปิด CORS** แล้ว
+(เดิมเปิด `*` ทำให้เว็บอื่นในเบราว์เซอร์อ่านข้อมูลเคสได้ อย่าเปิดกลับ), `save_incident` ส่ง error ต่อ (`/parse-and-validate` ตอบ 500 ถ้าบันทึกไม่สำเร็จ),
+เพิ่ม `requirements.txt`, ลบ `config.py` (ไม่มีใครใช้) และ import `pypdf` ที่ไม่ใช้, ติดตั้ง Node.js
+
+## งานค้าง (เรียงตามความสำคัญ ยังไม่ได้ตัดสินใจทำ)
+0. ให้ vendor ยืนยันคำอธิบายเหตุการณ์ 10 รายการที่ติดป้าย "คาดการณ์" (ไม่มีใน Rule Set: ESET x2, Multiple Lockouts, Multiple Accounts Locked Out, Scheduled Task with Password Content,
+   MS Exchange UM, User Account Deleted, Brute Force Attempt, Spike in number of password resets, Activity towards a rare hostname) และเมื่อ vendor ส่ง Rule Set ฉบับใหม่ให้ปรับ `policy_descriptions_th.json`
+1. SLA จริงและ MTTR จากเวลารับทราบ->ปิดงาน (เคสที่ปิดจาก vendor ยังไม่มีเวลา ต้องกรอกหรือข้ามเคสพวกนั้น) และกฎระเบียบ "Medium แก้ไม่ได้ใน 24 ชม. ให้ยกเป็น High" (SLA นับตั้งแต่รับทราบ)
+   + ต้องถาม vendor ว่าคอลัมน์ SLA ใน Export หมายถึงอะไร แล้วค่อยทำการ์ด SLA ใน Executive
+2. ป้ายผลวิเคราะห์ (Tab 1) ยังเป็นสีเขียว "CLEAN / BENIGN" แม้เคสติด `needs_review` -> ควรเป็นสีเหลือง "รอตรวจสอบ"
+3. (เสร็จแล้ว 9 ต.ค. 2026: ติดธงเมื่อ FP แต่ log กล่าวถึง Domain Controller)
+4. Parser: กรองค่าที่เป็นชื่อช่องหลุดเป็น hostname/user (เช่น "Device Hostname", "Violator ID", "Process", "Sourceusername") อัตโนมัติ
+5. Threat Intel ของการวิเคราะห์เคส: cache IP ซ้ำข้ามไฟล์ และหมุนใช้หลาย key (IP Quick Check มี cache ในหน่วยความจำ 1 ชม. แล้ว แต่ยังใช้ key แรกเท่านั้น)
+6. OCR: มี fallback สำหรับ PDF ภาพสแกนในโค้ด (ภาพ 200 DPI, โมเดลไทย+อังกฤษ) ทดสอบกับ PDF สแกนจำลองแล้วว่ายังทำงาน แต่ยังไม่เคยทดสอบกับ PDF สแกนจริงของ vendor (PDF ตัวอักษรปกติจะข้ามหน้าที่ตัวอักษรน้อย เพราะ OCR ช้า 15-40 วิ/ไฟล์ และทดสอบแล้วผลวิเคราะห์ไม่เปลี่ยน ค่าที่ OCR_SKIP_IF_DIGITAL_CHARS ใน ocr_service.py), ยังไม่เก็บ `ocr_confidence`, จุดใน hostname จากรูปหาย
+7. Analyst override rate และตาราง vendor vs internal แบบสรุป (ตอนนี้มีมุมมองเปรียบเทียบใน History แล้ว)
+8. audit trail: ตอนนี้มีเวลาแก้ล่าสุดและค่าเดิม แต่ยังไม่มี `verdict_history` และไม่รู้ว่าใครแก้ (ยังไม่มี login)
+9. (ปิด reload เมื่อรันแบบ frozen แล้ว แต่ยังไม่เคย build .exe จริง) ถ้า build ต้องรวม openpyxl, `backend/policy_descriptions_th.json`, โมเดล EasyOCR (โหลดเมื่อใช้งานครั้งแรก ต้องมีเน็ตหรือรวมไฟล์โมเดลไปด้วย)
+9.5 ผลตรวจโปรเจกต์ที่ยังไม่ได้แก้ (9 ต.ค. 2026): (ก) log ดิบถูกส่งไป OpenRouter/DeepSeek ทั้งก้อน (ฝ่ายความปลอดภัยของบริษัทอนุมัติแล้ว เจ้าของยืนยัน 9 ต.ค. 2026 ไม่ต้องเปลี่ยน) แต่ยังเหลือ prompt injection จาก log
+    (ไฟล์ DB สำรอง `vendor_incidents.backup_before_policy_names_20261006_102940.db` เจ้าของสั่งเก็บไว้ ห้ามลบ/ย้าย; นำเข้าซ้ำ `--force` ให้รอหลังสิ้นเดือน ต.ค. 2026 ตามเดิม)
+    (ข) (แก้แล้ว 9 ต.ค. 2026: กฎ Verdict ค้นเฉพาะชื่อ policy และ IP อย่างเดียวติดธงแทน) ที่ยังเหลือ: เกณฑ์ AbuseIPDB `total_reports >= 5` ไม่ดูคะแนน/อายุ ใช้แค่ติดธง
+    (ค) (ย้าย DB ออกนอก OneDrive + WAL + สำรองอัตโนมัติ เสร็จแล้ว 9 ต.ค. 2026) ที่ยังเหลือ: `.env` ยังอยู่ใน OneDrive, ไฟล์ `.OLD_use_local_copy.db` และไฟล์สำรองเก่าในโฟลเดอร์โปรเจกต์ยังมีข้อมูลจริง,
+    ไฟล์สำรองรายวันอยู่ดิสก์เดียวกับ DB (ควรคัดลอกไปที่อื่นเป็นครั้งคราว), และป้องกัน prompt injection ทำแล้ว (system/user แยก + ล้างข้อความ + ตรวจคำตอบ AI/MITRE)
+    (ง) (EasyOCR lazy load แล้ว; History แยก 3 ไฟล์ + API compact/แบ่งช่วงแล้ว แต่ตารางประวัติยังกรอง/ค้นหาฝั่งหน้าเว็บจากข้อมูลทั้งหมด ยังไม่ได้ย้ายไปกรองฝั่งเซิร์ฟเวอร์) อัปโหลดไม่จำกัดขนาด/ชนิดไฟล์, ใช้ CDN (Tailwind/Chart.js/html2pdf) ต้องมีอินเทอร์เน็ต, ยังไม่มี pytest ทดสอบ parser
+10. (เสร็จแล้ว: ติดตั้ง Node.js แล้ว) ถ้าต้องการตรวจหน้าเว็บจริงอัตโนมัติ ให้พิจารณา Playwright
+11. เบ็ดเตล็ด: ตัวนับตัวอักษรช่อง Paste Log (`charCount`) ไม่มีใน HTML แล้ว, การ์ด ROI "ประหยัดเวลา" ใช้ค่าสมมติ 15 นาที/เคส ตายตัวในโค้ด (ควรเป็นค่าที่ตั้งได้),
+    IP Quick Check ส่งออกเป็น CSV (ยังไม่ใช่ .xlsx), ปรับสีธีมตามที่เจ้าของเห็นหน้าตาจริง (แก้ที่ตัวแปรใน `css/theme.css` ที่เดียว)

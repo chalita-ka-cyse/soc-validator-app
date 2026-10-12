@@ -1,0 +1,162 @@
+import io
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import fitz  # PyMuPDF สำหรับอ่าน PDF
+from PIL import Image, ImageEnhance
+import threading
+
+# โหลดโมเดล EasyOCR เมื่อมีงาน OCR ครั้งแรกเท่านั้น (เดิมโหลดตอนเปิดโปรแกรม ช้าและกินแรมแม้ไม่ได้ใช้ OCR)
+# การ import easyocr เองก็หนัก (ดึง torch) จึง import ตอนโหลดโมเดลเช่นกัน
+_readers = {}
+_readers_lock = threading.Lock()
+
+def get_reader(english_only: bool = False):
+    """คืน EasyOCR reader (ไทย+อังกฤษ หรืออังกฤษอย่างเดียว) โหลดครั้งแรกครั้งเดียว ปลอดภัยเมื่อเรียกจากหลายเธรด
+    รูป screenshot ของ SIEM เป็นภาษาอังกฤษล้วน: โมเดลอังกฤษอย่างเดียวรักษา = _ - และตัวพิมพ์ใหญ่ได้ดีกว่ามาก"""
+    langs = ('en',) if english_only else ('th', 'en')
+    with _readers_lock:
+        if langs not in _readers:
+            import easyocr
+            print(f"⏳ Loading EasyOCR Model ({'+'.join(l.upper() for l in langs)})...")
+            _readers[langs] = easyocr.Reader(list(langs), gpu=False)
+            print("✅ EasyOCR Engine Ready!")
+        return _readers[langs]
+
+# ใช้ ThreadPool เพื่อไม่ให้ EasyOCR ไปค้าง Async Event Loop
+ocr_executor = ThreadPoolExecutor(max_workers=4)
+
+def preprocess_image(pil_img: Image.Image) -> Image.Image:
+    """ ปรับ Contrast และแปลงเป็น Grayscale เพื่อให้ OCR อ่านข้อความได้ชัดเจนที่สุด """
+    gray_img = pil_img.convert('L')
+    enhancer = ImageEnhance.Contrast(gray_img)
+    enhanced_img = enhancer.enhance(2.0)
+    return enhanced_img
+
+def preprocess_screenshot(pil_img: Image.Image):
+    """ รูป screenshot: แปลงเป็น Grayscale และขยาย 2 เท่า (ถ้ารูปเล็ก) ให้ตัวอักษรเล็กอ่านออก คืนค่า (รูป, ตัวคูณ) """
+    gray_img = pil_img.convert('L')
+    scale = 2 if max(gray_img.size) < 2000 else 1
+    if scale > 1:
+        gray_img = gray_img.resize((gray_img.width * scale, gray_img.height * scale), Image.LANCZOS)
+    return gray_img, scale
+
+def _run_easyocr_sync(image_bytes: bytes, english_only: bool = False, line_tol: int = 12) -> str:
+    """ รัน EasyOCR แบบ Sync พร้อมจัดเรียงข้อความตามบรรทัด (Top-to-Bottom) ป้องกันข้อความตารางตีกัน
+    line_tol = ระยะ Y (px) ที่ถือว่าเป็นบรรทัดเดียวกัน (ต้องคูณตามตัวขยายของรูป) """
+    try:
+        # อ่านข้อความพร้อมดึง Bounding Box (detail=1)
+        results = get_reader(english_only).readtext(image_bytes, detail=1, paragraph=False)
+        
+        if not results:
+            return ""
+
+        # จัดเรียงลำดับข้อความตามพิกัด Y (แนวตั้ง) ก่อน เพื่อให้อ่านไล่ลงมาจากบนลงล่างเป็นบรรทัด
+        # ถ้าอยู่ในบรรทัดใกล้เคียงกัน (Y ห่างกันไม่เกิน 10px) ให้เรียงตามพิกัด X (ซ้ายไปขวา)
+        results.sort(key=lambda res: (round(res[0][0][1] / line_tol) * line_tol, res[0][0][0]))
+
+        lines = []
+        current_y = None
+        current_line = []
+
+        for bbox, text, prob in results:
+            if prob < 0.2:  # กรองข้อความขยะที่มีความมั่นใจต่ำมากออก
+                continue
+            
+            y_top = bbox[0][1]
+            if current_y is None or abs(y_top - current_y) <= line_tol:
+                current_line.append(text)
+                current_y = y_top
+            else:
+                lines.append("  ".join(current_line))
+                current_line = [text]
+                current_y = y_top
+
+        if current_line:
+            lines.append("  ".join(current_line))
+
+        return "\n".join(lines)
+    except Exception as e:
+        print(f"EasyOCR Error: {e}")
+        return ""
+
+def _pdf_table_text(page) -> str:
+    """อ่านตาราง 2 คอลัมน์ (ชื่อช่อง | ค่า) ของ PDF vendor เป็นบรรทัด "ชื่อช่อง: ค่า"
+    เพราะ get_text("text") เรียงชื่อช่องทั้งหมดก่อนแล้วค่อยตามด้วยค่า ทำให้ parser จับคู่ผิด
+    ถ้าอ่านตารางไม่ได้ คืนค่าว่าง (ใช้ข้อความธรรมดาต่อ)"""
+    try:
+        lines = []
+        for table in page.find_tables().tables:
+            for row in table.rows:
+                # อ่านข้อความทีละช่องจากกรอบ (table.extract() ทำ "_" ใน username เพี้ยน)
+                cells = [c for c in row.cells if c]
+                if len(cells) < 2:
+                    continue
+                key = " ".join(page.get_text("text", clip=fitz.Rect(cells[0])).split())
+                val = " ".join(page.get_text("text", clip=fitz.Rect(cells[1])).split())
+                if key and val:
+                    lines.append(f"{key}: {val}")
+        return "\n".join(lines)
+    except Exception as e:
+        print(f"PDF table read error: {e}")
+        return ""
+
+# PDF ที่มีตัวอักษรดิจิทัลรวมตั้งแต่ค่านี้ขึ้นไป ถือว่าไม่ใช่ภาพสแกน: หน้าที่ตัวอักษรน้อยจะไม่ถูกส่งเข้า OCR (ประหยัดเวลา 15-20 วินาทีต่อหน้า)
+OCR_SKIP_IF_DIGITAL_CHARS = 200
+
+async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
+    extracted_text = ""
+    file_ext = filename.lower().split('.')[-1]
+    loop = asyncio.get_event_loop()
+
+    if file_ext == "pdf":
+        doc = fitz.open(stream=file_bytes, filetype="pdf")
+        # 1. ดึงข้อความดิจิทัลของทุกหน้าก่อน (ถ้าเป็น PDF แบบพิมพ์ตัวอักษร) หน้าที่ตัวอักษรน้อย (ภาพ/แบนเนอร์) เก็บไว้ตัดสินใจทีหลัง
+        parts = []          # ข้อความต่อหน้า (ตามลำดับหน้า) None = รอตัดสินใจเรื่อง OCR
+        low_pages = []      # (ลำดับหน้า, หน้า) ที่ตัวอักษรน้อย
+        digital_chars = 0
+        for i, page in enumerate(doc):
+            text = page.get_text("text")
+            if text and len(text.strip()) > 50:
+                table_text = _pdf_table_text(page)
+                parts.append((table_text + "\n" if table_text else "") + text + "\n")
+                digital_chars += len(text.strip())
+            else:
+                parts.append(None)
+                low_pages.append((i, page))
+
+        # 2. OCR (EasyOCR บน CPU ช้า ~15-20 วินาทีต่อหน้า) ทำเฉพาะเมื่อ PDF ทั้งไฟล์แทบไม่มีตัวอักษร (= ภาพสแกน)
+        #    ถ้าเป็น PDF ตัวอักษรปกติ หน้าที่ตัวอักษรน้อยมักเป็นแบนเนอร์/ภาพประกอบ ข้ามได้ (ทดสอบแล้วผลวิเคราะห์ไม่เปลี่ยน)
+        if low_pages and digital_chars < OCR_SKIP_IF_DIGITAL_CHARS:
+            for i, page in low_pages:
+                # เรนเดอร์ภาพ DPI 200 แล้วส่งเข้า EasyOCR ใน ThreadPool
+                pix = page.get_pixmap(dpi=200)
+                img = Image.open(io.BytesIO(pix.tobytes("png")))
+                processed_img = preprocess_image(img)
+
+                img_byte_arr = io.BytesIO()
+                processed_img.save(img_byte_arr, format='PNG')
+
+                # ส่งไปทำ OCR ใน ThreadPool เพื่อไม่ให้ค้าง UI/Async Loop
+                parts[i] = (await loop.run_in_executor(
+                    ocr_executor,
+                    _run_easyocr_sync,
+                    img_byte_arr.getvalue()
+                )) + "\n"
+        extracted_text = "".join(p for p in parts if p)
+
+    elif file_ext in ["png", "jpg", "jpeg", "webp"]:
+        img = Image.open(io.BytesIO(file_bytes))
+        processed_img, scale = preprocess_screenshot(img)
+
+        img_byte_arr = io.BytesIO()
+        processed_img.save(img_byte_arr, format='PNG')
+
+        extracted_text = await loop.run_in_executor(
+            ocr_executor,
+            _run_easyocr_sync,
+            img_byte_arr.getvalue(),
+            True,
+            12 * scale
+        )
+
+    return extracted_text.strip()

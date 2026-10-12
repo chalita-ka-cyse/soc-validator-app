@@ -1,0 +1,323 @@
+// =========================================================
+// 📄 CASE STATUS & DETAIL MODALS (js/historycase.js) แยกจาก history.js — ต้องโหลดหลัง history.js
+// =========================================================
+
+function toDateTimeLocal(v, withSeconds) {
+    // "2026-09-30 10:00:00" -> "2026-09-30T10:00" (รูปแบบของ input datetime-local) withSeconds = เก็บวินาทีด้วย
+    return v ? String(v).replace(' ', 'T').slice(0, withSeconds ? 19 : 16) : '';
+}
+
+// ⚙️ ส่วนตั้งสถานะเคส / ทีมที่รับเรื่อง / เวลารับทราบ-ปิดงาน อยู่ในหน้ารายละเอียดเคส (เดิมเป็นปุ่ม + หน้าต่างแยก)
+function caseStatusSectionHtml(item) {
+    const selCls = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-500';
+    const status = item.status || 'pending';
+    const opt = (value, label, cur) => `<option value="${value}" ${cur === value ? 'selected' : ''}>${label}</option>`;
+    const timeCls = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500';
+    return `
+        <div class="mt-3 border border-slate-800 rounded-lg p-3 bg-slate-900/40">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-mono text-slate-300 mb-1">สถานะ:</label>
+                    <select id="csf_status" onchange="onCaseStatusChange()" class="${selCls} text-sky-300">
+                        ${opt('pending', 'รอดำเนินการ', status)}${opt('in_progress', 'กำลังดำเนินการ', status)}${opt('closed', 'ปิดแล้ว', status)}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-mono text-slate-300 mb-1">ทีมที่รับเรื่อง:</label>
+                    <select id="csf_team" class="${selCls} text-slate-200">
+                        ${opt('', '— ยังไม่ระบุ —', item.assigned_team || '')}${opt('Security', 'Security', item.assigned_team)}${opt('Infra', 'Infra', item.assigned_team)}${opt('Security / Infra', 'Security / Infra', item.assigned_team)}
+                    </select>
+                </div>
+            </div>
+            <div id="csf_times" class="hidden mt-3">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="flex flex-col justify-end">
+                        <label class="block text-xs font-mono text-slate-300 mb-1">เวลารับทราบ (SLA นับจากเวลานี้):</label>
+                        <input type="datetime-local" id="csf_ack" value="${escapeHtml(toDateTimeLocal(item.acknowledged_at))}" class="${timeCls}">
+                    </div>
+                    <div id="csf_resolved_box" class="hidden flex flex-col justify-end">
+                        <label class="block text-xs font-mono text-slate-300 mb-1">เวลาปิดงาน:</label>
+                        <input type="datetime-local" id="csf_res" value="${escapeHtml(toDateTimeLocal(item.resolved_at))}" class="${timeCls}">
+                    </div>
+                </div>
+                <div class="text-[11px] font-mono text-slate-500 mt-1">เว้นว่าง = ใช้เวลาปัจจุบัน</div>
+            </div>
+            <div class="flex items-center gap-3 mt-3">
+                <button onclick="saveCaseStatus()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">💾 บันทึกสถานะ</button>
+                <span id="csf_msg" class="text-xs font-mono text-slate-400"></span>
+            </div>
+        </div>`;
+}
+
+// รอดำเนินการ = ไม่มีเวลา, กำลังดำเนินการ = มีเวลารับทราบ, ปิดแล้ว = มีทั้งเวลารับทราบและเวลาปิด
+function onCaseStatusChange() {
+    const s = document.getElementById('csf_status')?.value;
+    const times = document.getElementById('csf_times');
+    const resolved = document.getElementById('csf_resolved_box');
+    if (times) times.classList.toggle('hidden', s === 'pending');
+    if (resolved) resolved.classList.toggle('hidden', s !== 'closed');
+}
+
+async function saveCaseStatus() {
+    const item = findCase(caseDetailId);
+    if (!item) return;
+    const msg = document.getElementById('csf_msg');
+    const payload = {
+        incident_id: item.incident_id,
+        status: document.getElementById('csf_status').value,
+        assigned_team: document.getElementById('csf_team').value || null,
+        acknowledged_at: document.getElementById('csf_ack').value || null,
+        resolved_at: document.getElementById('csf_res').value || null
+    };
+    msg.className = 'text-xs font-mono text-slate-400';
+    msg.textContent = 'กำลังบันทึก...';
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/case-status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        // อัปเดตแถวในหน่วยความจำ (filteredIncidentsData ชี้ไปที่ object เดียวกัน) แล้ววาดตารางและหน้ารายละเอียดใหม่
+        Object.assign(item, data);
+        renderPaginatedTable();
+        renderCaseDetail(false);
+        const done = document.getElementById('csf_msg');
+        if (done) { done.className = 'text-xs font-mono text-emerald-400'; done.textContent = 'บันทึกสถานะแล้ว ✓'; }
+    } catch (e) {
+        msg.className = 'text-xs font-mono text-red-400';
+        msg.textContent = `บันทึกไม่สำเร็จ: ${e.message}`;
+    }
+}
+
+// 📄 หน้าต่างรายละเอียดเคส + แก้ไขข้อมูล (เช่นเติมข้อมูลที่ vendor ส่งมาไม่ครบ)
+let caseDetailId = null;
+
+const CASE_EDIT_FIELDS = [
+    { key: 'policy_name', label: 'ชื่อเหตุการณ์ (Policy)', type: 'text', wide: true },
+    { key: 'vendor_severity', label: 'Vendor Severity', type: 'severity' },
+    { key: 'event_timestamp', label: 'Detected Time', type: 'datetime' },
+    { key: 'hostname', label: 'Hostname', type: 'text' },
+    { key: 'account_name', label: 'Username', type: 'text' },
+    { key: 'log_source', label: 'Log Source', type: 'text' },
+    { key: 'source_address', label: 'Source IP', type: 'text' },
+    { key: 'destination_address', label: 'Destination IP', type: 'text' }
+];
+
+function findCase(id) {
+    return rawIncidentsData.find(x => String(x.incident_id) === String(id));
+}
+
+async function openCaseDetail(id) {
+    const item = findCase(id);
+    if (!item) return;
+    caseDetailId = item.incident_id;
+    document.getElementById('caseDetailTitle').textContent = item.incident_id;
+    renderCaseDetail(false);
+    document.getElementById('caseDetailModal').classList.remove('hidden');
+
+    // รายการในตารางเป็นแบบ compact (ไม่มีบทวิเคราะห์/ค่าเดิม) จึงดึงข้อมูลเต็มของเคสนี้มาเติมแล้ววาดใหม่
+    // (ถ้าผู้ใช้เริ่มกดแก้ไขแล้วหรือปิดหน้าต่าง/เปลี่ยนเคสไปแล้ว จะไม่วาดทับ)
+    if (item.risk_analysis !== undefined) return;
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/incidents/${encodeURIComponent(item.incident_id)}`);
+        if (!res.ok) return;
+        const full = await res.json();
+        Object.assign(item, full);
+        if (caseDetailId === item.incident_id && !document.querySelector('[id^="cdf_"]')) renderCaseDetail(false);
+    } catch (e) { /* ดึงเต็มไม่ได้ ก็ยังแสดงข้อมูลย่อได้ */ }
+}
+
+function closeCaseDetail() {
+    document.getElementById('caseDetailModal').classList.add('hidden');
+    caseDetailId = null;
+}
+
+// คลิกที่ว่าง (พื้นหลังมืด) หรือกด Esc = ปิดรายละเอียดเคส ยกเว้นตอนกำลังแก้ไขข้อมูล (กันข้อมูลที่พิมพ์ค้างหายโดยไม่ตั้งใจ)
+// ต้องกดเมาส์ลงและปล่อยบนพื้นหลังทั้งคู่ กันกรณีลากเลือกข้อความในหน้าต่างแล้วปล่อยเมาส์นอกกรอบ
+// (สคริปต์นี้โหลดก่อนที่ตัวหน้าต่างจะถูกสร้างบนหน้า จึงต้องดักที่ document ไม่ใช่ที่ตัวหน้าต่างโดยตรง)
+(function () {
+    const getModal = () => document.getElementById('caseDetailModal');
+    let downOnBackdrop = false;
+    const editing = () => !!document.querySelector('[id^="cdf_"]');
+    document.addEventListener('mousedown', ev => { downOnBackdrop = (ev.target === getModal()); });
+    document.addEventListener('click', ev => {
+        const modal = getModal();
+        if (modal && ev.target === modal && downOnBackdrop && !modal.classList.contains('hidden') && !editing()) closeCaseDetail();
+        downOnBackdrop = false;
+    });
+    document.addEventListener('keydown', ev => {
+        const modal = getModal();
+        if (ev.key === 'Escape' && modal && !modal.classList.contains('hidden') && !editing()) closeCaseDetail();
+    });
+})();
+
+function caseOriginalValues(item) {
+    try { return JSON.parse(item.original_values || '{}'); } catch (e) { return {}; }
+}
+
+function renderCaseDetail(editing, msg) {
+    const item = findCase(caseDetailId);
+    const body = document.getElementById('caseDetailBody');
+    if (!item || !body) return;
+    const edited = String(item.edited_fields || '').split(',').filter(Boolean);
+    const original = caseOriginalValues(item);
+    const inputCls = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500';
+    const msgHtml = `<span id="caseDetailMsg" class="text-xs font-mono text-emerald-400">${escapeHtml(msg || '')}</span>`;
+
+    if (editing) {
+        const fields = CASE_EDIT_FIELDS.map(f => {
+            const cur = item[f.key] ?? '';
+            let input;
+            if (f.type === 'severity') {
+                input = `<select id="cdf_${f.key}" class="${inputCls}">${['Critical', 'High', 'Medium', 'Low']
+                    .map(s => `<option value="${s}" ${String(cur).toLowerCase() === s.toLowerCase() ? 'selected' : ''}>${s}</option>`).join('')}</select>`;
+            } else if (f.type === 'datetime') {
+                input = `<input type="datetime-local" step="1" id="cdf_${f.key}" value="${escapeHtml(toDateTimeLocal(cur, true))}" class="${inputCls}">`;
+            } else {
+                input = `<input type="text" maxlength="500" id="cdf_${f.key}" value="${escapeHtml(cur)}" class="${inputCls}">`;
+            }
+            const was = (edited.includes(f.key) && f.key in original)
+                ? `<div class="text-[11px] text-slate-500 mt-1">ค่าเดิมจาก PDF: ${escapeHtml(f.type === 'datetime' ? formatDateTime(original[f.key]) : (original[f.key] || '—'))}</div>` : '';
+            return `<div class="${f.wide ? 'md:col-span-2' : ''}"><label class="block text-xs font-mono text-slate-300 mb-1">${f.label}</label>${input}${was}</div>`;
+        }).join('');
+        const reviewBox = item.needs_review
+            ? `<label class="flex items-start gap-2 text-xs font-mono text-amber-300 mt-3"><input type="checkbox" id="cdf_mark_reviewed" checked class="accent-sky-500 mt-0.5">
+                ตรวจแล้ว ปลดธง "รอตรวจสอบ" ของ Ticket นี้<br><span class="text-slate-500">(เหตุผลที่ติดธง: ${escapeHtml(item.review_reasons || '—')})</span></label>` : '';
+        body.innerHTML = `
+            <div class="text-[11px] font-mono text-slate-500 mb-3">บันทึกแล้วจะทับค่าเดิม Internal Severity จะคำนวณใหม่อัตโนมัติ ฟิลด์ที่แก้จะไม่ถูกทับเมื่อนำเข้า PDF ซ้ำ</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${fields}</div>${reviewBox}
+            <div class="flex items-center gap-2 mt-4">
+                <button onclick="saveCaseDetail()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">💾 บันทึก</button>
+                <button onclick="renderCaseDetail(false)" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ยกเลิก</button>
+                <span id="caseDetailMsg" class="text-xs font-mono text-slate-400"></span>
+            </div>`;
+        return;
+    }
+
+    const row = (label, valueHtml, wide) => `<div class="${wide ? 'md:col-span-2' : ''}"><div class="text-[11px] font-mono text-slate-500">${label}</div><div class="text-sm text-slate-200 break-words">${valueHtml}</div></div>`;
+    const tag = key => edited.includes(key) ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">แก้ไขแล้ว</span>' : '';
+    const fieldRows = CASE_EDIT_FIELDS.map(f => {
+        const v = f.type === 'datetime' ? formatDateTime(item[f.key] || '') : (item[f.key] || '');
+        return row(f.label + tag(f.key), escapeHtml(v || '—'), f.wide);
+    }).join('');
+    const finalVerdict = item.override_verdict || item.verdict || '—';
+    const reviewHtml = item.needs_review
+        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3">⚠️ รอตรวจสอบ: ${escapeHtml(item.review_reasons || '—')}</div>` : '';
+    // Threat Intel: DB เก็บค่าสูงสุดของทุก IP สาธารณะที่ตรวจ (ไม่ได้แยกรายตัว) ถ้าไม่ได้ตรวจสำเร็จ ค่า 0 ไม่ได้แปลว่าสะอาด
+    const INTEL_STATUS_TH = {
+        ok: 'ตรวจสำเร็จ',
+        partial: 'ตรวจสำเร็จบางส่วน (ค่าอาจต่ำกว่าความจริง)',
+        unavailable: 'ตรวจไม่สำเร็จ (ผล 0 ไม่ได้แปลว่าสะอาด)',
+        no_public_ip: 'ไม่มี IP สาธารณะให้ตรวจ'
+    };
+    const intelChecked = ['ok', 'partial'].includes(item.intel_status);
+    const abuse = Number(item.src_abuse_score || 0);
+    const abuseCls = abuse >= 75 ? 'text-red-400' : abuse >= 25 ? 'text-amber-400' : 'text-emerald-400';
+    const vtMal = Number(item.vt_malicious_count || 0);
+    const vtTotal = Number(item.vt_total_engines || 0);
+    const vtCls = vtMal >= 5 ? 'text-red-400' : vtMal >= 1 ? 'text-amber-400' : 'text-emerald-400';
+    const country = item.src_country && !['N/A', 'Unknown'].includes(item.src_country) ? ` · ${escapeHtml(item.src_country)}` : '';
+    const intelHtml = `
+        <div class="border-t border-slate-800 mt-4 pt-4">
+            <div class="text-[11px] font-mono text-slate-500 mb-2">Threat Intelligence · ${escapeHtml(INTEL_STATUS_TH[item.intel_status] || 'ไม่ทราบสถานะ')}</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+                ${row('AbuseIPDB (Abuse Confidence Score)', intelChecked
+                    ? `<span class="${abuseCls} font-bold">${abuse}%</span>${country}` : '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
+                ${row('VirusTotal (engine ที่ตรวจพบ malicious)', intelChecked && vtTotal > 0
+                    ? `<span class="${vtCls} font-bold">${vtMal}</span> / ${vtTotal} engines` : '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
+            </div>
+        </div>`;
+    const editedInfo = item.edited_at
+        ? `<div class="text-[11px] font-mono text-slate-500">แก้ไขล่าสุด ${escapeHtml(formatDateTime(item.edited_at))}</div>` : '';
+    const analysis = item.risk_analysis
+        ? `<div><div class="text-[11px] font-mono text-slate-500 mb-1">บทวิเคราะห์ (AI)</div><div class="text-sm text-slate-300 whitespace-pre-wrap bg-slate-900/60 border border-slate-800 rounded-lg p-3">${escapeHtml(item.risk_analysis)}</div></div>` : '';
+
+    const recs = parseRecommendations(item.recommended_actions);
+    // first_action ใน DB คือสถานะที่ vendor ทำ (Detected / Log Only / Allowed) ไม่ใช่คำแนะนำ จึงไม่แสดง ข้อแรกของลิสต์คือ (First Action) ที่ AI เขียน
+    const recItems = recs.map(r => r.replace(/^\s*\(First Action\)\s*/i, '').trim()).filter(Boolean);
+    const recsHtml = recItems.length
+        ? `<div class="mt-4"><div class="text-[11px] font-mono text-slate-500 mb-1">คำแนะนำ (สิ่งที่ควรทำ)</div>
+            <ol class="list-decimal list-inside space-y-1.5 text-sm text-slate-300 bg-slate-900/60 border border-slate-800 rounded-lg p-3">${recItems.map((r, i) => `<li>${i === 0 ? '<span class="text-sky-300 font-bold">ทำก่อน:</span> ' : ''}${escapeHtml(r)}</li>`).join('')}</ol></div>`
+        : '';
+
+    body.innerHTML = `
+        ${reviewHtml}
+        ${caseStatusSectionHtml(item)}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 mt-3">${fieldRows}</div>
+        <div class="border-t border-slate-800 mt-4 pt-4 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+            ${row('Internal Severity (คำนวณตามระเบียบ)', escapeHtml(item.internal_severity || '—'))}
+            ${row('Verdict (สุดท้าย)', escapeHtml(finalVerdict) + (item.override_verdict ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">Analyst แก้</span>' : ''))}
+            ${row('MITRE', escapeHtml([item.mitre_tactic, item.mitre_technique].filter(Boolean).join(' · ') || '—'))}
+            ${item.override_verdict ? row('เหตุผลที่ Analyst แก้ Verdict', escapeHtml([item.remark_category, item.remark_detail].filter(Boolean).join(' · ') || '—'), true) : ''}
+        </div>
+        ${intelHtml}
+        <div class="mt-4">${analysis}</div>
+        ${recsHtml}
+        <div class="flex items-center gap-3 mt-4">
+            <button onclick="renderCaseDetail(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono">✏️ แก้ไขข้อมูล</button>
+            <button onclick="openOverrideModal(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})" class="px-4 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono">⚖️ แก้ Verdict</button>
+            ${msgHtml}${editedInfo}
+        </div>`;
+    onCaseStatusChange();   // แสดง/ซ่อนช่องเวลาตามสถานะปัจจุบัน
+}
+
+// 💡 คำแนะนำ: DB เก็บ recommended_actions เป็นข้อความรูปแบบลิสต์ (เช่น "['ข้อ 1', 'ข้อ 2']") แยกเป็นข้อๆ ก่อนแสดง
+function parseRecommendations(raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return [];
+    const clean = t => t.replace(/^\s*(?:\d+[.)]\s*)+/, '').trim();
+    if (s.startsWith('[')) {
+        try { const arr = JSON.parse(s); if (Array.isArray(arr)) return arr.map(x => clean(String(x))).filter(Boolean); } catch (e) { /* ไม่ใช่ JSON ลองแบบ Python */ }
+        const out = [];
+        const re = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g;
+        let m;
+        while ((m = re.exec(s)) !== null) {
+            const v = (m[1] !== undefined ? m[1] : m[2]).replace(/\\n/g, ' ').replace(/\\(['"\\])/g, '$1');
+            if (clean(v)) out.push(clean(v));
+        }
+        return out;
+    }
+    return s.split(/\r?\n/).map(clean).filter(Boolean);
+}
+
+async function saveCaseDetail() {
+    const item = findCase(caseDetailId);
+    if (!item) return;
+    const msg = document.getElementById('caseDetailMsg');
+    const changes = {};
+    CASE_EDIT_FIELDS.forEach(f => {
+        const el = document.getElementById(`cdf_${f.key}`);
+        if (!el) return;
+        const cur = f.type === 'datetime' ? toDateTimeLocal(item[f.key], true) : String(item[f.key] ?? '');
+        let val = el.value.trim();
+        if (f.type === 'datetime' && val.length === 16) val += ':00';   // เบราว์เซอร์ตัดวินาทีทิ้งเมื่อเป็น :00
+        if (val !== cur.trim() && !(f.type === 'severity' && val.toLowerCase() === cur.toLowerCase())) changes[f.key] = val;
+    });
+    const reviewEl = document.getElementById('cdf_mark_reviewed');
+    changes.mark_reviewed = !!(reviewEl && reviewEl.checked);
+
+    if (Object.keys(changes).length === 1 && !changes.mark_reviewed) {
+        msg.className = 'text-xs font-mono text-slate-400';
+        msg.textContent = 'ไม่มีการเปลี่ยนแปลง';
+        return;
+    }
+    msg.className = 'text-xs font-mono text-slate-400';
+    msg.textContent = 'กำลังบันทึก...';
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/incidents/${encodeURIComponent(item.incident_id)}/details`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(changes)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        Object.assign(item, data);   // อัปเดตแถวในหน่วยความจำ แล้ววาดตารางใหม่ (Dashboard / Tab 4 จะดึงข้อมูลใหม่ตอนเปิดแท็บ)
+        renderPaginatedTable();
+        renderCaseDetail(false, 'บันทึกแล้ว ✓');
+    } catch (e) {
+        msg.className = 'text-xs font-mono text-red-400';
+        msg.textContent = `บันทึกไม่สำเร็จ: ${e.message}`;
+    }
+}

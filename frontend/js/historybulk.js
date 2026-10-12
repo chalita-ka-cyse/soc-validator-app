@@ -1,0 +1,103 @@
+// =========================================================
+// ☑️ BULK SELECTION & BULK STATUS (js/historybulk.js) แยกจาก history.js — ต้องโหลดหลัง history.js
+// =========================================================
+
+// ☑️ เลือกหลายเคสเพื่อตั้งสถานะพร้อมกัน
+function updateBulkBar(pageItems) {
+    const bar = document.getElementById('bulkBar');
+    if (!bar) return;
+    bar.classList.toggle('hidden', selectedCaseIds.size === 0);
+    document.getElementById('bulkSelectedCount').textContent = selectedCaseIds.size;
+    document.getElementById('bulkFilteredCount').textContent = filteredIncidentsData.length;
+    const header = document.getElementById('selectAllPage');
+    if (header) {
+        const ids = (pageItems || []).map(x => String(x.incident_id));
+        header.checked = ids.length > 0 && ids.every(id => selectedCaseIds.has(id));
+    }
+}
+
+function toggleSelectCase(id, on) {
+    if (on) selectedCaseIds.add(String(id)); else selectedCaseIds.delete(String(id));
+    renderPaginatedTable();
+}
+
+function togglePageSelection(on) {
+    const start = (currentPage - 1) * rowsPerPage;
+    filteredIncidentsData.slice(start, start + rowsPerPage).forEach(x => {
+        if (on) selectedCaseIds.add(String(x.incident_id)); else selectedCaseIds.delete(String(x.incident_id));
+    });
+    renderPaginatedTable();
+}
+
+function selectAllFiltered() {
+    filteredIncidentsData.forEach(x => selectedCaseIds.add(String(x.incident_id)));
+    renderPaginatedTable();
+}
+
+function clearSelection() {
+    selectedCaseIds.clear();
+    renderPaginatedTable();
+}
+
+function openBulkStatusModal() {
+    if (selectedCaseIds.size === 0) return;
+    document.getElementById('bulkStatusSummary').textContent = `จะตั้งสถานะให้ ${selectedCaseIds.size} Ticket ที่เลือก`;
+    document.getElementById('bulkStatusSelect').value = 'closed';
+    document.getElementById('bulkTeamSelect').value = '__keep__';
+    document.getElementById('bulkAckInput').value = '';
+    document.getElementById('bulkResolvedInput').value = '';
+    document.getElementById('bulkStatusMsg').textContent = '';
+    onBulkStatusChange();
+    document.getElementById('bulkStatusModal').classList.remove('hidden');
+}
+
+function closeBulkStatusModal() {
+    document.getElementById('bulkStatusModal').classList.add('hidden');
+}
+
+function onBulkStatusChange() {
+    const s = document.getElementById('bulkStatusSelect').value;
+    document.getElementById('bulkTimesBox').classList.toggle('hidden', s === 'pending');
+    document.getElementById('bulkResolvedBox').classList.toggle('hidden', s !== 'closed');
+}
+
+async function submitBulkStatus() {
+    const ids = [...selectedCaseIds];
+    if (ids.length === 0) return;
+    const status = document.getElementById('bulkStatusSelect').value;
+    const teamVal = document.getElementById('bulkTeamSelect').value;
+    const label = (STATUS_LABELS[status] || STATUS_LABELS.pending).th;
+    if (!confirm(`ยืนยันตั้งสถานะ "${label}" ให้ ${ids.length} Ticket?`)) return;
+
+    const msg = document.getElementById('bulkStatusMsg');
+    msg.className = 'text-xs font-mono text-slate-400';
+    msg.textContent = 'กำลังบันทึก...';
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/case-status/bulk`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                incident_ids: ids,
+                status: status,
+                keep_team: teamVal === '__keep__',
+                assigned_team: (teamVal === '__keep__' || teamVal === '') ? null : teamVal,
+                acknowledged_at: document.getElementById('bulkAckInput').value || null,
+                resolved_at: document.getElementById('bulkResolvedInput').value || null
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+        const byId = new Map(rawIncidentsData.map(x => [String(x.incident_id), x]));
+        data.updated.forEach(u => { const item = byId.get(String(u.incident_id)); if (item) Object.assign(item, u); });
+        selectedCaseIds.clear();
+        closeBulkStatusModal();
+        renderPaginatedTable();
+        if (data.missing && data.missing.length) {
+            alert(`ตั้งสถานะสำเร็จ ${data.updated.length} Ticket แต่ไม่พบ ${data.missing.length} Ticket ใน DB (${data.missing.slice(0, 5).join(', ')}...)`);
+        }
+    } catch (e) {
+        msg.className = 'text-xs font-mono text-red-400';
+        msg.textContent = `บันทึกไม่สำเร็จ ไม่มี Ticket ใดถูกแก้: ${e.message}`;
+    }
+}

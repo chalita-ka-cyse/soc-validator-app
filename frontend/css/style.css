@@ -1,0 +1,109 @@
+body {
+    font-family: 'Sarabun', sans-serif;
+    background-color: #06080e;
+    color: #e2e8f0;
+}
+
+.font-mono {
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.cyber-panel {
+    background: rgba(13, 18, 30, 0.85);
+    border: 1px solid rgba(51, 65, 85, 0.8);
+    backdrop-filter: blur(16px);
+}
+
+.cyber-tab-active {
+    border-bottom: 3px solid #38bdf8;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.08);
+    font-weight: 600;
+}
+
+.glow-button {
+    background: linear-gradient(135deg, #0284c7, #1d4ed8);
+    box-shadow: 0 0 20px rgba(2, 132, 199, 0.4);
+}
+
+.glow-button:hover {
+    box-shadow: 0 0 25px rgba(56, 189, 248, 0.7);
+}
+
+.sev-low {
+    background-color: #84cc16;
+    color: #000;
+    font-weight: 700;
+}
+
+.sev-medium {
+    background-color: #facc15;
+    color: #000;
+    font-weight: 700;
+}
+
+.sev-high {
+    background-color: #f97316;
+    color: #fff;
+    font-weight: 700;
+}
+
+.sev-critical {
+    background-color: #ef4444;
+    color: #fff;
+    font-weight: 700;
+}
+
+/* Custom Scrollbar สำหรับกล่องรายงาน */
+.custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: #030509;
+    border-radius: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #38bdf8;
+}
+
+.main-tab-active {
+    border-bottom: 3px solid #0284c7; 
+    color: #38bdf8; 
+    background: rgba(2, 132, 199, 0.15); 
+    font-weight: 700; 
+}
+
+/* -----------------------------------------------
+   📅 Dark Theme Calendar Picker Fix
+   ----------------------------------------------- */
+/* เปลี่ยนสีไอคอนรูปปฏิทินในช่อง input[type="date"] ให้กลายเป็นสีสว่าง */
+input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.8) sepia(100%) saturate(500%) hue-rotate(170deg);
+    cursor: pointer;
+    opacity: 0.8;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+}
+
+/* ปรับแต่ง Pop-up ปฏิทินให้เข้ากับ Dark Mode */
+::-webkit-datetime-edit-fields-wrapper {
+    color: #38bdf8;
+}
+
+::-webkit-datetime-edit-text, 
+::-webkit-datetime-edit-month-field, 
+::-webkit-datetime-edit-day-field, 
+::-webkit-datetime-edit-year-field {
+    color: #38bdf8;
+}
+
+/* -----------------------------------------------
+   🌗 ธีมสี Dark / Light อยู่ใน css/theme.css (ตัวแปรสีและกฎสีทั้งหมด)
+   ไฟล์นี้เก็บเฉพาะสไตล์พื้นฐานของส่วนประกอบ ค่าสีของธีมจะถูก theme.css ทับตามธีมที่เลือก
+   ----------------------------------------------- */

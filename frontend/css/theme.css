@@ -1,0 +1,230 @@
+/* =====================================================================
+   🎨 THEME (Dark / Light)  css/theme.css  โหลดต่อจาก style.css
+   - ธีมเลือกด้วย class "light" ที่ <html> (config.js: setTheme) ค่าเริ่มต้น = Dark
+   - สีกลาง (พื้น กรอบ ตัวหนังสือ) ใช้ตัวแปรด้านล่าง เปลี่ยนค่าที่นี่ที่เดียวได้ทั้งแอป
+   - สีตระกูลสด (เขียว แดง เหลือง ส้ม ฟ้า) ธีมสว่างมีกฎของตัวเองในหมวด "LIGHT: COLOR FAMILIES"
+   - ถ้าเพิ่มคลาสสี Tailwind ใหม่ในโค้ด ต้องเพิ่มกฎที่นี่ หรือใส่ชื่อคลาสในบรรทัด THEME-KEEP ด้านล่าง
+     (ถ้าใช้สีเดิมได้ทั้งสองธีม เช่น ปุ่ม/จุดสีสดทึบ) smoke_test.py จะตรวจให้
+   ===================================================================== */
+
+/* THEME-KEEP: accent-sky-500 bg-amber-400 bg-amber-500 bg-emerald-400 bg-emerald-500 bg-orange-400 bg-orange-500 bg-red-400 bg-red-500 bg-sky-400 bg-sky-500 bg-sky-600 bg-yellow-400 border-emerald-500 border-red-500 border-sky-400 focus:border-sky-400 focus:border-sky-500 hover:bg-sky-500 hover:border-amber-500 hover:border-sky-500 hover:border-sky-600 */
+
+
+/* ---------- ตัวแปรสี: DARK (ค่าเริ่มต้น) ----------
+   ปรับให้มองนานแล้วไม่ล้า: พื้นไม่ดำสนิท (กรมท่าเข้ม) กล่องสว่างกว่าพื้นเล็กน้อยให้เห็นชั้น
+   ตัวหนังสือขาวนวล และตัวหนังสือรอง (เทา) สว่างขึ้นมากให้คอนทราสต์เกิน 4.5:1 */
+:root {
+    color-scheme: dark;
+    --page: #0f1524;
+    --panel: #172033;
+    --input: #0b1120;
+    --modal: #182238;
+    --overlay: rgba(0, 0, 0, 0.7);
+    --s900: #1d2741;  --s900-rgb: 29 39 65;
+    --s800: #27334f;  --s800-rgb: 39 51 79;
+    --s700: #35456b;
+    --s600: #475886;
+    --b700: #35446a;  --b700-rgb: 53 68 106;
+    --b800: #28355a;  --b800-rgb: 40 53 90;
+    --b600: #4a5c86;
+    --t-strong: #f5f8fd;
+    --t200: #e5ebf6;
+    --t300: #c9d3e5;
+    --t400: #aab8ce;
+    --t500: #93a1ba;
+    --ph: #71809b;
+    --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------- ตัวแปรสี: LIGHT (สดใส อ่านสบาย) ----------
+   พื้นฟ้าเทาอ่อน (ไม่ขาวจ้า) กล่องสีขาวมีเงาบาง ตัวหนังสือน้ำเงินเข้ม ป้ายสถานะโทนพาสเทลสด */
+html.light {
+    color-scheme: light;
+    --page: #e9eff8;
+    --panel: #ffffff;
+    --input: #f6f9fd;
+    --modal: #ffffff;
+    --overlay: rgba(15, 30, 60, 0.45);
+    --s900: #f1f5fb;  --s900-rgb: 241 245 251;
+    --s800: #e4ebf6;  --s800-rgb: 228 235 246;
+    --s700: #d4dfef;
+    --s600: #c0cee4;
+    --b700: #c3d0e3;  --b700-rgb: 195 208 227;
+    --b800: #d9e2ef;  --b800-rgb: 217 226 239;
+    --b600: #aebdd5;
+    --t-strong: #0c1d38;
+    --t200: #182c4d;
+    --t300: #31466a;
+    --t400: #475b7d;
+    --t500: #51637f;
+    --ph: #8b9bb4;
+    --panel-shadow: 0 1px 2px rgba(15, 35, 70, 0.06), 0 6px 18px rgba(15, 35, 70, 0.06);
+}
+
+/* ---------- พื้นฐาน ---------- */
+html, body { background-color: var(--page); }
+body { color: var(--t200); -webkit-font-smoothing: antialiased; }
+html .cyber-panel {
+    background: var(--panel);
+    border: 1px solid var(--b700);
+    box-shadow: var(--panel-shadow);
+    backdrop-filter: none;
+}
+select option { background-color: var(--modal); color: var(--t200); }
+
+/* (ขนาดตัวอักษรของทั้งแอปย้ายไปอยู่ใน css/typography.css แล้ว) */
+
+/* ---------- สีกลาง (ตัวแปร ใช้ทั้ง Dark และ Light) ---------- */
+html .bg-\[\#030509\] { background-color: var(--input); }
+html .bg-\[\#0b0f19\] { background-color: var(--modal); }
+html .bg-black\/70 { background-color: var(--overlay); }
+html .bg-slate-600 { background-color: var(--s600); }
+html .bg-slate-800 { background-color: var(--s800); }
+html .bg-slate-800\/80 { background-color: rgb(var(--s800-rgb) / 0.8); }
+html .bg-slate-900 { background-color: var(--s900); }
+html .bg-slate-900\/40 { background-color: rgb(var(--s900-rgb) / 0.4); }
+html .bg-slate-900\/50 { background-color: rgb(var(--s900-rgb) / 0.5); }
+html .bg-slate-900\/60 { background-color: rgb(var(--s900-rgb) / 0.6); }
+html .bg-slate-900\/70 { background-color: rgb(var(--s900-rgb) / 0.7); }
+html .bg-slate-900\/90 { background-color: rgb(var(--s900-rgb) / 0.9); }
+html .border-slate-600 { border-color: var(--b600); }
+html .border-slate-700 { border-color: var(--b700); }
+html .border-slate-700\/80 { border-color: rgb(var(--b700-rgb) / 0.8); }
+html .border-slate-800 { border-color: var(--b800); }
+html .border-slate-800\/60 { border-color: rgb(var(--b800-rgb) / 0.6); }
+html .border-slate-800\/80 { border-color: rgb(var(--b800-rgb) / 0.8); }
+html .divide-slate-800 > :not([hidden]) ~ :not([hidden]) { border-color: var(--b800); }
+html .hover\:bg-slate-700:hover { background-color: var(--s700); }
+html .hover\:bg-slate-800\/60:hover { background-color: rgb(var(--s800-rgb) / 0.6); }
+html .hover\:bg-slate-900\/50:hover { background-color: rgb(var(--s900-rgb) / 0.5); }
+html .hover\:border-slate-700:hover { border-color: var(--b700); }
+html .hover\:text-slate-200:hover { color: var(--t-strong); }
+html .hover\:text-white:hover { color: var(--t-strong); }
+html .placeholder-slate-600::placeholder { color: var(--ph); }
+html .text-slate-100 { color: var(--t-strong); }
+html .text-slate-200 { color: var(--t200); }
+html .text-slate-300 { color: var(--t300); }
+html .text-slate-400 { color: var(--t400); }
+html .text-slate-500 { color: var(--t500); }
+html .text-white { color: var(--t-strong); }
+
+/* ปุ่มสีทึบ: ตัวหนังสือต้องเป็นสีขาวเสมอ (ไม่ใช้ตัวแปรตัวหนังสือที่เปลี่ยนตามธีม) */
+html .bg-sky-600.text-white,
+html .bg-sky-500.text-white,
+html .glow-button.text-white { color: #ffffff; }
+
+/* ---------- LIGHT: COLOR FAMILIES (โทนพาสเทลสดสำหรับป้าย/การ์ด ตัวอักษรเข้มอ่านง่าย) ---------- */
+html.light .bg-amber-950\/30 { background-color: #fef3c7; }
+html.light .bg-amber-950\/40 { background-color: #fef3c7; }
+html.light .bg-amber-950\/60 { background-color: #fef3c7; }
+html.light .bg-amber-950\/80 { background-color: #fef3c7; }
+html.light .bg-emerald-900\/60 { background-color: #d1fae5; }
+html.light .bg-emerald-950\/20 { background-color: #d1fae5; }
+html.light .bg-emerald-950\/40 { background-color: #d1fae5; }
+html.light .bg-emerald-950\/80 { background-color: #d1fae5; }
+html.light .bg-orange-950\/80 { background-color: #ffedd5; }
+html.light .bg-red-950\/40 { background-color: #fee2e2; }
+html.light .bg-red-950\/80 { background-color: #fee2e2; }
+html.light .bg-sky-500\/20 { background-color: #e0f2fe; }
+html.light .bg-sky-900\/60 { background-color: #e0f2fe; }
+html.light .bg-sky-950 { background-color: #e0f2fe; }
+html.light .bg-sky-950\/30 { background-color: #e0f2fe; }
+html.light .bg-sky-950\/40 { background-color: #e0f2fe; }
+html.light .border-amber-600\/60 { border-color: #f59e0b; }
+html.light .border-amber-600\/70 { border-color: #f59e0b; }
+html.light .border-amber-700\/60 { border-color: #fbbf24; }
+html.light .border-amber-800\/50 { border-color: #fbbf24; }
+html.light .border-amber-800\/60 { border-color: #fbbf24; }
+html.light .border-amber-800\/70 { border-color: #fbbf24; }
+html.light .border-emerald-500\/40 { border-color: #34d399; }
+html.light .border-emerald-500\/50 { border-color: #34d399; }
+html.light .border-emerald-600\/50 { border-color: #10b981; }
+html.light .border-emerald-700 { border-color: #34d399; }
+html.light .border-emerald-800 { border-color: #34d399; }
+html.light .border-emerald-800\/60 { border-color: #34d399; }
+html.light .border-emerald-800\/70 { border-color: #34d399; }
+html.light .border-emerald-800\/80 { border-color: #34d399; }
+html.light .border-emerald-900\/50 { border-color: #34d399; }
+html.light .border-orange-800\/60 { border-color: #fb923c; }
+html.light .border-orange-800\/70 { border-color: #fb923c; }
+html.light .border-red-600\/60 { border-color: #ef4444; }
+html.light .border-red-800 { border-color: #f87171; }
+html.light .border-red-800\/60 { border-color: #f87171; }
+html.light .border-red-800\/70 { border-color: #f87171; }
+html.light .border-red-800\/80 { border-color: #f87171; }
+html.light .border-sky-500\/40 { border-color: #38bdf8; }
+html.light .border-sky-600\/50 { border-color: #0ea5e9; }
+html.light .border-sky-700 { border-color: #38bdf8; }
+html.light .border-sky-800 { border-color: #38bdf8; }
+html.light .border-sky-800\/50 { border-color: #38bdf8; }
+html.light .border-sky-800\/60 { border-color: #38bdf8; }
+html.light .border-yellow-800\/70 { border-color: #facc15; }
+html.light .hover\:bg-amber-900:hover { background-color: #fde68a; }
+html.light .hover\:bg-amber-900\/60:hover { background-color: #fde68a; }
+html.light .hover\:bg-emerald-800:hover { background-color: #a7f3d0; }
+html.light .hover\:bg-sky-800:hover { background-color: #bae6fd; }
+html.light .hover\:bg-sky-900:hover { background-color: #bae6fd; }
+html.light .hover\:text-sky-300:hover { color: #0369a1; }
+html.light .text-amber-100 { color: #92400e; }
+html.light .text-amber-300 { color: #b45309; }
+html.light .text-amber-400 { color: #af6005; }
+html.light .text-emerald-100 { color: #065f46; }
+html.light .text-emerald-200 { color: #065f46; }
+html.light .text-emerald-300 { color: #047857; }
+html.light .text-emerald-300\/80 { color: #047857; }
+html.light .text-emerald-400 { color: #04855d; }
+html.light .text-orange-300 { color: #c2410c; }
+html.light .text-orange-400 { color: #ca4c0a; }
+html.light .text-orange-400\/90 { color: #ca4c0a; }
+html.light .text-red-100 { color: #991b1b; }
+html.light .text-red-300 { color: #b91c1c; }
+html.light .text-red-400 { color: #dc2626; }
+html.light .text-rose-400 { color: #e11d48; }
+html.light .text-sky-200 { color: #075985; }
+html.light .text-sky-300 { color: #0369a1; }
+html.light .text-sky-400 { color: #027ab8; }
+html.light .text-yellow-400 { color: #9d6b03; }
+
+/* ---------- LIGHT: ตัวเลข/หัวข้อตัวใหญ่ ใช้เฉดสดขึ้น (ตัวเล็กยังเข้มเพื่อให้อ่านชัด) ---------- */
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-sky-300, .text-sky-400),
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-sky-300, .text-sky-400) { color: #0284c7; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-emerald-300, .text-emerald-300\/80, .text-emerald-400),
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-emerald-300, .text-emerald-300\/80, .text-emerald-400) { color: #059669; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-red-300, .text-red-400),
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-red-300, .text-red-400) { color: #dc2626; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-amber-300, .text-amber-400),
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-amber-300, .text-amber-400) { color: #c96a05; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-orange-300, .text-orange-400, .text-orange-400\/90),
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-orange-300, .text-orange-400, .text-orange-400\/90) { color: #ea580c; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-yellow-400),
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-yellow-400) { color: #b38300; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-rose-400),
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-rose-400) { color: #e11d48; }
+
+/* หัวข้อกราฟ Top MITRE ATT&CK Tactics: ม่วง Amethyst #7A70BA ของแท่งกราฟ (chartTheme().bar ใน config.js) ตัวหนังสือเล็กจึงใช้เฉดอ่อน/เข้มกว่าเล็กน้อยให้อ่านชัด */
+.mitre-title { color: #9b92d4; }
+/* การ์ด Recommended สี "ขาว": Dark = กรอบ/ตัวหนังสือสีขาว, Light = กรอบ/หัวข้อสีดำบนพื้นขาว */
+.dash-card-white { background-color: rgb(255 255 255 / 0.06); border-color: rgb(241 245 249 / 0.7); color: #f1f5f9; }
+.dash-title-white { color: #ffffff; }
+html.light .dash-card-white { background-color: #ffffff; border-color: #111827; color: #111827; }
+html.light .dash-title-white { color: #000000; }
+html.light .mitre-title { color: #6a5fb0; }
+
+/* ---------- LIGHT: ส่วนประกอบเฉพาะ ---------- */
+/* การ์ด ROI "Automation Time Saved" (Tab 2): พื้นสีขาวเหมือนการ์ดอื่น แต่คงกรอบสีเขียวและตัวหนังสือสีเขียวไว้ตามเดิม */
+html.light .cyber-panel.bg-emerald-950\/20 { background-color: var(--panel); }
+html.light .cyber-tab-active { color: #0369a1; background: #e0f2fe; border-bottom-color: #0284c7; }
+html.light .main-tab-active { color: #0369a1; background: #e0f2fe; border-bottom: 3px solid #0284c7; }
+html.light .glow-button { box-shadow: 0 4px 14px rgba(2, 132, 199, 0.30); }
+html.light .glow-button:hover { box-shadow: 0 6px 18px rgba(2, 132, 199, 0.42); }
+html.light input[type="date"]::-webkit-calendar-picker-indicator { filter: none; opacity: 0.75; }
+html.light ::-webkit-datetime-edit-fields-wrapper,
+html.light ::-webkit-datetime-edit-text,
+html.light ::-webkit-datetime-edit-month-field,
+html.light ::-webkit-datetime-edit-day-field,
+html.light ::-webkit-datetime-edit-year-field { color: #0369a1; }
+html.light .custom-scrollbar::-webkit-scrollbar-track { background: #eef3fa; }
+html.light .custom-scrollbar::-webkit-scrollbar-thumb { background: #b9c8de; }
+html.light .sev-low { background-color: #65a30d; color: #fff; }
+html.light .sev-medium { background-color: #facc15; color: #422006; }
+

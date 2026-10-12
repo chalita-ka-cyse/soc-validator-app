@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LOG VALIDATION & SUMMARY v1.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <!-- ธีมสี Dark/Light (ตัวแปรสี + กฎสีของทั้งแอป) ต้องอยู่หลัง style.css -->
+    <link rel="stylesheet" href="css/theme.css">
+    <!-- สเกลขนาดตัวอักษรของทั้งแอป (เล็กสุด 14px บนจอกว้าง) ต้องอยู่หลัง theme.css -->
+    <link rel="stylesheet" href="css/typography.css">
+    <!-- ใส่ธีมที่เคยเลือกไว้ (ถ้าเป็น Light) ก่อนแสดงหน้า กันหน้า Dark กะพริบก่อนเปลี่ยน ค่าเริ่มต้นคือ Dark -->
+    <script>try { if (localStorage.getItem('soc_theme') === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
+
+    <!-- Chart.js CDN สำหรับวาดกราฟ CISO Dashboard -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- html2pdf.js CDN สำหรับ Export Custom PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <!-- JS MODULES -->
+    <script src="js/config.js"></script>
+    <script src="js/history.js"></script>
+    <script src="js/historycase.js"></script>
+    <script src="js/historybulk.js"></script>
+    <script src="js/dashinsights.js"></script>
+    <script src="js/charts.js"></script>
+    <script src="js/dashnotes.js"></script>
+    <script src="js/executive.js"></script>
+    <script src="js/execcharts.js"></script>
+    <script src="js/ipcheck.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/app.js"></script>
+</head>
+
+<body class="min-h-screen flex flex-col p-4 md:p-6">
+
+    <!-- HEADER -->
+    <header
+        class="cyber-panel rounded-xl px-6 py-4 flex flex-col md:flex-row justify-between items-center mb-4 border-slate-700">
+        <div class="flex items-center gap-4">
+            <div class="bg-sky-500/20 p-2.5 rounded-lg border border-sky-500/40">
+                <svg class="w-7 h-7 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z">
+                    </path>
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-3">
+                    <h1 class="font-mono text-xl font-bold text-white tracking-wider">LOG VALIDATION & SUMMARY
+                    </h1>
+                    <span
+                        class="px-2.5 py-0.5 text-xs font-mono bg-sky-950 text-sky-300 border border-sky-700 rounded-md font-bold">v1.0</span>
+                </div>
+                <p class="text-sm text-slate-300 mt-0.5">ระบบตรวจสอบรายงาน Vendor Log อัตโนมัติ (รองรับ Text, PDF &
+                    รูปภาพ Log)</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-6 mt-4 md:mt-0 font-mono text-xs">
+            <div class="flex items-center gap-2"><span
+                    class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span> <span
+                    class="text-slate-200">ZONE: <strong class="text-emerald-400">SOC-PRIVATE</strong></span></div>
+            <div class="flex items-center gap-2"><span class="text-slate-200">INTEL APIS: <strong
+                        class="text-sky-400">READY</strong></span></div>
+            <div class="flex items-center gap-2"><span class="text-slate-200">OCR ENGINE: <strong
+                        class="text-emerald-400">ACTIVE</strong></span></div>
+            <!-- สลับธีม (ค่าเริ่มต้น Dark) -->
+            <div class="flex items-center gap-0.5 bg-slate-900/70 border border-slate-700 rounded-lg p-0.5" role="group"
+                aria-label="โหมดสีหน้าจอ">
+                <button id="themeBtnDark" onclick="setTheme('dark')" title="ธีมมืด"
+                    class="px-2.5 py-1 rounded-md bg-sky-600 text-white font-bold transition-colors">🌙 Dark</button>
+                <button id="themeBtnLight" onclick="setTheme('light')" title="ธีมสว่าง"
+                    class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition-colors">☀️ Light</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN NAVIGATION TABS -->
+    <nav class="cyber-panel rounded-xl mb-6 overflow-hidden flex border-b border-slate-700 font-mono text-sm">
+        <button id="mainTab1" onclick="switchMainTab(1)"
+            class="flex-1 py-3 text-center main-tab-active flex justify-center items-center gap-2 transition-all">
+            <span>🔍 Log Analyzer & Validation</span>
+        </button>
+        <button id="mainTab2" onclick="switchMainTab(2)"
+            class="flex-1 py-3 text-center text-slate-400 hover:text-white flex justify-center items-center gap-2 transition-all">
+            <span>📊 Internal Dashboard</span>
+        </button>
+        <button id="mainTab4" onclick="switchMainTab(4)"
+            class="flex-1 py-3 text-center text-slate-400 hover:text-white flex justify-center items-center gap-2 transition-all">
+            <span>👔 Executive Dashboard</span>
+        </button>
+        <button id="mainTab5" onclick="switchMainTab(5)"
+            class="flex-1 py-3 text-center text-slate-400 hover:text-white flex justify-center items-center gap-2 transition-all">
+            <span>🛰️ IP Check</span>
+        </button>
+        <!-- Incident History Logs อยู่แท็บสุดท้าย (รหัสภายในยังเป็น mainTab3 / mainPage3 เพื่อไม่ให้โค้ดที่อ้างถึงพัง) -->
+        <button id="mainTab3" onclick="switchMainTab(3)"
+            class="flex-1 py-3 text-center text-slate-400 hover:text-white flex justify-center items-center gap-2 transition-all">
+            <span>📁 Incident History Logs</span>
+        </button>
+    </nav>
+
+    <!-- MAIN CONTENT AREA -->
+    <main class="flex-1 my-2">
+
+        <!-- ================= TAB 1: LOG ANALYZER & VALIDATION ================= -->
+        <div id="mainPage1" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT PANEL (INPUTS) -->
+            <section class="lg:col-span-5 space-y-5">
+                <!-- 📊 LIVE VERDICT STATUS INDICATOR -->
+                <div class="cyber-panel p-4 rounded-xl">
+                    <div class="flex justify-between items-center mb-3">
+                        <span
+                            class="text-xs font-mono font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span> AI Verdict Status
+                        </span>
+                        <span id="badgeStateText"
+                            class="text-xs font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                            Awaiting Log
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <!-- True Positive Badge -->
+                        <div id="badgeTP"
+                            class="p-3 rounded-lg bg-slate-900/60 border border-slate-800 opacity-40 transition-all duration-300 pointer-events-none">
+                            <div class="text-sm font-bold text-slate-400 flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-slate-600"></span> True Positive
+                            </div>
+                            <div class="text-xs text-slate-300 mt-1">Confirmed Threat / Incident</div>
+                        </div>
+
+                        <!-- False Positive Badge -->
+                        <div id="badgeFP"
+                            class="p-3 rounded-lg bg-slate-900/60 border border-slate-800 opacity-40 transition-all duration-300 pointer-events-none">
+                            <div class="text-sm font-bold text-slate-400 flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-slate-600"></span> False Positive
+                            </div>
+                            <div class="text-xs text-slate-300 mt-1">Benign / Normal Activity</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-mono text-slate-300 mb-1">Incident ID (Optional):</label>
+                    <input type="text" id="customIncId"
+                        class="w-full bg-[#030509] border border-slate-700 rounded-lg px-3 py-2 font-mono text-sm text-sky-300 focus:border-sky-400 focus:outline-none"
+                        placeholder="เช่น DTGO-INC-000001">
+                </div>
+
+                <div class="cyber-panel rounded-xl overflow-hidden">
+                    <div class="flex border-b border-slate-700 font-mono text-sm">
+                        <button id="tabText" onclick="switchTab('text')"
+                            class="flex-1 py-3 text-center cyber-tab-active flex justify-center items-center gap-2">
+                            <span>&lt;/&gt; Paste Log</span>
+                        </button>
+                        <button id="tabFile" onclick="switchTab('file')"
+                            class="flex-1 py-3 text-center text-slate-300 hover:text-white flex justify-center items-center gap-2">
+                            <span>📂 Import File (PDF / Image)</span>
+                        </button>
+                    </div>
+
+                    <div class="p-4">
+                        <!-- Tab 1: Paste Log -->
+                        <div id="sectionText" class="h-[290px] flex flex-col">
+                            <div class="mb-2 text-[11px] font-mono text-slate-400 shrink-0">
+                                Paste Raw Log Text:
+                            </div>
+                            <textarea id="rawLogInput"
+                                class="w-full flex-1 bg-[#030509] border border-slate-800 rounded-lg p-3 font-mono text-xs text-sky-300 focus:border-sky-500 focus:outline-none resize-none leading-relaxed"
+                                placeholder="วางข้อความ Log ตรงนี้ได้เลย..."></textarea>
+                        </div>
+
+                        <!-- Tab 2: Import File -->
+                        <div id="sectionFile" class="hidden h-[290px] flex flex-col">
+                            <div class="mb-2 text-[11px] font-mono text-slate-400 shrink-0">
+                                Import Report File / Image:
+                            </div>
+                            <div id="dropzone" onclick="document.getElementById('fileInput').click()"
+                                class="w-full flex-1 border-2 border-dashed border-slate-800 hover:border-sky-500 rounded-lg p-4 text-center cursor-pointer transition-colors bg-[#030509] flex flex-col justify-center items-center gap-2">
+
+                                <div class="p-2.5 bg-sky-950/40 rounded-full border border-sky-800/50">
+                                    <svg class="w-7 h-7 text-sky-400" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z">
+                                        </path>
+                                    </svg>
+                                </div>
+
+                                <div>
+                                    <p class="text-xs text-slate-200 font-medium">Click or Drag File (PDF, TXT, JSON,
+                                        Image) here</p>
+                                    <p class="text-[10px] text-slate-500 mt-0.5">Supports .txt, .json, .log, .pdf, .png,
+                                        .jpg</p>
+                                </div>
+
+                                <input type="file" id="fileInput" onchange="handleFileSelect(event)" class="hidden"
+                                    accept=".pdf,.txt,.json,.csv,.png,.jpg,.jpeg">
+                            </div>
+                            <div id="fileNameDisplay"
+                                class="hidden mt-2 p-2 bg-slate-900 border border-slate-800 rounded text-xs font-mono text-sky-400 text-center shrink-0">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-3 mt-4">
+                            <button onclick="processValidation()"
+                                class="flex-1 min-h-[48px] py-3 px-4 rounded-lg glow-button text-white font-mono font-bold text-sm tracking-wider uppercase transition-all flex justify-center items-center gap-2">
+                                <span>✨ VALIDATE & ANALYZE VENDOR LOG</span>
+                            </button>
+                            <button onclick="clearAllInputs()" type="button"
+                                class="min-h-[48px] px-4 bg-amber-950/40 hover:bg-amber-900/60 text-amber-400 border border-amber-700/60 hover:border-amber-500 rounded-lg font-mono font-semibold text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 shadow-sm">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                                    </path>
+                                </svg>
+                                <span>Clear</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT PANEL (RESULTS) -->
+            <section class="lg:col-span-7">
+                <div class="cyber-panel p-6 rounded-xl min-h-[670px] flex flex-col justify-between">
+                    <div>
+                        <!-- Empty State -->
+                        <div id="emptyState" class="py-28 text-center">
+                            <div
+                                class="w-14 h-14 rounded-full bg-slate-900 border border-slate-700 flex items-center justify-center mx-auto mb-4 text-slate-400 text-xl">
+                                📋</div>
+                            <h3 class="text-white font-bold text-lg mb-1">พร้อมสำหรับการตรวจเช็คและสร้างรายงานก่อนปิด Ticket
+                            </h3>
+                            <p class="text-sm text-slate-300 max-w-md mx-auto leading-relaxed">วางข้อความ Raw Log,
+                                วางรูปภาพ
+                                หรือลากไฟล์ภาพ/PDF ของ Vendor ทางด้านซ้าย จากนั้นกดปุ่ม "Validate & Analyze" ได้เลยครับ
+                            </p>
+                        </div>
+
+                        <!-- Loading State -->
+                        <div id="loadingState" class="hidden py-28 text-center">
+                            <div
+                                class="inline-block w-9 h-9 border-2 border-sky-400 border-t-transparent rounded-full animate-spin mb-4">
+                            </div>
+                            <p class="text-sm font-mono text-sky-300">กำลังวิเคราะห์ และตรวจสอบ Threat Intelligence...
+                            </p>
+                        </div>
+
+                        <!-- Report Result Box -->
+                        <div id="reportBox"
+                            class="hidden bg-slate-900/60 p-5 rounded-xl border border-slate-800 text-slate-200">
+                            <div class="flex justify-between items-center mb-4 border-b border-slate-700/80 pb-3">
+                                <h3 class="font-bold text-slate-100 flex items-center gap-2">
+                                    <span>📋</span> รายงานผลการตรวจสอบ (Validation Report)
+                                </h3>
+                                <div class="flex items-center gap-2">
+                                    <button onclick="openOverrideModal()"
+                                        class="px-3 py-1.5 bg-amber-950/60 hover:bg-amber-900 border border-amber-600/70 rounded-lg text-xs font-mono text-amber-300 transition-all flex items-center gap-1">
+                                        ⚙️ Override Verdict
+                                    </button>
+                                    <button id="btnCopyReport" onclick="copyReportToClipboard()"
+                                        class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-xs font-mono text-slate-200 transition-all flex items-center gap-1.5">
+                                        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor"
+                                            viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                        </svg>
+                                        <span>Copy Report</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <pre id="reportTextContent"
+                                class="whitespace-pre-wrap font-mono text-sm leading-relaxed text-slate-200 max-h-[460px] overflow-y-auto pr-2 custom-scrollbar"></pre>
+                        </div>
+                    </div>
+
+                    <!-- Footer Status -->
+                    <div id="actionFooter"
+                        class="hidden border-t border-slate-700 pt-4 mt-6 flex justify-between items-center">
+                        <span class="text-xs font-mono text-emerald-400 flex items-center gap-1.5 font-semibold">
+                            ✓ บันทึกลง Database สำเร็จ
+                        </span>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- ================= TAB 2: INTERNAL SUMMARY & DASHBOARD ================= -->
+        <div id="mainPage2" class="hidden space-y-6">
+
+            <!-- 📅 DASHBOARD DATE FILTER BAR (เพิ่มใหม่) -->
+            <div
+                class="cyber-panel p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h2
+                        class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">
+                        📊 INTERNAL Analytics Dashboard
+                    </h2>
+                    <p class="text-xs text-slate-400">ภาพรวมสถิติภัยคุกคาม และประสิทธิภาพการคัดกรองสัญญาณรบกวน</p>
+                </div>
+
+                <!-- Filter Inputs -->
+                <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+                    <span class="text-slate-400">Filter Date:</span>
+                    <input type="date" id="dashStartDate" onchange="loadInternalDashboardData()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
+                    <span class="text-slate-500">To</span>
+                    <input type="date" id="dashEndDate" onchange="loadInternalDashboardData()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
+
+                    <button onclick="quickSetDashDate(7)"
+                        class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 transition-colors">7
+                        Days</button>
+                    <button onclick="quickSetDashDate(30)"
+                        class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 transition-colors">30
+                        Days</button>
+                    <button onclick="resetDashDateFilter()"
+                        class="px-2.5 py-1 bg-sky-950 hover:bg-sky-900 text-sky-300 border border-sky-700 rounded transition-colors">All</button>
+                    <!-- ปุ่ม Export PDF -->
+                    <button onclick="downloadCustomInternalReport()"
+                        class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-mono text-xs font-bold transition-all shadow-lg flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1.172 1.172 0 01.828.343l4.586 4.586a1.172 1.172 0 01.343.828V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span>Download Report</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 1. TOP KPI METRIC CARDS -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-sky-500">
+                    <div class="text-xs font-mono text-slate-400 uppercase">Total Incidents Analyzed</div>
+                    <div id="kpiTotal" class="text-4xl font-bold font-mono text-white mt-2">0</div>
+                    <div class="text-sm text-slate-500 mt-1">Ticket ทั้งหมดที่สแกนในระบบ</div>
+                </div>
+                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-red-500">
+                    <div class="text-xs font-mono text-slate-400 uppercase">True Positives (TP)</div>
+                    <div id="kpiTP" class="text-4xl font-bold font-mono text-red-400 mt-2">0</div>
+                    <div id="kpiTPPercent" class="text-sm text-red-400 mt-1">0% (Threat Real)</div>
+                </div>
+                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-emerald-500">
+                    <div class="text-xs font-mono text-slate-400 uppercase">False Positives (FP)</div>
+                    <div id="kpiFP" class="text-4xl font-bold font-mono text-emerald-400 mt-2">0</div>
+                    <div id="kpiFPPercent" class="text-sm text-emerald-400 mt-1">0% (Filtered Noise)</div>
+                </div>
+                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-orange-500">
+                    <div class="text-xs font-mono text-slate-400 uppercase">High & Critical Risks</div>
+                    <div id="kpiHighRisk" class="text-4xl font-bold font-mono text-orange-400 mt-2">0</div>
+                    <div class="text-sm text-orange-400/90 mt-1">Ticket ที่ต้องเฝ้าระวังพิเศษ</div>
+                </div>
+            </div>
+
+            <!-- 📈 2. CHARTS SECTION (เพิ่มกราฟ Chart.js) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- 1. Threat vs Filtered Trend -->
+                <div class="lg:col-span-8 cyber-panel p-5 rounded-xl space-y-3 flex flex-col min-h-[360px] lg:h-[540px]">
+                    <div class="flex flex-wrap justify-between items-center mb-2 gap-2">
+                        <h3 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center gap-2">
+                            📈 Threat Detection & Noise Filtering Trend
+                        </h3>
+
+                        <!-- 🎯 DROPDOWN สลับมุมมองกราฟ (Monthly / Bi-Weekly / Weekly) -->
+                        <div class="flex items-center gap-2">
+                            <label for="trendViewMode" class="text-xs text-slate-400 font-mono">View Mode:</label>
+                            <select id="trendViewMode" onchange="loadInternalDashboardData()"
+                                class="bg-slate-900 border border-slate-700 text-sky-400 text-xs rounded px-2.5 py-1 focus:outline-none focus:border-sky-500 font-mono cursor-pointer">
+                                <option value="monthly">Monthly (1 Year)</option>
+                                <option value="biweekly" selected>Bi-Weekly (Every 2 Weeks)</option>
+                                <option value="weekly">Weekly (Last 8 Weeks)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <!-- กราฟยืดเต็มพื้นที่ที่เหลือของกรอบ (ความสูงกรอบของ 2 แถวบน/ล่างกำหนดเท่ากัน 540px บนจอใหญ่) -->
+                    <div class="flex-1 min-h-[240px] w-full relative">
+                        <canvas id="chartTrend"></canvas>
+                    </div>
+                </div>
+
+                <!-- 2. Severity Ratio & Breakdown Box -->
+                <div class="lg:col-span-4 cyber-panel p-5 rounded-xl flex flex-col justify-between space-y-4 min-h-[360px] lg:h-[540px]">
+                    <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                        <h3 class="text-sm font-bold text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                            🎯 Severity Ratio (Click to Drill-Down)
+                        </h3>
+                    </div>
+
+                    <!-- Doughnut Canvas -->
+                    <div class="flex-1 min-h-[180px] w-full flex items-center justify-center relative">
+                        <canvas id="chartSeverity"></canvas>
+                    </div>
+
+                    <!-- 📊 Severity Breakdown List (พร้อมแสดง %) -->
+                    <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80 font-mono text-xs">
+                        <div
+                            class="flex items-center justify-between p-2 rounded bg-slate-900/60 border border-slate-800">
+                            <span class="flex items-center gap-1.5 text-slate-300">
+                                <span class="w-2.5 h-2.5 rounded-sm bg-red-500"></span> Critical:
+                            </span>
+                            <div class="text-right">
+                                <span id="cntSevCritical" class="font-bold text-red-400 text-sm">0</span>
+                                <span id="pctSevCritical" class="text-[10px] text-slate-500 block">(0%)</span>
+                            </div>
+                        </div>
+                        <div
+                            class="flex items-center justify-between p-2 rounded bg-slate-900/60 border border-slate-800">
+                            <span class="flex items-center gap-1.5 text-slate-300">
+                                <span class="w-2.5 h-2.5 rounded-sm bg-orange-500"></span> High:
+                            </span>
+                            <div class="text-right">
+                                <span id="cntSevHigh" class="font-bold text-orange-400 text-sm">0</span>
+                                <span id="pctSevHigh" class="text-[10px] text-slate-500 block">(0%)</span>
+                            </div>
+                        </div>
+                        <div
+                            class="flex items-center justify-between p-2 rounded bg-slate-900/60 border border-slate-800">
+                            <span class="flex items-center gap-1.5 text-slate-300">
+                                <span class="w-2.5 h-2.5 rounded-sm bg-yellow-400"></span> Medium:
+                            </span>
+                            <div class="text-right">
+                                <span id="cntSevMedium" class="font-bold text-yellow-400 text-sm">0</span>
+                                <span id="pctSevMedium" class="text-[10px] text-slate-500 block">(0%)</span>
+                            </div>
+                        </div>
+                        <div
+                            class="flex items-center justify-between p-2 rounded bg-slate-900/60 border border-slate-800">
+                            <span class="flex items-center gap-1.5 text-slate-300">
+                                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Low:
+                            </span>
+                            <div class="text-right">
+                                <span id="cntSevLow" class="font-bold text-emerald-400 text-sm">0</span>
+                                <span id="pctSevLow" class="text-[10px] text-slate-500 block">(0%)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- 📈 3. MITRE TACTICS & ROI TIME SAVED ROW -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                <!-- 🎯 ฝั่งซ้าย: Top MITRE ATT&CK Tactics (กว้าง 8/12 ช่อง) -->
+                <div
+                    class="lg:col-span-8 cyber-panel p-5 rounded-xl space-y-3 flex flex-col justify-between min-h-[360px] lg:h-[540px]">
+                    <h3
+                        class="text-xs font-bold mitre-title font-mono uppercase tracking-wider flex items-center justify-between">
+                        <span class="flex items-center gap-1.5">🎯 Top MITRE ATT&CK Tactics</span>
+                        <span class="text-[10px] text-slate-500 font-normal">Threat Vectors</span>
+                    </h3>
+                    <!-- กราฟยืดเต็มพื้นที่ที่เหลือของกรอบ (กรอบสูง 540px เท่ากับแถวบน และเท่ากรอบ ROI ด้านขวา) -->
+                    <div id="mitreChartWrap" class="flex-1 min-h-[240px] w-full relative pt-1">
+                        <canvas id="chartTopPolicies"></canvas>
+                    </div>
+                </div>
+
+                <!-- ⚡ ฝั่งขวา: Big ROI Time Saved Box (กว้าง 4/12 ช่อง ความสูงเท่ากราฟ Mitre เป๊ะ) -->
+                <div
+                    class="lg:col-span-4 cyber-panel p-5 rounded-xl flex flex-col justify-between items-center text-center border-emerald-500/40 bg-emerald-950/20 min-h-[360px] lg:h-[540px]">
+                    <div class="w-full text-left">
+                        <h3
+                            class="text-xs font-bold text-emerald-400 font-mono uppercase tracking-wider flex items-center gap-1.5">
+                            ⚡ Automation Time Saved (ROI)
+                        </h3>
+                        <p class="text-[11px] text-slate-400 font-mono mt-0.5">เทียบกับการวิเคราะห์ Manual</p>
+                    </div>
+
+                    <!-- Big Display Badge -->
+                    <div class="my-auto py-2">
+                        <div id="bigTxtTimeSaved"
+                            class="text-3xl md:text-4xl font-mono font-bold text-emerald-400 tracking-tight glow-text-emerald">
+                            Saved ~0 hrs
+                        </div>
+                        <div id="bigTxtWorkDays" class="text-sm font-mono text-emerald-300/80 mt-1">
+                            (0.0 work days)
+                        </div>
+                    </div>
+
+                    <!-- Footnote Baseline -->
+                    <div
+                        class="w-full pt-2 border-t border-emerald-900/50 flex justify-between items-center text-[11px] font-mono text-slate-400">
+                        <span>Manual Baseline:</span>
+                        <span class="text-emerald-400 font-bold">15 mins / case</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- 💡 4. SUMMARY & SECURITY TUNING ROW -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Summary Paragraph (ลบป้ายซ้ำซ้อนออกแล้ว) -->
+                <div class="lg:col-span-12 cyber-panel p-5 rounded-xl flex flex-col justify-between space-y-4">
+                    <div class="flex flex-col flex-1">
+                        <div class="flex justify-between items-center gap-2 mb-3">
+                            <h3 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center gap-2">
+                                💡 Summary & Case Findings
+                            </h3>
+                            <div id="dashSummaryTools" class="flex gap-2"></div>
+                        </div>
+                        <p id="execSummaryText"
+                            class="flex-1 text-sm text-slate-200 font-normal leading-relaxed font-sans bg-[#030509] p-4 rounded-lg border border-slate-800/80 min-h-[160px] flex items-start">
+                            กำลังประมวลผลสรุปข้อมูล...
+                        </p>
+                        <div id="dashSummaryEditBox" class="hidden flex-1 space-y-2">
+                            <textarea id="dashSummaryInput" rows="8" maxlength="3000" oninput="dashAutoGrow(this)"
+                                class="w-full bg-[#030509] border border-slate-700 rounded-lg p-3 text-sm text-slate-200 font-sans leading-relaxed focus:outline-none focus:border-sky-500"></textarea>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button onclick="dashSaveSummary()"
+                                    class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold">💾 บันทึก</button>
+                                <button onclick="dashRenderSummary(false)"
+                                    class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">ยกเลิก</button>
+                                <span id="dashSummaryMsg" class="text-[11px] font-mono text-slate-400"></span>
+                            </div>
+                        </div>
+                        <div id="dashSummaryBadge" class="text-[11px] font-mono text-slate-500 mt-2"></div>
+                    </div>
+                    <div
+                        class="text-[11px] font-mono text-slate-400 border-t border-slate-800/80 pt-3 flex justify-between">
+                        <span>Automation Noise Filter Rate: <strong id="txtEffRate"
+                                class="text-emerald-400">0%</strong></span>
+                        <span>Avg Validation Speed: <strong class="text-sky-400">Rule-based Validation + AI Summary</strong></span>
+                    </div>
+                </div>
+
+                <!-- Recommended Security Tuning -->
+                <div class="lg:col-span-12 cyber-panel p-5 rounded-xl space-y-3">
+                    <div class="flex justify-between items-center gap-2">
+                        <h3 class="text-sm font-bold text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                            🎯 Recommended Security Tuning Actions
+                        </h3>
+                        <div id="dashCardsTools" class="flex gap-2 flex-shrink-0"></div>
+                    </div>
+                    <div id="tuningAdviceList" class="space-y-2 font-mono text-xs">
+                        <div class="text-slate-500 py-6 text-center">กำลังวิเคราะห์ข้อมูลการปรับจูน...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 👥 5. TOP TARGETED USERS & HOSTS (ปรับกว้างอย่างละครึ่ง 50/50 = 6/12 ช่อง) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                <!-- 👤 Top Targeted Users -->
+                <div class="lg:col-span-6 cyber-panel p-5 rounded-xl space-y-3">
+                    <h3
+                        class="text-xs font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center justify-between">
+                        <span class="flex items-center gap-1.5">👤 Top Targeted Users</span>
+                        <span class="text-[10px] text-slate-500 font-normal">By Account</span>
+                    </h3>
+                    <div id="topUsersList" class="space-y-2 font-mono text-xs pt-1">
+                        <div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล User</div>
+                    </div>
+                </div>
+
+                <!-- 💻 Top Targeted Hosts -->
+                <div class="lg:col-span-6 cyber-panel p-5 rounded-xl space-y-3">
+                    <h3
+                        class="text-xs font-bold text-amber-400 font-mono uppercase tracking-wider flex items-center justify-between">
+                        <span class="flex items-center gap-1.5">💻 Top Targeted Hosts</span>
+                        <span class="text-[10px] text-slate-500 font-normal">By Hostname</span>
+                    </h3>
+                    <div id="topHostsList" class="space-y-2 font-mono text-xs pt-1">
+                        <div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล Host</div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ================= TAB 3: HISTORY LOGS ================= -->
+        <div id="mainPage3" class="hidden cyber-panel p-5 rounded-xl space-y-4">
+            <!-- Date Filter บนตาราง Tab 3 -->
+            <div class="flex flex-col gap-3">
+                <!-- แถวบน: หัวข้อ + ปุ่ม Export (ปุ่มทำงานกับข้อมูล ไม่ใช่ตัวกรอง จึงแยกมาอยู่ขวาสุด) -->
+                <div class="flex flex-wrap justify-between items-center gap-3">
+                    <h3 class="text-sm font-mono font-bold text-sky-400 uppercase">
+                        📁 Validated Incidents Database History
+                    </h3>
+                    <button id="btnExportHistory" onclick="exportHistoryExcel()"
+                        title="ส่งออก Ticket ที่กรอง/ค้นหาอยู่ตอนนี้ (ทุกหน้า) เป็นไฟล์ Excel"
+                        class="px-3 py-1 bg-emerald-900/60 hover:bg-emerald-800 disabled:opacity-50 text-emerald-200 rounded border border-emerald-700 font-mono text-xs transition-colors">
+                        ⬇️ Export Excel
+                    </button>
+                </div>
+
+                <!-- แถวล่าง: ตัวกรองทั้งหมดเต็มความกว้าง (ช่องค้นหายืดตามที่ว่าง) -->
+                <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+                    <input type="search" id="historySearchInput" oninput="onHistorySearchInput()"
+                        placeholder="🔍 ค้นหา: ID, Hostname, User, Policy, ..."
+                        class="flex-1 min-w-[240px] bg-[#030509] border border-slate-700 text-sky-300 placeholder-slate-600 rounded px-2 py-1 focus:outline-none focus:border-sky-500">
+                    <span class="text-slate-400">Filter Date:</span>
+                    <input type="date" id="startDateFilter" onchange="filterHistoryTable()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                    <span class="text-slate-500">to</span>
+                    <input type="date" id="endDateFilter" onchange="filterHistoryTable()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+
+                    <select id="severityViewSelect" onchange="onSeverityViewChange()" title="เลือกว่าจะดู/กรองตาม Severity แบบไหน"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                        <option value="internal">Severity: Internal</option>
+                        <option value="vendor">Severity: Vendor</option>
+                        <option value="compare">Severity: เปรียบเทียบ</option>
+                    </select>
+                    <label id="mismatchOnlyWrap" class="hidden flex items-center gap-1 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="mismatchOnlyCheck" onchange="filterHistoryTable()" class="accent-sky-500">
+                        เฉพาะที่ไม่ตรงกัน
+                    </label>
+
+                    <select id="severitySelectFilter" onchange="filterHistoryTable()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                        <option value="ALL">All Severities</option>
+                        <option value="Critical">Critical</option>
+                        <option value="High">High</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Low">Low</option>
+                    </select>
+
+                    <select id="verdictSelectFilter" onchange="filterHistoryTable()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                        <option value="ALL">All Verdict</option>
+                        <option value="True Positive">True Positive</option>
+                        <option value="False Positive">False Positive</option>
+                    </select>
+
+                    <select id="statusSelectFilter" onchange="filterHistoryTable()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                        <option value="ALL">All Status</option>
+                        <option value="pending">รอดำเนินการ</option>
+                        <option value="in_progress">กำลังดำเนินการ</option>
+                        <option value="closed">ปิดแล้ว</option>
+                    </select>
+
+                    <select id="teamSelectFilter" onchange="filterHistoryTable()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                        <option value="ALL">All Team</option>
+                        <option value="NONE">ยังไม่มีทีม</option>
+                        <option value="Security">Security</option>
+                        <option value="Infra">Infra</option>
+                        <option value="Security / Infra">Security / Infra</option>
+                    </select>
+
+                    <select id="reviewSelectFilter" onchange="filterHistoryTable()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                        <option value="ALL">All Review</option>
+                        <option value="REVIEW">⚠️ รอตรวจสอบ</option>
+                        <option value="OK">ตรวจแล้ว/ปกติ</option>
+                    </select>
+
+                    <button onclick="resetHistoryFilters()"
+                        class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-600 transition-colors">
+                        Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- ป้ายตัวกรองชื่อเหตุการณ์ (ตั้งจากการคลิกชื่อเหตุการณ์ใน Tab 4) -->
+            <div id="policyFilterChip"
+                class="hidden bg-sky-950/30 border border-sky-800/60 rounded-lg px-4 py-2 font-mono text-xs"></div>
+
+            <!-- แถบเครื่องมือเมื่อมีการติ๊กเลือกเคส (ตั้งสถานะทีละหลายเคส) -->
+            <div id="bulkBar"
+                class="hidden flex flex-wrap items-center gap-3 bg-sky-950/40 border border-sky-800/60 rounded-lg px-4 py-2.5 font-mono text-xs">
+                <span class="text-sky-300">เลือกแล้ว <strong id="bulkSelectedCount">0</strong> Ticket</span>
+                <button onclick="selectAllFiltered()"
+                    class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">
+                    เลือกทั้งหมดที่กรองอยู่ (<span id="bulkFilteredCount">0</span> Ticket)</button>
+                <button onclick="clearSelection()"
+                    class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">ล้างการเลือก</button>
+                <button onclick="openBulkStatusModal()"
+                    class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">📌 ตั้งสถานะที่เลือก</button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table id="historyTable" class="w-full min-w-[1800px] table-fixed text-left font-mono text-xs">
+                    <!-- ความกว้างคอลัมน์ตายตัว (table-fixed) ให้ทุกหน้าของตารางเท่ากัน: ต้องเรียงตามหัวตารางด้านล่าง; Incident Name ใช้พื้นที่ที่เหลือ -->
+                    <colgroup>
+                        <col style="width:44px"><col style="width:176px"><col style="width:150px"><col>
+                        <col style="width:190px"><col style="width:200px"><col style="width:170px"><col style="width:215px">
+                        <col style="width:170px"><col style="width:160px"><col style="width:130px">
+                    </colgroup>
+                    <thead>
+                        <tr class="border-b border-slate-700 text-slate-400">
+                            <th class="p-2.5 w-8"><input type="checkbox" id="selectAllPage" title="เลือกทั้งหน้านี้"
+                                    onchange="togglePageSelection(this.checked)" class="accent-sky-500"></th>
+                            <th class="p-2.5 whitespace-nowrap">Incident ID</th>
+                            <th class="p-2.5 whitespace-nowrap">Detected Time</th>
+                            <th class="p-2.5">Incident Name</th>
+                            <th class="p-2.5 whitespace-nowrap" id="severityHeader">Severity (Internal)</th>
+                            <th class="p-2.5">Hostname</th>
+                            <th class="p-2.5">User</th>
+                            <th class="p-2.5">IP (Src / Dst)</th>
+                            <th class="p-2.5 whitespace-nowrap">Verdict</th>
+                            <th class="p-2.5 whitespace-nowrap">Status</th>
+                            <th class="p-2.5 whitespace-nowrap">Team</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody" class="divide-y divide-slate-800 text-slate-200">
+                        <tr>
+                            <td colspan="11" class="p-4 text-center text-slate-500">ไม่มีข้อมูล</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <!-- 📄 PAGINATION CONTROLS -->
+                <div
+                    class="flex flex-col sm:flex-row justify-between items-center mt-4 pt-3 border-t border-slate-800 text-xs font-mono gap-3">
+                    <div id="pageInfoDisplay" class="text-slate-400">
+                        Showing 0-0 of 0 entries
+                    </div>
+
+                    <div class="flex items-center gap-1.5">
+                        <button id="btnFirstPage" onclick="goToPage('first')" title="หน้าแรก"
+                            class="px-3 py-1.5 bg-slate-900 border border-slate-700 hover:border-sky-500 rounded text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
+                            ⏮
+                        </button>
+
+                        <button id="btnPrevPage" onclick="changePage(-1)"
+                            class="px-3 py-1.5 bg-slate-900 border border-slate-700 hover:border-sky-500 rounded text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
+                            ◀ Prev
+                        </button>
+
+                        <span id="currentPageBadge"
+                            class="px-3 py-1 bg-sky-950 text-sky-400 border border-sky-800 rounded font-bold">
+                            Page 1 / 1
+                        </span>
+
+                        <button id="btnNextPage" onclick="changePage(1)"
+                            class="px-3 py-1.5 bg-slate-900 border border-slate-700 hover:border-sky-500 rounded text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
+                            Next ▶
+                        </button>
+
+                        <button id="btnLastPage" onclick="goToPage('last')" title="หน้าสุดท้าย"
+                            class="px-3 py-1.5 bg-slate-900 border border-slate-700 hover:border-sky-500 rounded text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
+                            ⏭
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 4: EXECUTIVE DASHBOARD ================= -->
+        <div id="mainPage4" class="hidden space-y-6">
+            <div class="cyber-panel p-5 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h3 class="text-sm font-mono font-bold text-sky-400 uppercase">👔 Executive Dashboard</h3>
+                    <p id="execSubtitle" class="text-xs text-slate-400 mt-1 font-mono"></p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+                    <button id="execViewBtnCharts" onclick="execSetView('charts')">📊 ภาพรวมผู้บริหาร</button>
+                    <button id="execViewBtnDetail" onclick="execSetView('detail')">📋 รายละเอียด</button>
+                    <button id="execValuesBtn" onclick="execToggleValues()" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)">🔢 แสดงตัวเลข</button>
+                    <button id="execPdfBtn" onclick="execExportPdf()" title="ส่งออกมุมมองกราฟเป็น PDF (A4 แนวนอน)">📄 ส่งออก PDF</button>
+                    <span id="execCompareWrap" class="ml-2">
+                        <span class="text-slate-400">เปรียบเทียบ:</span>
+                        <select id="execCompareSelect" onchange="renderExecutiveReport()" title="เปรียบเทียบกี่เดือน รวมเดือนที่เลือก เช่น 12 = เดือนที่เลือกและถอยไปอีก 11 เดือน (กราฟสถานะและกราฟเทียบย้อนหลัง)"
+                            class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                            <option value="2" selected>2 เดือน</option>
+                            <option value="3">3 เดือน</option>
+                            <option value="6">6 เดือน</option>
+                            <option value="12">12 เดือน</option>
+                        </select>
+                    </span>
+                    <span class="text-slate-400 ml-2">Month:</span>
+                    <select id="execMonthSelect" onchange="renderExecutiveReport()"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none"></select>
+                </div>
+            </div>
+            <div id="execContent" class="space-y-6"></div>
+        </div>
+
+        <!-- ================= TAB 5: IP CHECK (AbuseIPDB) ================= -->
+        <div id="mainPage5" class="hidden space-y-6">
+            <div class="cyber-panel p-5 rounded-xl space-y-4">
+                <div>
+                    <h3 class="text-sm font-mono font-bold text-sky-400 uppercase">🛰️ IP Check (AbuseIPDB)</h3>
+                    <p class="text-xs text-slate-400 mt-1 font-mono">วาง IP (คั่นด้วยบรรทัด ช่องว่าง หรือคอมมา) หรืออัปโหลดไฟล์ CSV / JSON / TXT ระบบตัด IP ซ้ำ ข้าม IP ภายใน และตรวจครั้งละไม่เกิน 500 IP</p>
+                </div>
+                <textarea id="ipInput" rows="6" oninput="ipUpdateCount()" spellcheck="false"
+                    placeholder="เช่น&#10;8.8.8.8&#10;1.1.1.1"
+                    class="w-full bg-[#030509] border border-slate-700 rounded-lg p-3 text-sm text-slate-200 font-mono focus:outline-none focus:border-sky-500"></textarea>
+                <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
+                    <label class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">
+                        📂 เลือกไฟล์ (CSV / JSON / TXT)
+                        <input type="file" id="ipFileInput" accept=".csv,.json,.txt,.log" onchange="ipHandleFile(event)" class="hidden">
+                    </label>
+                    <span class="text-slate-400">ย้อนหลัง:</span>
+                    <select id="ipDaysSelect"
+                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                        <option value="30">30 วัน</option>
+                        <option value="90" selected>90 วัน</option>
+                        <option value="365">365 วัน</option>
+                    </select>
+                    <button id="ipCheckBtn" onclick="ipRun()"
+                        class="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold">🔍 ตรวจ IP</button>
+                    <button onclick="ipClear()"
+                        class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">ล้าง</button>
+                    <span id="ipCountHint" class="text-slate-500">จะตรวจ 0 IP (ไม่ซ้ำ)</span>
+                </div>
+                <div id="ipFileMsg" class="text-xs font-mono text-slate-400"></div>
+                <div id="ipCheckMsg" class="text-xs font-mono"></div>
+            </div>
+
+            <div id="ipResultBox" class="hidden cyber-panel p-5 rounded-xl space-y-4">
+                <div id="ipSummary" class="grid grid-cols-2 md:grid-cols-6 gap-3 font-mono"></div>
+                <div id="ipNotes" class="text-xs font-mono text-amber-300 space-y-1"></div>
+                <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
+                    <span class="text-slate-400">แสดงเฉพาะ Score ≥</span>
+                    <input type="number" id="ipMinScore" min="0" max="100" value="0" oninput="ipRenderTable()"
+                        class="w-20 bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                    <button onclick="ipExportCsv()" class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">⬇️ ส่งออก CSV (เปิดใน Excel)</button>
+                    <button onclick="ipCopyList()" class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">📋 คัดลอกรายการ IP</button>
+                    <span id="ipShownCount" class="text-slate-500"></span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full table-fixed text-left font-mono text-xs">
+                        <colgroup>
+                            <col style="width: 13%"><col style="width: 8%"><col style="width: 7%"><col style="width: 7%">
+                            <col style="width: 22%"><col style="width: 15%"><col style="width: 11%"><col style="width: 9%"><col style="width: 8%">
+                        </colgroup>
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400">
+                                <th class="p-2.5">IP</th>
+                                <th class="p-2.5">ประเทศ</th>
+                                <th class="p-2.5">Score</th>
+                                <th class="p-2.5">Reports</th>
+                                <th class="p-2.5">ประเภทที่ถูกรายงาน</th>
+                                <th class="p-2.5">ISP</th>
+                                <th class="p-2.5">Domain</th>
+                                <th class="p-2.5">Usage Type</th>
+                                <th class="p-2.5">รายงานล่าสุด (UTC+7)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ipTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- MODAL OVERRIDE VERDICT & REMARK -->
+    <div id="overrideModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2">⚙️ Change Verdict & Add Remark</h3>
+                <button onclick="closeOverrideModal()" class="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">New Verdict:</label>
+                <select id="modalVerdictSelect" onchange="toggleImpactSelect()"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300 focus:outline-none">
+                    <option value="False Positive">False Positive</option>
+                    <option value="True Positive">True Positive</option>
+                </select>
+            </div>
+
+            <div id="modalImpactBox" class="hidden">
+                <label class="block text-xs font-mono text-slate-300 mb-1">ผลกระทบต่อบริการ (Analyst ยืนยัน) ใช้กำหนดระดับความรุนแรงตามระเบียบ:</label>
+                <select id="modalImpactSelect"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-amber-300 focus:outline-none">
+                    <option value="">ยังไม่ยืนยัน (ระบบเสนอระดับให้ สูงสุด Medium)</option>
+                    <option value="individual">ระดับบุคคล / ไม่กระทบระบบสำคัญ → Low</option>
+                    <option value="degraded">ระบบสำคัญช้าหรือลดประสิทธิภาพ แต่ไม่หยุด → Medium</option>
+                    <option value="partial_outage">ระบบสำคัญบางระบบหยุด / ผู้ใช้บางส่วนใช้ไม่ได้ → High</option>
+                    <option value="total_outage">ทุกระบบสำคัญหยุด / ผู้ใช้ทุกคนใช้ไม่ได้ → Critical</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">Remark Category (เหตุผลการแก้ไข):</label>
+                <select id="modalCategorySelect"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                    <option value="Authorized Admin Activity">Authorized Admin Activity (กิจกรรมผู้ดูแลระบบ)</option>
+                    <option value="Internal IP / Domain Whitelist">Internal IP / Whitelist (อยู่ในรายชื่อปลอดภัย)
+                    </option>
+                    <option value="Known Security Tool / Testing">Security Testing (การทดสอบระบบ)</option>
+                    <option value="Known Malicious IOC Match">Known Malicious IOC (ภัยคุกคามจริง)</option>
+                    <option value="Other">Other (ระบุรายละเอียดเพิ่มเติม)</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">Additional Details (Optional):</label>
+                <textarea id="modalDetailInput" rows="3"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm text-slate-200 focus:outline-none resize-none"
+                    placeholder="ระบุเหตุผลย่อๆ เช่น IP นี้เป็นเครื่อง Scanner ของทีม IT..."></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeOverrideModal()"
+                    class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
+                <button onclick="submitOverride()"
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">Save
+                    & Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CASE DETAIL (ดู/แก้ไขรายละเอียดเคส) -->
+    <div id="caseDetailModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div class="sticky top-0 z-10 px-6 pt-6 bg-[#0b0f19] flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2">📄 รายละเอียด Ticket <span id="caseDetailTitle"
+                        class="text-sky-400 text-sm font-mono"></span></h3>
+                <button onclick="closeCaseDetail()" class="text-slate-400 hover:text-white">✕</button>
+            </div>
+            <div id="caseDetailBody" class="px-6 pb-6"></div>
+        </div>
+    </div>
+
+    <!-- MODAL BULK CASE STATUS -->
+    <div id="bulkStatusModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100">📌 ตั้งสถานะหลาย Ticket</h3>
+                <button onclick="closeBulkStatusModal()" class="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            <div id="bulkStatusSummary" class="text-xs font-mono text-sky-300"></div>
+
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">สถานะ:</label>
+                <select id="bulkStatusSelect" onchange="onBulkStatusChange()"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300 focus:outline-none">
+                    <option value="pending">รอดำเนินการ</option>
+                    <option value="in_progress">กำลังดำเนินการ</option>
+                    <option value="closed">ปิดแล้ว</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">ทีมที่รับเรื่อง:</label>
+                <select id="bulkTeamSelect"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                    <option value="__keep__">ไม่เปลี่ยนทีม (คงตามเดิมของแต่ละ Ticket)</option>
+                    <option value="">ล้างทีม (ยังไม่ระบุ)</option>
+                    <option value="Security">Security</option>
+                    <option value="Infra">Infra</option>
+                    <option value="Security / Infra">Security / Infra</option>
+                </select>
+            </div>
+
+            <div id="bulkTimesBox" class="hidden space-y-3">
+                <div class="text-[11px] font-mono text-slate-500">เว้นเวลาว่าง = Ticket ที่มีเวลาอยู่แล้วคงเดิม Ticket ที่ยังไม่มีใช้เวลาปัจจุบัน
+                    (ถ้ากรอก จะใช้เวลาเดียวกันกับทุก Ticket ที่เลือก)</div>
+                <div>
+                    <label class="block text-xs font-mono text-slate-300 mb-1">เวลารับทราบ (SLA นับจากเวลานี้):</label>
+                    <input type="datetime-local" id="bulkAckInput"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                </div>
+                <div id="bulkResolvedBox" class="hidden">
+                    <label class="block text-xs font-mono text-slate-300 mb-1">เวลาปิดงาน:</label>
+                    <input type="datetime-local" id="bulkResolvedInput"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                </div>
+            </div>
+
+            <div id="bulkStatusMsg" class="text-xs font-mono text-slate-400"></div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeBulkStatusModal()"
+                    class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
+                <button onclick="submitBulkStatus()"
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <footer
+        class="cyber-panel rounded-xl px-6 py-2.5 flex justify-between items-center text-xs font-mono text-slate-400 border-slate-700 mt-6">
+        <div>💻 Local Engine Active v1.0 | OCR & Threat Intel Ready</div>
+        <div>Confidential - Internal SOC Pre-closure Tool</div>
+    </footer>
+</body>
+
+</html>

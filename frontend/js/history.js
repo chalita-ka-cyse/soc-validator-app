@@ -1,0 +1,396 @@
+// =========================================================
+// 📁 HISTORY TABLE & PAGINATION MODULE (js/history.js)
+// =========================================================
+
+let rawIncidentsData = [];     // เก็บ Data ทั้งหมดจาก API
+let filteredIncidentsData = []; // เก็บ Data หลังผ่าน Filter Date/Severity
+let currentPage = 1;
+const rowsPerPage = 20;        // 🎯 กำหนดให้แสดง 20 รายการต่อหน้า
+let historyPolicyFilter = '';   // กรองตามชื่อเหตุการณ์ (policy_name) แบบตรงตัว ตั้งจากการคลิกชื่อเหตุการณ์ใน Tab 4 ('' = ไม่กรอง)
+const selectedCaseIds = new Set(); // incident_id ที่ติ๊กเลือกไว้ (คงอยู่ข้ามหน้า/ตัวกรอง) สำหรับตั้งสถานะทีละหลาย Ticket
+
+function getNotionSeverityBadge(sev) {
+    const s = (sev || 'low').toLowerCase();
+    if (s === 'critical') {
+        return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-red-950/80 text-red-300 border border-red-800/60 inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Critical</span>`;
+    } else if (s === 'high') {
+        return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-orange-950/80 text-orange-300 border border-orange-800/60 inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-orange-400"></span>High</span>`;
+    } else if (s === 'medium') {
+        return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-950/80 text-amber-300 border border-amber-800/60 inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Medium</span>`;
+    } else {
+        return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Low</span>`;
+    }
+}
+
+// สถานะเคส: pending / in_progress / closed (เคสเก่าที่ไม่มีค่า ถือเป็น pending)
+const STATUS_LABELS = {
+    pending: { th: 'รอดำเนินการ', cls: 'bg-slate-800 text-slate-300 border-slate-600' },
+    in_progress: { th: 'กำลังดำเนินการ', cls: 'bg-amber-950/80 text-amber-300 border-amber-800/60' },
+    closed: { th: 'ปิดแล้ว', cls: 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60' }
+};
+
+function getStatusBadge(status) {
+    const s = STATUS_LABELS[status] || STATUS_LABELS.pending;
+    return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${s.cls}">${s.th}</span>`;
+}
+
+async function loadHistoryTable() {
+    const tableBody = document.getElementById('historyTableBody');
+    if (!tableBody) return;
+
+    try {
+        const response = await fetch(`${CONFIG.API_BASE_URL}/incidents?compact=1`);
+        if (!response.ok) throw new Error('ไม่สามารถดึงข้อมูลประวัติได้');
+
+        rawIncidentsData = await response.json();
+        filterHistoryTable(); // กรองและ Render หน้าแรก
+
+    } catch (err) {
+        console.error("Error loading history:", err);
+        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-6 text-red-400 font-mono text-xs">⚠️ เกิดข้อผิดพลาดในการดึงข้อมูลประวัติ</td></tr>`;
+    }
+}
+
+// ⬇️ ส่งออกเป็น Excel: เฉพาะเคสที่กรอง/ค้นหาอยู่ตอนนี้ (ทุกหน้า) ตามลำดับในตาราง ข้อมูลดึงจาก DB ฝั่งเซิร์ฟเวอร์ตอนส่งออก
+function describeHistoryFilters() {
+    const parts = [];
+    const val = id => document.getElementById(id)?.value || '';
+    const view = getSeverityView();
+    if (val('severitySelectFilter') && val('severitySelectFilter') !== 'ALL') {
+        parts.push(`Severity (${view === 'vendor' ? 'Vendor' : view === 'compare' ? 'เปรียบเทียบ' : 'Internal'}) = ${val('severitySelectFilter')}`);
+    }
+    if (view === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked) parts.push('เฉพาะที่ Vendor กับ Internal ไม่ตรงกัน');
+    if (val('verdictSelectFilter') && val('verdictSelectFilter') !== 'ALL') parts.push(`Verdict = ${val('verdictSelectFilter')}`);
+    if (val('statusSelectFilter') && val('statusSelectFilter') !== 'ALL') parts.push(`สถานะ = ${(STATUS_LABELS[val('statusSelectFilter')] || {}).th || val('statusSelectFilter')}`);
+    if (val('teamSelectFilter') && val('teamSelectFilter') !== 'ALL') parts.push(`ทีม = ${val('teamSelectFilter') === 'NONE' ? 'ยังไม่มีทีม' : val('teamSelectFilter')}`);
+    if (val('reviewSelectFilter') && val('reviewSelectFilter') !== 'ALL') parts.push(val('reviewSelectFilter') === 'REVIEW' ? 'เฉพาะ Ticket รอตรวจสอบ' : 'เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ');
+    if (val('startDateFilter') || val('endDateFilter')) parts.push(`วันที่ ${val('startDateFilter') || 'เริ่มต้น'} ถึง ${val('endDateFilter') || 'ปัจจุบัน'}`);
+    if (historyPolicyFilter) parts.push(`ชื่อเหตุการณ์ = ${historyPolicyFilter}`);
+    if (val('historySearchInput').trim()) parts.push(`ค้นหา: ${val('historySearchInput').trim()}`);
+    return parts.join(' | ');
+}
+
+async function exportHistoryExcel() {
+    const ids = filteredIncidentsData.map(x => x.incident_id);
+    const btn = document.getElementById('btnExportHistory');
+    if (!ids.length) { alert('ไม่มี Ticket ให้ส่งออก (ตามตัวกรองตอนนี้)'); return; }
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = `กำลังสร้างไฟล์ ${ids.length} Ticket...`;
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/export/incidents`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ incident_ids: ids, filters_text: describeHistoryFilters() })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `Incident_History_${new Date().toISOString().split('T')[0]}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+        alert(`ส่งออกไม่สำเร็จ: ${e.message}`);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+    }
+}
+
+// 🏷️ ตัวกรองชื่อเหตุการณ์ (แสดงเป็นป้ายใต้แถวตัวกรอง กด ✕ เพื่อล้าง)
+function renderPolicyChip() {
+    const chip = document.getElementById('policyFilterChip');
+    if (!chip) return;
+    chip.classList.toggle('hidden', !historyPolicyFilter);
+    chip.innerHTML = historyPolicyFilter
+        ? `<span class="text-slate-400">กรองชื่อเหตุการณ์:</span> <strong class="text-sky-300 break-all">${escapeHtml(historyPolicyFilter)}</strong>
+           <button onclick="clearPolicyFilter()" title="ล้างตัวกรองนี้" class="ml-1 px-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">✕ ล้าง</button>`
+        : '';
+}
+
+function setPolicyFilter(name) {
+    historyPolicyFilter = String(name || '').trim();
+    renderPolicyChip();
+}
+
+function clearPolicyFilter() {
+    setPolicyFilter('');
+    filterHistoryTable();
+}
+
+// ⚖️ มุมมอง Severity ของตาราง: internal (ตามระเบียบ) / vendor / compare (แสดงทั้งสองค่า)
+function getSeverityView() {
+    return document.getElementById('severityViewSelect')?.value || 'internal';
+}
+
+function vendorSevOf(item) {
+    const s = String(item.vendor_severity || 'low').toLowerCase();
+    return s === 'info' ? 'low' : s;   // Info นับรวมใน Low เหมือน Tab 4
+}
+
+function internalSevOf(item) {
+    return String(item.internal_severity || item.vendor_severity || 'low').toLowerCase();
+}
+
+function onSeverityViewChange() {
+    const view = getSeverityView();
+    document.getElementById('mismatchOnlyWrap')?.classList.toggle('hidden', view !== 'compare');
+    const header = document.getElementById('severityHeader');
+    if (header) header.textContent = view === 'vendor' ? 'Severity (Vendor)' : view === 'compare' ? 'Vendor → Internal' : 'Severity (Internal)';
+    filterHistoryTable();
+}
+
+// 🔎 รวมข้อความที่ใช้ค้นหาของแต่ละเคส (ตัวพิมพ์เล็ก) ครอบคลุมคอลัมน์ในตารางและฟิลด์ในหน้ารายละเอียด
+function caseSearchText(item) {
+    const statusTh = (STATUS_LABELS[item.status] || STATUS_LABELS.pending).th;
+    const rawTime = item.event_timestamp || item.created_at || '';
+    return [
+        item.incident_id, item.event_id, item.policy_name,
+        item.vendor_severity, item.internal_severity,
+        item.hostname, item.account_name, item.log_source, item.source_address, item.destination_address,
+        item.verdict, item.override_verdict, item.remark_category, item.remark_detail,
+        item.status, statusTh, item.assigned_team,
+        rawTime, formatDateTime(rawTime),
+        item.needs_review ? 'รอตรวจสอบ needs review' : '', item.review_reasons,
+        item.mitre_tactic, item.mitre_technique
+    ].map(v => String(v ?? '')).join(' \n ').toLowerCase();
+}
+
+let historySearchTimer = null;
+function onHistorySearchInput() {
+    clearTimeout(historySearchTimer);
+    historySearchTimer = setTimeout(filterHistoryTable, 200);   // รอให้หยุดพิมพ์ก่อนค่อยกรอง
+}
+
+// 🌐 คอลัมน์ IP: แสดง Source / Destination (ไม่มี = ไม่แสดงบรรทัดนั้น) พร้อมป้าย malicious เมื่อผล Threat Intel เข้าเกณฑ์
+// เกณฑ์ตรงกับที่ระบบใช้ตัดสินว่า IP เป็นอันตราย (backend/threat_intel.py): AbuseIPDB >= 20 หรือ VirusTotal malicious >= 2 (หรือ malicious+suspicious >= 3)
+// หมายเหตุ: DB เก็บ VirusTotal รวมทุก IP ของเคส (ไม่แยกรายตัว) ป้ายฝั่ง Source จึงอิงค่ารวม ส่วน Destination อิงคะแนน AbuseIPDB ของฝั่งนั้นเท่านั้น
+function historyIpCell(item) {
+    const isIp = v => { const s = String(v ?? '').trim(); return s && !['n/a', 'none', 'unknown', '—', '-'].includes(s.toLowerCase()); };
+    // บางเคสมีหลาย IP (เช่น brute force จากหลายร้อย IP) แยกด้วย , ; หรือช่องว่าง
+    const listOf = v => String(v ?? '').split(/[,;\s]+/).map(s => s.trim()).filter(isIp);
+    const checked = ['ok', 'partial'].includes(item.intel_status);
+    const vtMal = Number(item.vt_malicious_count || 0), vtSus = Number(item.vt_suspicious_count || 0);
+    const srcBad = checked && (Number(item.src_abuse_score || 0) >= 20 || vtMal >= 2 || (vtMal + vtSus) >= 3);
+    const dstBad = checked && Number(item.dest_abuse_score || 0) >= 20;
+    const badge = ' <span class="px-1.5 py-0.5 rounded border border-red-800/80 bg-red-950/80 text-red-400 text-[11px] font-bold">malicious</span>';
+    const MAX_SHOW = 2;
+    const group = (label, ips, bad) => {
+        if (!ips.length) return '';
+        const lbl = `<span class="text-slate-500 text-[11px]">${label}</span>`;
+        if (ips.length === 1) {
+            // ใช้รูปแบบเดียวกับหลาย IP (ป้ายอยู่บรรทัดหัวกลุ่ม) กันบรรทัดยาวเกินคอลัมน์จนล้นไปทับคอลัมน์ Verdict
+            return `<div class="whitespace-nowrap">${lbl}${bad ? badge : ''}</div><div class="text-slate-200 whitespace-nowrap">${escapeHtml(ips[0])}</div>`;
+        }
+        // หลาย IP: หัวกลุ่ม (จำนวน + ป้าย) แล้วแสดงแค่ไม่กี่ตัวแรก ที่เหลือดูได้เมื่อเอาเมาส์ชี้ หรือในหน้ารายละเอียด
+        const shown = ips.slice(0, MAX_SHOW).map(ip => `<div class="text-slate-200 whitespace-nowrap">${escapeHtml(ip)}</div>`).join('');
+        const more = ips.length > MAX_SHOW
+            ? `<div class="text-slate-400 text-[11px]" title="${escapeHtml(ips.join(', '))}">+${ips.length - MAX_SHOW} IP อื่น (ชี้เพื่อดูทั้งหมด)</div>` : '';
+        return `<div class="whitespace-nowrap">${lbl} <span class="text-slate-400 text-[11px]">${ips.length} IP</span>${bad ? badge : ''}</div>${shown}${more}`;
+    };
+    const html = group('SRC', listOf(item.source_address), srcBad) + group('DST', listOf(item.destination_address), dstBad);
+    return html || '<span class="text-slate-500">—</span>';
+}
+// 🖱️ คลิกที่แถว = เปิดรายละเอียดเคส (ไม่ทำงานเมื่อคลิกปุ่ม/ช่องติ๊ก หรือกำลังลากเลือกข้อความ)
+function onHistoryRowClick(ev, tr) {
+    if (ev.target.closest('button, input, a, select, textarea')) return;
+    if (window.getSelection && String(window.getSelection()).trim()) return;
+    if (tr.dataset.id) openCaseDetail(tr.dataset.id);
+}
+
+// 🔍 ฟังก์ชันกรองข้อมูลตาม Date Range และ Severity
+function filterHistoryTable() {
+    const startDateVal = document.getElementById('startDateFilter')?.value;
+    const endDateVal = document.getElementById('endDateFilter')?.value;
+    const severityVal = document.getElementById('severitySelectFilter')?.value || 'ALL';
+    const verdictVal = document.getElementById('verdictSelectFilter')?.value || 'ALL';
+    const statusVal = document.getElementById('statusSelectFilter')?.value || 'ALL';
+    const teamVal = document.getElementById('teamSelectFilter')?.value || 'ALL';
+    const reviewVal = document.getElementById('reviewSelectFilter')?.value || 'ALL';
+    const sevView = getSeverityView();
+    const mismatchOnly = sevView === 'compare' && !!document.getElementById('mismatchOnlyCheck')?.checked;
+    const searchTerms =(document.getElementById('historySearchInput')?.value || '').toLowerCase().split(/\s+/).filter(Boolean);
+
+    filteredIncidentsData = rawIncidentsData.filter(item => {
+        const rawDate = item.event_timestamp || item.created_at;
+        // ใช้วันที่ในข้อความตรงๆ (YYYY-MM-DD) ไม่แปลงผ่าน UTC ไม่งั้นเคสช่วง 00:00-07:00 จะถูกนับเป็นวันก่อนหน้า
+        const itemDateStr = rawDate
+            ? (/^\d{4}-\d{2}-\d{2}/.test(String(rawDate)) ? String(rawDate).slice(0, 10) : new Date(rawDate).toISOString().split('T')[0])
+            : '';
+
+        if (startDateVal && itemDateStr < startDateVal) return false;
+        if (endDateVal && itemDateStr > endDateVal) return false;
+
+        // Severity: ตามมุมมองที่เลือก (Internal / Vendor / เปรียบเทียบ = ตรงถ้าฝั่งใดฝั่งหนึ่งเป็นค่านั้น)
+        const vSev = vendorSevOf(item), iSev = internalSevOf(item);
+        if (severityVal !== 'ALL') {
+            const want = severityVal.toLowerCase();
+            const ok = sevView === 'vendor' ? vSev === want
+                : sevView === 'compare' ? (vSev === want || iSev === want)
+                : iSev === want;
+            if (!ok) return false;
+        }
+        if (mismatchOnly && vSev === iSev) return false;
+
+        // ชื่อเหตุการณ์ตรงตัว (จัดรูปแบบเดียวกับ Tab 4: ตัดช่องว่าง ไม่สนตัวพิมพ์ ว่าง = Unknown Policy)
+        if (historyPolicyFilter && ((String(item.policy_name || '').trim() || 'Unknown Policy').toLowerCase() !== historyPolicyFilter.toLowerCase())) return false;
+
+        // Verdict สุดท้าย (override_verdict ถ้ามี ไม่งั้น verdict) เหมือนที่แสดงในตาราง
+        if (verdictVal !== 'ALL' && (item.override_verdict || item.verdict) !== verdictVal) return false;
+
+        // สถานะเคส (เคสที่ไม่มีค่าถือเป็น pending เหมือนที่แสดงในตาราง)
+        if (statusVal !== 'ALL' && (item.status || 'pending') !== statusVal) return false;
+
+        // ธงรอตรวจสอบ (needs_review)
+        if (reviewVal === 'REVIEW' && !item.needs_review) return false;
+        if (reviewVal === 'OK' && item.needs_review) return false;
+
+        // ทีมที่รับเคส (NONE = ยังไม่มีทีม)
+        if (teamVal === 'NONE' && String(item.assigned_team || '').trim()) return false;
+        if (teamVal !== 'ALL' && teamVal !== 'NONE' && (item.assigned_team || '') !== teamVal) return false;
+
+        // ค้นหา: ต้องเจอทุกคำที่พิมพ์ (คั่นด้วยช่องว่าง)
+        if (searchTerms.length) {
+            const hay = caseSearchText(item);
+            if (!searchTerms.every(t => hay.includes(t))) return false;
+        }
+
+        return true;
+    });
+
+    currentPage = 1; // รีเซ็ตไปหน้าแรกเมื่อมีการเปลี่ยน Filter
+    renderPaginatedTable();
+}
+
+function resetHistoryFilters() {
+    if (document.getElementById('startDateFilter')) document.getElementById('startDateFilter').value = '';
+    if (document.getElementById('endDateFilter')) document.getElementById('endDateFilter').value = '';
+    if (document.getElementById('severitySelectFilter')) document.getElementById('severitySelectFilter').value = 'ALL';
+    if (document.getElementById('verdictSelectFilter')) document.getElementById('verdictSelectFilter').value = 'ALL';
+    if (document.getElementById('statusSelectFilter')) document.getElementById('statusSelectFilter').value = 'ALL';
+    if (document.getElementById('teamSelectFilter')) document.getElementById('teamSelectFilter').value = 'ALL';
+    if (document.getElementById('reviewSelectFilter')) document.getElementById('reviewSelectFilter').value = 'ALL';
+    setPolicyFilter('');
+    if (document.getElementById('severityViewSelect')) document.getElementById('severityViewSelect').value = 'internal';
+    if (document.getElementById('mismatchOnlyCheck')) document.getElementById('mismatchOnlyCheck').checked = false;
+    document.getElementById('mismatchOnlyWrap')?.classList.add('hidden');
+    const sevHeader = document.getElementById('severityHeader');
+    if (sevHeader) sevHeader.textContent = 'Severity (Internal)';
+    if (document.getElementById('historySearchInput')) document.getElementById('historySearchInput').value = '';
+    filterHistoryTable();
+}
+
+// 📄 ฟังก์ชันคำนวณและตัดข้อมูลเฉพาะหน้านั้นๆ มาแสดงผล
+function renderPaginatedTable() {
+    const tableBody = document.getElementById('historyTableBody');
+    if (!tableBody) return;
+
+    const totalItems = filteredIncidentsData.length;
+    const totalPages = Math.ceil(totalItems / rowsPerPage) || 1;
+
+    // กันไม่ให้ currentPage เกินช่วงจำนวนหน้า
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+
+    const startIndex = (currentPage - 1) * rowsPerPage;
+    const endIndex = Math.min(startIndex + rowsPerPage, totalItems);
+    const pageItems = filteredIncidentsData.slice(startIndex, endIndex);
+
+    if (totalItems === 0) {
+        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-8 text-slate-500 font-mono text-xs">ไม่พบข้อมูลประวัติตามเงื่อนไขที่กรอง</td></tr>`;
+    } else {
+        tableBody.innerHTML = pageItems.map(item => {
+            const finalVerdict = item.override_verdict || item.verdict || 'Under Review';
+            const isTP = finalVerdict === 'True Positive';
+            const badgeClass = isTP ? 'bg-red-950/80 text-red-400 border-red-800/80' : 'bg-emerald-950/80 text-emerald-400 border-emerald-800/80';
+            const sevView = getSeverityView();
+            const severity = item.internal_severity || item.vendor_severity || item.severity || 'Low';
+            const differs = vendorSevOf(item) !== internalSevOf(item);
+            const severityCell = sevView === 'vendor'
+                ? getNotionSeverityBadge(item.vendor_severity || 'Low')
+                : sevView === 'compare'
+                    ? `<span class="inline-flex flex-wrap items-center gap-1.5 ${differs ? 'bg-amber-950/30 border border-amber-800/50 rounded-lg px-1.5 py-0.5' : ''}">${getNotionSeverityBadge(item.vendor_severity || 'Low')}<span class="text-slate-500">→</span>${getNotionSeverityBadge(severity)}</span>`
+                    : getNotionSeverityBadge(severity);
+            const displayTimestamp = formatDateTime(item.event_timestamp || item.created_at || 'N/A');
+            const ipCell = historyIpCell(item);
+
+            return `
+                <tr data-id="${escapeHtml(String(item.incident_id || ''))}" onclick="onHistoryRowClick(event, this)" title="คลิกที่แถวเพื่อดูรายละเอียด / แก้ไขข้อมูล Ticket"
+                    class="border-b border-slate-800/60 hover:bg-slate-900/50 transition-colors text-[13px] font-mono cursor-pointer">
+                    <td class="py-3 px-4"><input type="checkbox" class="accent-sky-500"
+                        data-id="${escapeHtml(String(item.incident_id || ''))}"
+                        ${selectedCaseIds.has(String(item.incident_id)) ? 'checked' : ''}
+                        onchange="toggleSelectCase(this.dataset.id, this.checked)"></td>
+                    <td class="py-3 px-4 font-bold whitespace-nowrap">
+                        <button onclick="openCaseDetail(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})"
+                            title="ดูรายละเอียด / แก้ไขข้อมูล Ticket"
+                            class="text-sky-400 hover:text-sky-300 hover:underline font-bold text-left">${escapeHtml(item.incident_id || 'N/A')}</button>
+                    </td>
+                    <td class="py-3 px-4 text-slate-300 whitespace-nowrap">${escapeHtml(displayTimestamp).replace(', ', ',<br>')}</td>
+                    <td class="py-3 px-4 text-slate-200 max-w-[260px] truncate" title="${escapeHtml(item.policy_name || '')}">${escapeHtml(item.policy_name || '—')}</td>
+                    <td class="py-3 px-4 whitespace-nowrap">${severityCell}</td>
+                    <td class="py-3 px-4 text-slate-100 font-medium break-words">${escapeHtml(item.hostname || 'N/A')}</td>
+                    <td class="py-3 px-4 text-slate-300 break-words">${escapeHtml(item.account_name || item.username || 'N/A')}</td>
+                    <td class="py-3 px-4">${ipCell}</td>
+                    <td class="py-3 px-4 whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded border text-[11px] font-bold tracking-wide uppercase ${badgeClass}">
+                            ${escapeHtml(finalVerdict)}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 whitespace-nowrap">${getStatusBadge(item.status)}</td>
+                    <td class="py-3 px-4 text-slate-300 break-words">${escapeHtml(item.assigned_team || '—')}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    updateBulkBar(pageItems);
+
+    // 🎯 อัปเดต UI Pagination Bar
+    const pageInfoDisplay = document.getElementById('pageInfoDisplay');
+    const currentPageBadge = document.getElementById('currentPageBadge');
+    const btnPrev = document.getElementById('btnPrevPage');
+    const btnNext = document.getElementById('btnNextPage');
+
+    if (pageInfoDisplay) {
+        pageInfoDisplay.innerText = totalItems > 0 
+            ? `Showing ${startIndex + 1}-${endIndex} of ${totalItems} entries` 
+            : `Showing 0-0 of 0 entries`;
+    }
+
+    if (currentPageBadge) {
+        currentPageBadge.innerText = `Page ${currentPage} / ${totalPages}`;
+    }
+
+    if (btnPrev) btnPrev.disabled = (currentPage <= 1);
+    if (btnNext) btnNext.disabled = (currentPage >= totalPages || totalItems === 0);
+    const btnFirst = document.getElementById('btnFirstPage');
+    const btnLast = document.getElementById('btnLastPage');
+    if (btnFirst) btnFirst.disabled = (currentPage <= 1);
+    if (btnLast) btnLast.disabled = (currentPage >= totalPages || totalItems === 0);
+}
+
+
+// ⏮ ⏭ ปุ่มไปหน้าแรก / หน้าสุดท้าย (renderPaginatedTable จำกัดเลขหน้าให้อยู่ในช่วงเอง)
+function goToPage(where) {
+    currentPage = where === 'last' ? Number.MAX_SAFE_INTEGER : 1;
+    changePage(0);
+}
+
+// ◀ ▶ ปุ่มสลับหน้า (พร้อม Scroll ขึ้นบนสุดของตาราง)
+function changePage(direction) {
+    currentPage += direction;
+    renderPaginatedTable();
+
+    // 🎯 สั่งให้หน้าจอ Scroll เลื่อนขึ้นไปที่หัวตาราง Tab 3
+    const tableHeader = document.getElementById('mainPage3');
+    if (tableHeader) {
+        tableHeader.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
