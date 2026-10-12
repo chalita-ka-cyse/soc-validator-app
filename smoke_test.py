@@ -903,6 +903,16 @@ def main():
             mixed.append(rel)
     check("ไฟล์โปรเจกต์ไม่มี line ending ปนกัน (CRLF + LF)", not mixed, f"ปนกัน: {mixed}")
 
+    # --- ธงรอตรวจสอบ: FP ที่ vendor ประเมิน Medium ขึ้นไปต้องติดธง และ Tab 1 ต้องไม่โชว์สีเขียว "CLEAN" เมื่อติดธง ---
+    lp_src = open(os.path.join(BASE, "backend", "log_parser.py"), encoding="utf-8").read()
+    check("verdict: FP ที่ vendor ประเมิน Critical/High/Medium ติดธง needs_review",
+          'vendor_severity in ("Critical", "High", "Medium")' in lp_src)
+    ui_src = open(os.path.join(BASE, "frontend", "js", "ui.js"), encoding="utf-8").read()
+    check("Tab 1: ป้าย FP ที่ติดธงเป็นสีเหลือง 'รอตรวจสอบ' (ส่ง needs_review เข้า updateVerdictBadges)",
+          "function updateVerdictBadges(verdict, needsReview)" in ui_src
+          and "updateVerdictBadges(data.verdict, !!data.needs_review)" in ui_src
+          and 'innerText = "รอตรวจสอบ"' in ui_src)
+
     # --- git: .gitignore ต้องกันไฟล์ลับ/ข้อมูลจริง และห้ามให้ git แปลง line ending ---
     gi_path = os.path.join(BASE, ".gitignore")
     gi = open(gi_path, encoding="utf-8").read().splitlines() if os.path.isfile(gi_path) else []

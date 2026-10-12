@@ -15,7 +15,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 182 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ และ `core.autocrlf=false`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 184 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ และ `core.autocrlf=false`)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
   **ข้อจำกัด: เทสนี้รัน JavaScript ไม่ได้และไม่เปิดเบราว์เซอร์** (ผ่านทุกข้อ ไม่ได้แปลว่าหน้าเว็บแสดงผลถูก ต้องลองกดในหน้าเว็บเสมอ)
   เครื่องนี้ติดตั้ง Node.js แล้ว (ผ่าน winget, 9 ต.ค. 2026) เทสจะรัน `node --check` ตรวจไวยากรณ์ JS ให้เอง (ต้องเปิดเทอร์มินัลใหม่ให้ PATH อัปเดต) แต่ยังตรวจได้แค่ไวยากรณ์ ไม่ได้รันหน้าเว็บ
@@ -126,7 +126,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 182 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 184 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   โฟลเดอร์ `backups` ในโฟลเดอร์โปรเจกต์ (OneDrive) เป็นสำเนาข้อมูลจริงที่เกิดโดยไม่ตั้งใจ รอเจ้าของลบเอง
   ไฟล์เดิมในโฟลเดอร์โปรเจกต์เปลี่ยนชื่อเป็น `vendor_incidents.OLD_use_local_copy.db` (ข้อมูล ณ 9 ต.ค. 13:50 ห้ามใช้ ลบได้เมื่อเจ้าของมั่นใจ) และมีไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` ที่เจ้าของสั่งเก็บไว้
@@ -158,7 +158,11 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
    MS Exchange UM, User Account Deleted, Brute Force Attempt, Spike in number of password resets, Activity towards a rare hostname) และเมื่อ vendor ส่ง Rule Set ฉบับใหม่ให้ปรับ `policy_descriptions_th.json`
 1. SLA จริงและ MTTR จากเวลารับทราบ->ปิดงาน (เคสที่ปิดจาก vendor ยังไม่มีเวลา ต้องกรอกหรือข้ามเคสพวกนั้น) และกฎระเบียบ "Medium แก้ไม่ได้ใน 24 ชม. ให้ยกเป็น High" (SLA นับตั้งแต่รับทราบ)
    + ต้องถาม vendor ว่าคอลัมน์ SLA ใน Export หมายถึงอะไร แล้วค่อยทำการ์ด SLA ใน Executive
-2. ป้ายผลวิเคราะห์ (Tab 1) ยังเป็นสีเขียว "CLEAN / BENIGN" แม้เคสติด `needs_review` -> ควรเป็นสีเหลือง "รอตรวจสอบ"
+2. (เสร็จแล้ว 12 ต.ค. 2026: ป้าย FP ใน Tab 1 เป็นสีเหลือง "รอตรวจสอบ" เมื่อติดธง `needs_review` ยังไม่ได้ดูหน้าตาจริงในเบราว์เซอร์; และ FP ที่ vendor ประเมิน Medium/High/Critical ติดธงทั้งหมด เดิมเฉพาะ High/Critical)
+2.5 **ตรวจ keyword ของ Verdict (`VERDICT_POLICY_KEYWORDS`)**: ระบบตัดสิน TP เฉพาะชื่อ policy ที่ตรง keyword 6 คำ ที่เหลือเป็น FP ทั้งหมด (fail-open)
+   ผลสรุปจาก DB จริง 12 ต.ค. 2026 พบ policy ที่น่าสงสัยว่าควรเป็น TP แต่ถูกตัดเป็น FP: Possible NTLM Password Spraying, Suspicious NoFilter PrivEsc Attack Behavior Analytic,
+   Log Clearing Analytics, MS Exchange UM spawning suspicious, Scheduled Task with Password Content, Multiple Lockouts, Mass User Password Reset, Remote interactive logon to domain controller by non-admin
+   รอเจ้าของตัดสินว่าจะเพิ่ม keyword ใดบ้าง แล้วนำเข้าซ้ำ `--force` ครั้งเดียวหลังสิ้นเดือน ต.ค.
 3. (เสร็จแล้ว 9 ต.ค. 2026: ติดธงเมื่อ FP แต่ log กล่าวถึง Domain Controller)
 4. Parser: กรองค่าที่เป็นชื่อช่องหลุดเป็น hostname/user (เช่น "Device Hostname", "Violator ID", "Process", "Sourceusername") อัตโนมัติ
 5. Threat Intel ของการวิเคราะห์เคส: cache IP ซ้ำข้ามไฟล์ และหมุนใช้หลาย key (IP Quick Check มี cache ในหน่วยความจำ 1 ชม. แล้ว แต่ยังใช้ key แรกเท่านั้น)

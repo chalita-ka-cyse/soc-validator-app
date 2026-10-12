@@ -3,7 +3,7 @@
 // ================================================
 
 // ฟังก์ชันสลับไฟปุ่ม Status Indicator (True Positive / False Positive)
-function updateVerdictBadges(verdict) {
+function updateVerdictBadges(verdict, needsReview) {
     const badgeTP = document.getElementById('badgeTP');
     const badgeFP = document.getElementById('badgeFP');
     const badgeStateText = document.getElementById('badgeStateText');
@@ -35,6 +35,16 @@ function updateVerdictBadges(verdict) {
         if (badgeStateText) {
             badgeStateText.innerText = "CLEAN / BENIGN";
             badgeStateText.className = "text-xs font-mono text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800 font-bold";
+        }
+        // FP เบื้องต้นแต่ระบบติดธงให้ตรวจซ้ำ: ไม่แสดงสีเขียว "สะอาด" ให้เป็นสีเหลือง "รอตรวจสอบ"
+        if (needsReview) {
+            badgeFP.className = "p-3 rounded-lg bg-amber-950/80 border-2 border-amber-800/70 text-left transition-all duration-300 opacity-100";
+            badgeFP.querySelector('div').className = "text-sm font-bold text-amber-400 flex items-center gap-1.5";
+            badgeFP.querySelector('span').className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
+            if (badgeStateText) {
+                badgeStateText.innerText = "รอตรวจสอบ";
+                badgeStateText.className = "text-xs font-mono text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800/60 font-bold";
+            }
         }
     } else {
         badgeTP.className = "p-3 rounded-lg bg-slate-900/60 border border-slate-800 opacity-40 text-left transition-all duration-300 pointer-events-none";
@@ -134,7 +144,7 @@ ${recsList}`;
         actionFooter.classList.remove('hidden');
     }
 
-    updateVerdictBadges(data.verdict);
+    updateVerdictBadges(data.verdict, !!data.needs_review);
     loadInternalDashboardData();
 }
 

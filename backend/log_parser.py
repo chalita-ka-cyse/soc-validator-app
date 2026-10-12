@@ -376,7 +376,7 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         is_core_system=is_core_system
     )
 
-    if verdict == "False Positive" and vendor_severity in ("Critical", "High"):
+    if verdict == "False Positive" and vendor_severity in ("Critical", "High", "Medium"):
         review_reasons.append(f"Vendor ประเมิน {vendor_severity} แต่กฎของระบบตัดสินเป็น False Positive")
 
     # 10. Extract Event Time
