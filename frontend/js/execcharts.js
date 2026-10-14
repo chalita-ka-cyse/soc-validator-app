@@ -232,7 +232,7 @@ const execValueLabelsPlugin = {
             });
         } else {
             const horizontal = chart.options.indexAxis === 'y';
-            let peak = null;
+            let peaks = [];   // วันที่สูงสุด (ถ้าเท่ากันหลายวันติดป้ายทุกวัน)
             for (let i = 0; i < chart.data.labels.length; i++) {
                 let total = 0;
                 let edge = null;   // ส่วนปลายสุดของแท่งซ้อน (ขวาสุดถ้าแนวนอน / บนสุดถ้าแนวตั้ง)
@@ -252,14 +252,18 @@ const execValueLabelsPlugin = {
                 if (!total || !edge) continue;
                 if (spec.mode === 'stack-h') put(String(total), edge.x + 6, edge.y, outside, 'left');
                 if (spec.mode === 'stack-v' && spec.top && spec.top[i]) put(spec.top[i], edge.x, edge.y - 6, outside, 'center', 'bottom');
-                if (spec.mode === 'peak' && (!peak || total > peak.total)) peak = { total, x: edge.x, y: edge.y };
+                if (spec.mode === 'peak') {
+                    if (!peaks.length || total > peaks[0].total) peaks = [{ total, x: edge.x, y: edge.y }];
+                    else if (total === peaks[0].total) peaks.push({ total, x: edge.x, y: edge.y });
+                }
             }
-            if (peak) {
-                const label = `สูงสุด ${peak.total} Ticket`;
+            // วันแรกใส่ข้อความเต็ม วันที่เท่ากันถัดไปใส่แค่ตัวเลข (ข้อความเต็มกว้างจนทับแท่งข้างเคียง)
+            peaks.forEach((pk, n) => {
+                const label = n === 0 ? `สูงสุด ${pk.total} Ticket` : String(pk.total);
                 const half = ctx.measureText(label).width / 2;
-                const x = Math.min(Math.max(peak.x, chart.chartArea.left + half), chart.chartArea.right - half);
-                put(label, x, peak.y - 6, outside, 'center', 'bottom');
-            }
+                const x = Math.min(Math.max(pk.x, chart.chartArea.left + half), chart.chartArea.right - half);
+                put(label, x, pk.y - 6, outside, 'center', 'bottom');
+            });
         }
         ctx.restore();
     }
