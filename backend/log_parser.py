@@ -171,10 +171,12 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
 </log_data>"""
     last_err = ""
-    retry_waits = (3, 8)   # รอก่อนลองซ้ำครั้งที่ 2 และ 3 (วินาที) กัน HTTP 429 / timeout ชั่วคราว
-    for attempt in range(len(retry_waits) + 1):
+    # ลองโมเดลหลัก 2 ครั้ง แล้วสลับไปโมเดลสำรอง (ถูกกว่า) กัน HTTP 429 / timeout ชั่วคราวของ provider เดียว
+    attempt_models = ("deepseek/deepseek-chat", "deepseek/deepseek-chat", "google/gemini-2.5-flash-lite", "google/gemini-2.5-flash-lite")
+    retry_waits = (5, 2, 8)   # รอก่อนลองครั้งถัดไป (วินาที) สลับโมเดลแล้วรอสั้นลง
+    for attempt in range(len(attempt_models)):
         try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
+            async with httpx.AsyncClient(timeout=90.0) as client:
                 res = await client.post(
                     "https://openrouter.ai/api/v1/chat/completions",
                     headers={
@@ -182,7 +184,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
                         "Content-Type": "application/json"
                     },
                     json={
-                        "model": "deepseek/deepseek-chat",
+                        "model": attempt_models[attempt],
                         "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
                         "response_format": {"type": "json_object"}
                     }
@@ -195,7 +197,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
             parsed_json = sanitize_ai_result(json.loads(clean_content), mapped_tactic, mapped_technique)
             return parsed_json
         except Exception as e:
-            last_err = f"{type(e).__name__}: {str(e)[:80]}"
+            last_err = f"{attempt_models[attempt]} {type(e).__name__}: {str(e)[:80]}"
             print(f"AI Analysis attempt {attempt + 1} failed: {last_err}")
             if attempt < len(retry_waits):
                 await asyncio.sleep(retry_waits[attempt])
