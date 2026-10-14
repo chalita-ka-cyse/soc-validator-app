@@ -380,12 +380,12 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         review_reasons.append(f"Vendor ประเมิน {vendor_severity} แต่กฎของระบบตัดสินเป็น False Positive")
 
     # 10. Extract Event Time
-    time_prefix_pattern = r"(?:Incident\s*Time|Start\s*Time|Detected\s*Time|Event\s*Time|Created\s*Time|Time|Date)"
+    time_prefix_pattern = r"(?:Incident\s*Time|Start\s*Time|Detected\s*Time|Event\s*Time|Created\s*Time|Date[\s_-]*Time|Time[\s_-]*stamp|Occurred(?:\s*(?:At|Time))?|Time|Date)"
     date_patterns = [
         # ส่วนเวลายอมรับ "." แทน ":" ด้วย เพราะ OCR มักอ่าน 15:11:44 เป็น 15.11.44
-        r"\d{4}[-/.]\d{2}[-/.]\d{2}[\sT]\d{2}[:.]\d{2}[:.]\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?",
-        r"\d{2}[-/.]\d{2}[-/.]\d{4}[\sT]\d{2}[:.]\d{2}[:.]\d{2}",
-        r"\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?",
+        r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}[\sT]+\d{1,2}[:.]\d{2}[:.]\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?(?:\s*(?:AM|PM))?",
+        r"\d{1,2}[-/.]\d{1,2}[-/.]\d{4}[\sT]+\d{1,2}[:.]\d{2}[:.]\d{2}(?:\s*(?:AM|PM))?",
+        r"\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?",
         r"[A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?"
     ]
 
@@ -405,13 +405,15 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
                 break
 
     if detected_time:
-        clean_time_str = detected_time.replace("T", " ").replace("Z", "").strip()
+        clean_time_str = re.sub(r"\s+", " ", re.sub(r"(?<=\d)T(?=\d)", " ", detected_time).replace("Z", "").replace(",", "")).strip().upper()
         clean_time_str = re.sub(r"\s(\d{2})\.(\d{2})\.(\d{2})", r" \1:\2:\3", clean_time_str)  # 15.11.44 -> 15:11:44
         parsed_dt = None
         for fmt in (
             "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%Y.%m.%d %H:%M:%S",
             "%d/%m/%Y %H:%M:%S", "%d-%m-%Y %H:%M:%S",
-            "%d %b %Y %H:%M:%S", "%d %b %Y %I:%M %p", "%b %d, %Y %I:%M %p"
+            "%d/%m/%Y %I:%M:%S %p", "%d-%m-%Y %I:%M:%S %p", "%d.%m.%Y %H:%M:%S", "%d.%m.%Y %I:%M:%S %p",
+            "%Y-%m-%d %I:%M:%S %p", "%Y/%m/%d %I:%M:%S %p",
+            "%d %b %Y %H:%M:%S", "%d %b %Y %I:%M:%S %p", "%d %b %Y %I:%M %p", "%b %d %Y %I:%M:%S %p", "%b %d %Y %I:%M %p", "%b %d %Y %H:%M:%S"
         ):
             try:
                 parsed_dt = datetime.strptime(clean_time_str, fmt)
