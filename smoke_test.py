@@ -717,7 +717,7 @@ def main():
         check("Tab 4 กราฟ: มีตัวเลขบนกราฟ (ปลั๊กอิน execValueLabelsPlugin ลงทะเบียนทุกกราฟ) + ปุ่มเปิด/ปิด (execValuesBtn) และ PDF บังคับแสดงตัวเลข",
               "execValueLabelsPlugin" in xc and "plugins = (config.plugins || []).concat([execValueLabelsPlugin])" in xc
               and 'id="execValuesBtn"' in html and "function execToggleValues" in xc and "execForceValues = true" in xc
-              and all(f"execLabelSpec.{i}" in xc or i == "execChartEvents" for i in ("execChartSeverity", "execChartDaily", "execChartStatus", "execChartHistory"))
+              and all(f"execLabelSpec.{i}" in xc or i == "execChartEvents" for i in ("execChartDaily", "execChartStatus", "execChartHistory"))
               and "execLabelSpec[canvasId]" in xc)
         check("Tab 4: % ปิดงานไม่ปัดขึ้นเป็น 100% ถ้ายังปิดไม่ครบ (execPctText ใช้ทั้งมุมมองกราฟและรายละเอียด)",
               "function execPctText" in xc and "execPctText(stAll.closed" in exe and xc.count("execPctText(") >= 4

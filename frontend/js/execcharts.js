@@ -269,11 +269,10 @@ const execValueLabelsPlugin = {
 function execDrawSeverityDonut() {
     const st = execChartState;
     const counts = EXEC_SEVERITIES.map(s => st.buckets[s.key].length);
-    execLabelSpec.execChartSeverity = { mode: 'donut' };
     execMakeChart('execChartSeverity', {
         type: 'doughnut',
         data: {
-            labels: EXEC_SEVERITIES.map((s, i) => `${s.label} (${counts[i]})`),
+            labels: EXEC_SEVERITIES.map(s => s.label),
             datasets: [{
                 data: counts,
                 backgroundColor: EXEC_SEVERITIES.map(s => EXEC_SEV_COLORS[s.key]),
@@ -281,9 +280,9 @@ function execDrawSeverityDonut() {
             }]
         },
         options: {
-            cutout: '55%',
+            cutout: '45%',
             plugins: {
-                legend: execLegend(),
+                legend: { display: false },   // ตัวเลขและ % อยู่ในกล่องสรุปใต้กราฟ (เหมือน Severity Ratio ใน Dashboard)
                 tooltip: { callbacks: { label: (c) => {
                     const total = c.dataset.data.reduce((a, b) => a + b, 0);
                     return ` ${c.raw} Ticket (${total ? ((c.raw / total) * 100).toFixed(1) : 0}%)`;
@@ -421,12 +420,41 @@ function execRedrawCharts() {
 }
 
 // ---------- ประกอบหน้า ----------
-function execChartPanel(span, title, sub, canvasId, hasData) {
+// กราฟสัดส่วน Severity: วงแหวนล้วน + กล่องสรุป 4 ช่อง (จำนวนและ %) แบบเดียวกับ Severity Ratio ใน Dashboard; กดกล่องเพื่อดู Ticket ระดับนั้น
+function execSeverityPanel(span, counts, hasData) {
+    const total = counts.reduce((a, b) => a + b, 0);
+    const textCls = { critical: 'text-red-400', high: 'text-orange-400', medium: 'text-yellow-400', low: 'text-emerald-400' };
+    const dotCls = { critical: 'bg-red-500', high: 'bg-orange-500', medium: 'bg-yellow-400', low: 'bg-emerald-500' };
+    const boxes = EXEC_SEVERITIES.map((s, i) => `
+        <button type="button" onclick="execGoToHistory('${s.label}')" title="ดู Ticket ${s.label} ของเดือนนี้ใน Tab 3"
+            class="flex items-center justify-between p-2 rounded bg-slate-900/60 border border-slate-800 hover:border-sky-600 transition-colors font-mono text-xs">
+            <span class="flex items-center gap-1.5 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm ${dotCls[s.key]}"></span> ${s.label}:</span>
+            <span class="text-right">
+                <span class="font-bold text-sm ${textCls[s.key]}">${counts[i]}</span>
+                <span class="text-slate-500 block">(${total ? ((counts[i] / total) * 100).toFixed(1) : 0}%)</span>
+            </span>
+        </button>`).join('');
     const body = hasData
-        ? `<div class="relative h-[320px]"><canvas id="${canvasId}"></canvas></div>`
-        : '<div class="h-[320px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>';
+        ? '<div class="relative h-[240px]"><canvas id="execChartSeverity"></canvas></div>'
+        : '<div class="h-[240px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>';
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700">
+            <h4 class="font-bold text-slate-100">สัดส่วนตามระดับความรุนแรง</h4>
+            <p class="text-xs text-slate-400 mb-3 font-mono">Severity ของ Ticket ทั้งเดือน (คลิกเพื่อดู Ticket)</p>
+            ${body}
+            <div class="grid grid-cols-2 gap-2 pt-3 mt-3 border-t border-slate-800/80">${boxes}</div>
+        </section>`;
+}
+
+// fill = true: กราฟยืดตามความสูงของการ์ด (ใช้กับการ์ดที่อยู่แถวเดียวกับการ์ดที่สูงกว่า) ต่ำสุด 320px
+function execChartPanel(span, title, sub, canvasId, hasData, fill) {
+    const body = hasData
+        ? (fill
+            ? `<div class="relative flex-1 min-h-[320px]"><div class="absolute inset-0"><canvas id="${canvasId}"></canvas></div></div>`
+            : `<div class="relative h-[320px]"><canvas id="${canvasId}"></canvas></div>`)
+        : `<div class="${fill ? 'flex-1 min-h-[320px]' : 'h-[320px]'} flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>`;
+    return `
+        <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700${fill ? ' flex flex-col' : ''}">
             <h4 class="font-bold text-slate-100">${title}</h4>
             <p class="text-xs text-slate-400 mb-3 font-mono">${sub}</p>
             ${body}
@@ -533,8 +561,8 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
             ${verdictKpis}
             ${unknownNote}
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                ${execChartPanel('lg:col-span-4', 'สัดส่วนตามระดับความรุนแรง', 'Severity ของ Ticket ทั้งเดือน', 'execChartSeverity', countedTotal > 0)}
-                ${execChartPanel('lg:col-span-8', 'แนวโน้มรายวัน', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0)}
+                ${execSeverityPanel('lg:col-span-4', EXEC_SEVERITIES.map(s => st.buckets[s.key].length), countedTotal > 0)}
+                ${execChartPanel('lg:col-span-8', 'แนวโน้มรายวัน', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
                 ${execChartPanel('lg:col-span-6', `Top ${EXEC_TOP_N} เหตุการณ์`, 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
                 ${execChartPanel('lg:col-span-6', 'สถานะการดำเนินงาน', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
                 ${execChartPanel('lg:col-span-6', 'เทียบย้อนหลัง', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
