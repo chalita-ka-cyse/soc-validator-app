@@ -5,7 +5,7 @@
 
 ## Stack และวิธีรัน
 - Backend: FastAPI + SQLite (`vendor_incidents.db`), OCR ด้วย EasyOCR, Threat Intel (AbuseIPDB / VirusTotal),
-  AI เขียนคำวิเคราะห์ผ่าน OpenRouter (`deepseek/deepseek-chat`), ส่งออก Excel ด้วย openpyxl
+  AI เขียนคำวิเคราะห์ผ่าน OpenRouter (โมเดลหลัก `deepseek/deepseek-chat` ลอง 2 ครั้ง แล้วสลับไปโมเดลสำรอง `google/gemini-2.5-flash-lite` อีก 2 ครั้ง ตั้งใน `attempt_models` ของ `log_parser.py`), ส่งออก Excel ด้วย openpyxl
 - โมดูลใน `backend/`: `db_manager` (DB ทั้งหมด), `log_parser` (parser + verdict + AI), `internal_policy` (ตารางระเบียบ),
   `threat_intel`, `ocr_service`, `ip_check` (Tab IP Quick Check), `export_xlsx` (ส่งออก Excel),
   `policy_info` (คำอธิบายเหตุการณ์ภาษาไทย ค่าเริ่มต้นอยู่ใน `backend/policy_descriptions_th.json` ถ้า build เป็น .exe ต้องรวมไฟล์นี้ด้วย), `seed_data` / `clear_db` (ยังไม่เคยถูกทดสอบ)
@@ -168,7 +168,7 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 7. Analyst override rate และตาราง vendor vs internal แบบสรุป (ตอนนี้มีมุมมองเปรียบเทียบใน History แล้ว)
 8. audit trail: ตอนนี้มีเวลาแก้ล่าสุดและค่าเดิม แต่ยังไม่มี `verdict_history` และไม่รู้ว่าใครแก้ (ยังไม่มี login)
 9. (ปิด reload เมื่อรันแบบ frozen แล้ว แต่ยังไม่เคย build .exe จริง) ถ้า build ต้องรวม openpyxl, `backend/policy_descriptions_th.json`, โมเดล EasyOCR (โหลดเมื่อใช้งานครั้งแรก ต้องมีเน็ตหรือรวมไฟล์โมเดลไปด้วย)
-9.5 ผลตรวจโปรเจกต์ที่ยังไม่ได้แก้ (9 ต.ค. 2026): (ก) log ดิบถูกส่งไป OpenRouter/DeepSeek ทั้งก้อน (ฝ่ายความปลอดภัยของบริษัทอนุมัติแล้ว เจ้าของยืนยัน 9 ต.ค. 2026 ไม่ต้องเปลี่ยน) แต่ยังเหลือ prompt injection จาก log
+9.5 ผลตรวจโปรเจกต์ที่ยังไม่ได้แก้ (9 ต.ค. 2026): (ก) log ดิบถูกส่งไป OpenRouter/DeepSeek ทั้งก้อน (ฝ่ายความปลอดภัยของบริษัทอนุมัติแล้ว เจ้าของยืนยัน 9 ต.ค. 2026 ไม่ต้องเปลี่ยน; 14 ต.ค. 2026 เจ้าของยืนยันว่าการอนุมัติครอบคลุมทุกโมเดลบน OpenRouter เลือกโมเดลที่ถูกและประหยัดงบได้ เช่น Gemini สำรอง) แต่ยังเหลือ prompt injection จาก log
     (นำเข้าซ้ำ `--force` ให้รอหลังสิ้นเดือน ต.ค. 2026 ตามเดิม; ไฟล์ DB สำรองเก่า `backup_before_policy_names` ถูกลบแล้ว 12 ต.ค. 2026 ตามคำสั่งเจ้าของ จึงไม่มีสำเนาข้อมูลก่อนเปลี่ยนชื่อ policy อีก)
     (ข) (แก้แล้ว 9 ต.ค. 2026: กฎ Verdict ค้นเฉพาะชื่อ policy และ IP อย่างเดียวติดธงแทน) ที่ยังเหลือ: เกณฑ์ AbuseIPDB `total_reports >= 5` ไม่ดูคะแนน/อายุ ใช้แค่ติดธง
     (ค) (ย้าย DB ออกนอก OneDrive + WAL + สำรองอัตโนมัติ เสร็จแล้ว 9 ต.ค. 2026) ที่ยังเหลือ: `.env` ยังอยู่ใน OneDrive (เจ้าของสั่ง 12 ต.ค. 2026 ว่ายังไม่ต้องย้าย),
