@@ -146,19 +146,19 @@ function onSeverityViewChange() {
     filterHistoryTable();
 }
 
-// 🔎 รวมข้อความที่ใช้ค้นหาของแต่ละเคส (ตัวพิมพ์เล็ก) ครอบคลุมคอลัมน์ในตารางและฟิลด์ในหน้ารายละเอียด
+// 🔎 รวมข้อความที่ใช้ค้นหาของแต่ละเคส (ตัวพิมพ์เล็ก) เฉพาะคอลัมน์ที่เห็นในตาราง
+// ไม่ค้นฟิลด์ในหน้ารายละเอียด (remark, review_reasons, mitre) เพราะทำให้ค้นชื่อเหตุการณ์แล้วได้ Ticket ที่ไม่ตรง
 function caseSearchText(item) {
     const statusTh = (STATUS_LABELS[item.status] || STATUS_LABELS.pending).th;
     const rawTime = item.event_timestamp || item.created_at || '';
     return [
-        item.incident_id, item.event_id, item.policy_name,
+        item.incident_id, item.policy_name,
         item.vendor_severity, item.internal_severity,
-        item.hostname, item.account_name, item.log_source, item.source_address, item.destination_address,
-        item.verdict, item.override_verdict, item.remark_category, item.remark_detail,
+        item.hostname, item.account_name, item.source_address, item.destination_address,
+        item.verdict, item.override_verdict,
         item.status, statusTh, item.assigned_team,
         rawTime, formatDateTime(rawTime),
-        item.needs_review ? 'รอตรวจสอบ needs review' : '', item.review_reasons,
-        item.mitre_tactic, item.mitre_technique
+        item.needs_review ? 'รอตรวจสอบ needs review' : ''
     ].map(v => String(v ?? '')).join(' \n ').toLowerCase();
 }
 
