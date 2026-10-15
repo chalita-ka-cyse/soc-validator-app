@@ -48,9 +48,9 @@ function setTheme(theme) {
 
     // สีกราฟ (Chart.js) กำหนดตอนสร้างกราฟ ถ้า Dashboard เปิดอยู่ให้วาดใหม่ด้วยสีของธีมใหม่
     // (ถ้าอยู่แท็บอื่น กราฟจะถูกวาดใหม่เองตอนเปิดแท็บ Dashboard)
-    const dash = document.getElementById('mainPage2');
+    const dash = document.getElementById('mainPage-dashboard');
     if (dash && !dash.classList.contains('hidden') && typeof loadInternalDashboardData === 'function') loadInternalDashboardData();
-    const execPage = document.getElementById('mainPage4');   // กราฟของ Tab Executive ก็วาดใหม่ด้วยสีของธีมใหม่เช่นกัน
+    const execPage = document.getElementById('mainPage-executive');   // กราฟของ Tab Executive ก็วาดใหม่ด้วยสีของธีมใหม่เช่นกัน
     if (execPage && !execPage.classList.contains('hidden') && typeof execRedrawCharts === 'function') execRedrawCharts();
 }
 

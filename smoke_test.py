@@ -673,7 +673,7 @@ def main():
               'id="severityViewSelect"' in html and 'id="mismatchOnlyCheck"' in html and "onSeverityViewChange" in hist)
         exe = open(os.path.join(fe, "js", "executive.js"), encoding="utf-8").read()
         check("Tab 4: คลิกกล่อง Severity ไป Tab 3 ได้ (execGoToHistory ใช้ฟังก์ชัน/ช่องที่มีอยู่จริง)",
-              "execGoToHistory" in exe and "switchMainTab(3)" in exe and "onSeverityViewChange" in exe
+              "execGoToHistory" in exe and "switchMainTab('history')" in exe and "onSeverityViewChange" in exe
               and 'id="startDateFilter"' in html and 'id="endDateFilter"' in html and 'id="severityViewSelect"' in html)
         dn = open(os.path.join(fe, "js", "dashnotes.js"), encoding="utf-8").read()
         charts = open(os.path.join(fe, "js", "charts.js"), encoding="utf-8").read()
@@ -730,9 +730,33 @@ def main():
               "table-fixed" in exe and len(groups) >= 2 and all(s == 100 for s in sums), f"ผลรวมแต่ละตาราง: {sums}")
         ipj = open(os.path.join(fe, "js", "ipcheck.js"), encoding="utf-8").read()
         ui_js = open(os.path.join(fe, "js", "ui.js"), encoding="utf-8").read()
-        check("Tab 5 IP Quick Check (html + ipcheck.js + switchMainTab รู้จักแท็บ 5)",
-              'id="mainPage5"' in html and 'id="mainTab5"' in html and "js/ipcheck.js" in html
-              and "/ip-check" in ipj and "[1, 2, 3, 4, 5]" in ui_js)
+        # ไอคอนสถานะระบบมุมขวาบน: ตรวจจริงผ่าน /system-status (ไม่ยิง API ภายนอก ไม่ส่งค่า key)
+        from backend import threat_intel as _ti, log_parser as _lp
+        _saved_keys = (_ti.ABUSEIPDB_KEYS, _ti.VIRUSTOTAL_KEYS, _lp.OPENROUTER_API_KEY)
+        try:
+            def _status(abuse, vt, ai):
+                _ti.ABUSEIPDB_KEYS, _ti.VIRUSTOTAL_KEYS, _lp.OPENROUTER_API_KEY = abuse, vt, ai
+                r = client.get("/api/v1/system-status")
+                return r, (r.json() if r.status_code == 200 else {})
+            r_all, s_all = _status(["secret-abuse-key"], ["secret-vt-key"], "secret-ai-key")
+            _, s_none = _status([], [], "")
+            _, s_part = _status(["secret-abuse-key"], [], "secret-ai-key")
+            check("System status: มี key ครบ = ok ทั้ง db/intel/ai และมีรายการ ocr",
+                  r_all.status_code == 200 and set(s_all) == {"db", "intel", "ai", "ocr"}
+                  and all(s_all[k]["status"] == "ok" for k in ("db", "intel", "ai")), str(s_all))
+            check("System status: ไม่มี key = intel/ai เป็น error, มี key ไม่ครบ = intel เป็น warn",
+                  s_none["intel"]["status"] == "error" and s_none["ai"]["status"] == "error" and s_part["intel"]["status"] == "warn",
+                  f"{s_none} / {s_part}")
+            check("System status: ไม่ส่งค่า API key ออกไปในคำตอบ", "secret-" not in r_all.text)
+        finally:
+            _ti.ABUSEIPDB_KEYS, _ti.VIRUSTOTAL_KEYS, _lp.OPENROUTER_API_KEY = _saved_keys
+        check("หน้าเว็บ: ไอคอนสถานะระบบ 4 ตัว (db/intel/ai/ocr) ต่อกับ /system-status และไม่ใช่ข้อความคงที่ READY/ACTIVE",
+              all(f'id="status-{k}"' in html for k in ("db", "intel", "ai", "ocr"))
+              and "/system-status" in ui_js and "loadSystemStatus" in ui_js
+              and "INTEL APIS: READY" not in html and "OCR ENGINE: ACTIVE" not in html)
+        check("Tab IP Quick Check (html + ipcheck.js + switchMainTab รู้จักแท็บ ipcheck)",
+              'id="mainPage-ipcheck"' in html and 'id="mainTab-ipcheck"' in html and "js/ipcheck.js" in html
+              and "/ip-check" in ipj and "ipcheck:" in ui_js)
         style_css = open(os.path.join(fe, "css", "style.css"), encoding="utf-8").read()
         theme_css = open(os.path.join(fe, "css", "theme.css"), encoding="utf-8").read()
         check("ธีม Dark/Light: มีปุ่มสลับ + theme.css + ฟังก์ชัน และค่าเริ่มต้นคือ Dark (ไม่มี class light ใน <html>)",
@@ -766,10 +790,21 @@ def main():
                   bool(tv) and not low, "; ".join(low) or "อ่านตัวแปรสีไม่ได้")
         check("หน้าประวัติมีปุ่ม Export Excel (html + history.js เรียก /export/incidents)",
               'id="btnExportHistory"' in html and "exportHistoryExcel" in hist and "/export/incidents" in hist)
-        nav_ids = re.findall(r'<button id="(mainTab\d)"', html)
-        check("เมนู: Incident History Logs อยู่แท็บสุดท้าย และทุกแท็บยังมีปุ่ม/หน้าครบ",
-              nav_ids[-1:] == ["mainTab3"] and sorted(nav_ids) == [f"mainTab{i}" for i in range(1, 6)]
-              and all(f'id="mainPage{i}"' in html for i in range(1, 6)), str(nav_ids))
+        nav_ids = re.findall(r'<button id="mainTab-([a-z]+)"', html)
+        tabs_block = re.search(r"const MAIN_TABS = \{(.*?)\n\};", ui_js, re.S)
+        tab_names = re.findall(r"^\s{4}([a-z]+):", tabs_block.group(1), re.M) if tabs_block else []
+        check("เมนู: Incident History Logs อยู่แท็บสุดท้าย และทุกแท็บใน MAIN_TABS (ui.js) มีปุ่ม/หน้าครบ",
+              nav_ids[-1:] == ["history"] and sorted(nav_ids) == sorted(tab_names) and len(tab_names) == 5
+              and all(f'id="mainPage-{n}"' in html for n in tab_names), f"ปุ่ม: {nav_ids} / MAIN_TABS: {tab_names}")
+        called = set()
+        for js_name in os.listdir(os.path.join(fe, "js")):
+            if js_name.endswith(".js"):
+                called |= set(re.findall(r"switchMainTab\('([^']+)'\)", open(os.path.join(fe, "js", js_name), encoding="utf-8").read()))
+        called |= set(re.findall(r"switchMainTab\('([^']+)'\)", html))
+        check("switchMainTab ทุกจุดเรียกด้วยชื่อแท็บที่มีจริง และไม่เหลือการอ้างแบบเลขเดิม",
+              bool(called) and called <= set(tab_names)
+              and not re.search(r"switchMainTab\(\d", html + ui_js)
+              and not re.search(r"mainPage\d|mainTab\d", html + ui_js), f"เรียก: {sorted(called)}")
         check("Tab 5: ส่งออก CSV กันสูตร Excel (CSV injection) และไม่มี API key ฝังใน ipcheck.js",
               "ipCsvCell" in ipj and "'" in ipj and "Key" not in ipj.replace("keyword", ""))
         check("Dashboard: กรอบกราฟ 2 แถวสูงเท่ากัน (lg:h-[540px] ครบ 4 กรอบ)", html.count("lg:h-[540px]") == 4,
@@ -786,7 +821,7 @@ def main():
               and "updateVerdictBadges(null)" in reset_body and "'reportBox'" in reset_body)
         check("Dashboard Summary ไม่มีประโยคประหยัดเวลาแล้ว", "ช่วยประหยัดเวลาการทำงานของ Analyst" not in charts)
         check("index.html มี Tab 4 (Executive) และ executive.js",
-              'id="mainPage4"' in html and 'id="execMonthSelect"' in html and os.path.exists(os.path.join(fe, "js", "executive.js")))
+              'id="mainPage-executive"' in html and 'id="execMonthSelect"' in html and os.path.exists(os.path.join(fe, "js", "executive.js")))
         missing =[s for s in re.findall(r'<script src="(js/[^"]+)"', html)
                    if not os.path.exists(os.path.join(fe, s))]
         check("ไฟล์ JS ที่ index.html เรียกมีครบ", not missing, f"ขาด: {missing}")

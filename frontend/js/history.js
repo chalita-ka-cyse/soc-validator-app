@@ -389,7 +389,7 @@ function changePage(direction) {
     renderPaginatedTable();
 
     // 🎯 สั่งให้หน้าจอ Scroll เลื่อนขึ้นไปที่หัวตาราง Tab 3
-    const tableHeader = document.getElementById('mainPage3');
+    const tableHeader = document.getElementById('mainPage-history');
     if (tableHeader) {
         tableHeader.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

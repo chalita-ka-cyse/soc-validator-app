@@ -61,12 +61,21 @@
             </div>
 
             <div class="flex items-center gap-4">
-                <!-- สถานะระบบ: เหลือจุดเดียว เอาเมาส์ชี้เพื่อดูรายละเอียด -->
-                <span class="glass-status" tabindex="0" role="img"
-                    aria-label="ระบบพร้อมใช้งาน: ZONE SOC-PRIVATE, INTEL APIS READY, OCR ENGINE ACTIVE"
-                    title="ZONE: SOC-PRIVATE&#10;INTEL APIS: READY&#10;OCR ENGINE: ACTIVE">
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 glass-status-dot"></span>
-                </span>
+                <!-- สถานะระบบ: ตรวจจริงผ่าน /system-status (db / intel / ai / ocr) เขียว=พร้อม เหลือง=ใช้ได้บางส่วน แดง=ใช้ไม่ได้ เอาเมาส์ชี้เพื่อดูสาเหตุ -->
+                <div class="glass-status" role="group" aria-label="สถานะระบบ">
+                    <span class="glass-status-item" id="status-db" tabindex="0" role="img" title="กำลังตรวจสอบ..." aria-label="ฐานข้อมูล: กำลังตรวจสอบ">
+                        <svg class="glass-ico" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path></svg>
+                    </span>
+                    <span class="glass-status-item" id="status-intel" tabindex="0" role="img" title="กำลังตรวจสอบ..." aria-label="Threat Intel: กำลังตรวจสอบ">
+                        <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"></path></svg>
+                    </span>
+                    <span class="glass-status-item" id="status-ai" tabindex="0" role="img" title="กำลังตรวจสอบ..." aria-label="AI: กำลังตรวจสอบ">
+                        <svg class="glass-ico" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"></path></svg>
+                    </span>
+                    <span class="glass-status-item" id="status-ocr" tabindex="0" role="img" title="กำลังตรวจสอบ..." aria-label="OCR: กำลังตรวจสอบ">
+                        <svg class="glass-ico" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"></path><path d="M8 12h8"></path></svg>
+                    </span>
+                </div>
                 <!-- สลับธีม (ค่าเริ่มต้น Dark) -->
                 <div class="glass-seg" role="group" aria-label="โหมดสีหน้าจอ">
                     <button id="themeBtnDark" onclick="setTheme('dark')" title="ธีมมืด" aria-label="ธีมมืด"
@@ -83,24 +92,24 @@
 
         <nav class="glass-track" id="glassTrack">
             <span class="glass-pill" id="glassPill" aria-hidden="true"></span>
-            <button id="mainTab1" onclick="switchMainTab(1)" class="glass-tab is-active">
+            <button id="mainTab-analyzer" onclick="switchMainTab('analyzer')" class="glass-tab is-active">
                 <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
                 <span>Log Analyzer &amp; Validation</span>
             </button>
-            <button id="mainTab2" onclick="switchMainTab(2)" class="glass-tab">
+            <button id="mainTab-dashboard" onclick="switchMainTab('dashboard')" class="glass-tab">
                 <svg class="glass-ico" viewBox="0 0 24 24"><path d="M6 20V11M12 20V5M18 20v-6"></path></svg>
                 <span>Internal Dashboard</span>
             </button>
-            <button id="mainTab4" onclick="switchMainTab(4)" class="glass-tab">
+            <button id="mainTab-executive" onclick="switchMainTab('executive')" class="glass-tab">
                 <svg class="glass-ico" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"></path></svg>
                 <span>Executive Dashboard</span>
             </button>
-            <button id="mainTab5" onclick="switchMainTab(5)" class="glass-tab">
+            <button id="mainTab-ipcheck" onclick="switchMainTab('ipcheck')" class="glass-tab">
                 <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"></path></svg>
                 <span>IP Check</span>
             </button>
-            <!-- Incident History Logs อยู่แท็บสุดท้าย (รหัสภายในยังเป็น mainTab3 / mainPage3 เพื่อไม่ให้โค้ดที่อ้างถึงพัง) -->
-            <button id="mainTab3" onclick="switchMainTab(3)" class="glass-tab">
+            <!-- Incident History Logs อยู่แท็บสุดท้าย -->
+            <button id="mainTab-history" onclick="switchMainTab('history')" class="glass-tab">
                 <svg class="glass-ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path></svg>
                 <span>Incident History Logs</span>
             </button>
@@ -111,7 +120,7 @@
     <main class="flex-1 my-2">
 
         <!-- ================= TAB 1: LOG ANALYZER & VALIDATION ================= -->
-        <div id="mainPage1" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start lg:items-stretch">
+        <div id="mainPage-analyzer" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start lg:items-stretch">
 
             <!-- LEFT PANEL (INPUTS) -->
             <section class="lg:col-span-5 space-y-5">
@@ -296,7 +305,7 @@
         </div>
 
         <!-- ================= TAB 2: INTERNAL SUMMARY & DASHBOARD ================= -->
-        <div id="mainPage2" class="hidden space-y-6">
+        <div id="mainPage-dashboard" class="hidden space-y-6">
 
             <!-- 📅 DASHBOARD DATE FILTER BAR (เพิ่มใหม่) -->
             <div
@@ -576,7 +585,7 @@
         </div>
 
         <!-- ================= TAB 3: HISTORY LOGS ================= -->
-        <div id="mainPage3" class="hidden cyber-panel p-5 rounded-xl space-y-4">
+        <div id="mainPage-history" class="hidden cyber-panel p-5 rounded-xl space-y-4">
             <!-- Date Filter บนตาราง Tab 3 -->
             <div class="flex flex-col gap-3">
                 <!-- แถวบน: หัวข้อ + ปุ่ม Export (ปุ่มทำงานกับข้อมูล ไม่ใช่ตัวกรอง จึงแยกมาอยู่ขวาสุด) -->
@@ -746,7 +755,7 @@
         </div>
 
         <!-- ================= TAB 4: EXECUTIVE DASHBOARD ================= -->
-        <div id="mainPage4" class="hidden space-y-6">
+        <div id="mainPage-executive" class="hidden space-y-6">
             <div class="cyber-panel p-5 rounded-xl space-y-3">
                 <div class="flex justify-between items-center gap-4">
                     <h3 id="execTitle" class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2"><i class="ic ic-briefcase"></i> SOC Executive Summary</h3>
@@ -777,7 +786,7 @@
         </div>
 
         <!-- ================= TAB 5: IP CHECK (AbuseIPDB) ================= -->
-        <div id="mainPage5" class="hidden space-y-6">
+        <div id="mainPage-ipcheck" class="hidden space-y-6">
             <div class="cyber-panel p-5 rounded-xl space-y-4">
                 <div>
                     <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2"><i class="ic ic-globe"></i> IP Check (AbuseIPDB)</h3>

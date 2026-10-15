@@ -8,22 +8,22 @@
   AI เขียนคำวิเคราะห์ผ่าน OpenRouter (โมเดลหลัก `deepseek/deepseek-chat` ลอง 2 ครั้ง แล้วสลับไปโมเดลสำรอง `google/gemini-2.5-flash-lite` อีก 2 ครั้ง ตั้งใน `attempt_models` ของ `log_parser.py`), ส่งออก Excel ด้วย openpyxl
 - โมดูลใน `backend/`: `db_manager` (DB ทั้งหมด), `log_parser` (parser + verdict + AI), `internal_policy` (ตารางระเบียบ),
   `threat_intel`, `ocr_service`, `ip_check` (Tab IP Quick Check), `export_xlsx` (ส่งออก Excel),
-  `policy_info` (คำอธิบายเหตุการณ์ภาษาไทย ค่าเริ่มต้นอยู่ใน `backend/policy_descriptions_th.json` ถ้า build เป็น .exe ต้องรวมไฟล์นี้ด้วย), `seed_data` / `clear_db` (ยังไม่เคยถูกทดสอบ)
+  `system_status` (ตรวจสถานะ db/intel/ai/ocr ให้ไอคอนมุมขวาบน เรียก `GET /api/v1/system-status` ตรวจเบา ไม่ยิง API ภายนอก ไม่ส่งค่า key; หน้าเว็บเรียกใน `ui.js` ทุก 2 นาที), `policy_info` (คำอธิบายเหตุการณ์ภาษาไทย ค่าเริ่มต้นอยู่ใน `backend/policy_descriptions_th.json` ถ้า build เป็น .exe ต้องรวมไฟล์นี้ด้วย), `seed_data` / `clear_db` (ยังไม่เคยถูกทดสอบ)
 - Frontend: HTML + vanilla JS + Tailwind (CDN) + Chart.js ใน `frontend/`
   ลำดับโหลดสคริปต์: config → history → historycase → historybulk (ทั้ง 3 ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน แยกจาก history.js เดิม) → dashinsights → charts → dashnotes → executive → execcharts (มุมมองกราฟของ Tab Executive) → ipcheck → ui → app (ธีมสี Dark/Light: ตัวแปรสีและกฎสีทั้งแอปอยู่ใน `css/theme.css` โหลดหลัง `style.css`, ตัวสลับและสีกราฟอยู่ใน `config.js`)
 - รันจากโฟลเดอร์โปรเจกต์: `python main.py` (เปิดที่ http://127.0.0.1:8000 ควรเปิดผ่านที่อยู่นี้ ไม่ใช่ดับเบิลคลิกไฟล์ index.html)
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 184 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ และ `core.autocrlf=false`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 189 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ และ `core.autocrlf=false`)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
   **ข้อจำกัด: เทสนี้รัน JavaScript ไม่ได้และไม่เปิดเบราว์เซอร์** (ผ่านทุกข้อ ไม่ได้แปลว่าหน้าเว็บแสดงผลถูก ต้องลองกดในหน้าเว็บเสมอ)
   เครื่องนี้ติดตั้ง Node.js แล้ว (ผ่าน winget, 9 ต.ค. 2026) เทสจะรัน `node --check` ตรวจไวยากรณ์ JS ให้เอง (ต้องเปิดเทอร์มินัลใหม่ให้ PATH อัปเดต) แต่ยังตรวจได้แค่ไวยากรณ์ ไม่ได้รันหน้าเว็บ
 
 ## หน้าเว็บ (ลำดับเมนูที่เห็น)
-1. Log Analyzer & Validation (`mainPage1`) 2. Internal Summary & Dashboard (`mainPage2`) 3. Executive Report (`mainPage4`)
-4. IP Quick Check (`mainPage5`) 5. Incident History Logs (`mainPage3` อยู่แท็บสุดท้าย)
-**เลขรหัสแท็บในโค้ด (`switchMainTab(n)`, `mainTab/mainPage n`) ไม่ตรงกับลำดับที่เห็น** อย่าเปลี่ยนเลขโดยไม่จำเป็น (โค้ดหลายจุดอ้างถึง เช่น คลิกกล่องใน Executive แล้วไป `switchMainTab(3)` = History)
+1. Log Analyzer & Validation (`analyzer`) 2. Internal Summary & Dashboard (`dashboard`) 3. Executive Report (`executive`)
+4. IP Quick Check (`ipcheck`) 5. Incident History Logs (`history` อยู่แท็บสุดท้าย)
+**แท็บเรียกด้วยชื่อ ไม่ใช่เลข** (เปลี่ยนเมื่อ 15 ต.ค. 2026): `switchMainTab('history')`, id ใน HTML คือ `mainTab-ชื่อ` / `mainPage-ชื่อ` รายการแท็บและฟังก์ชันที่ต้องโหลดตอนเปิดแท็บอยู่ที่ `MAIN_TABS` ใน `ui.js` ที่เดียว (ลำดับในเมนูกำหนดที่ลำดับปุ่มใน `index.html`) เพิ่มแท็บใหม่ = เพิ่มชื่อใน `MAIN_TABS` + ปุ่ม + หน้าใน index.html (smoke test เช็กว่าชื่อที่เรียกมีจริงและปุ่ม/หน้าครบ)
 - Dashboard (tab 2): Summary และการ์ดข้อเสนอแนะแก้เองได้ เก็บแยกตามช่วงวันที่ที่เลือก (ตาราง `dashboard_notes`) มีร่างอัตโนมัติเป็นจุดเริ่มต้น
   ร่างอัตโนมัติสร้างด้วยกฎใน `frontend/js/dashinsights.js` (มุม Cyber Security Manager, เทียบช่วงก่อนหน้าที่ยาวเท่ากัน, เกณฑ์ตัวเลขทั้งหมดอยู่ที่ `INSIGHT_RULES`,
   สีการ์ดอัตโนมัติ 5 สีตามลำดับความสำคัญ (แดง เหลือง ฟ้า ขาว เขียว ตั้งที่ `INSIGHT_RULES.cardColors`; ขาว = ดำในธีมสว่าง, `db_manager.DASH_CARD_COLORS` ต้องตรงกับ `DASH_COLORS` ใน dashnotes.js) การ์ดขึ้นเฉพาะที่เข้าเงื่อนไข: Case Backlog / Repeated Attack / Core Asset / Detection Tuning / Verdict Rule Review / Visibility & Data Quality ไม่ใช้ AI)
@@ -126,7 +126,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 184 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 189 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ

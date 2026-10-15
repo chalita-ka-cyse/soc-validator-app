@@ -312,7 +312,7 @@ function renderBiWeeklyTrendChart(items) {
                     const selectedRange = ranges[clickedIndex];
                     
                     // สลับไปหน้า Tab 3
-                    if (typeof switchMainTab === 'function') switchMainTab(3);
+                    if (typeof switchMainTab === 'function') switchMainTab('history');
                     
                     // กำหนดค่าใน Filter ของ Tab 3
                     const startDateInput = document.getElementById('startDateFilter');
@@ -374,7 +374,7 @@ function renderSeverityDoughnutChart(critical, high, medium, low) {
                     const selectedSeverity = severities[clickedIndex];
                     
                     // สลับไปหน้า Tab 3
-                    if (typeof switchMainTab === 'function') switchMainTab(3);
+                    if (typeof switchMainTab === 'function') switchMainTab('history');
                     
                     // เลือก Dropdown Severity Filter ใน Tab 3
                     const filterSelect = document.getElementById('severitySelectFilter');

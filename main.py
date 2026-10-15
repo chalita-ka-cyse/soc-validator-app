@@ -15,6 +15,7 @@ from backend import db_manager
 from backend import ip_check as ip_check_service
 from backend import export_xlsx
 from backend import policy_info
+from backend import system_status
 from backend.ocr_service import extract_text_from_file
 from backend.log_parser import process_log_analysis
 
@@ -194,6 +195,11 @@ async def export_incidents_xlsx(payload: ExportIncidentsPayload):
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="incident_history.xlsx"'})
+
+@app.get("/api/v1/system-status")
+async def get_system_status():
+    # ไอคอนสถานะมุมขวาบน: ตรวจเบา ๆ ไม่ยิง API ภายนอก ไม่ส่งค่า key
+    return system_status.get_system_status()
 
 class IpCheckPayload(BaseModel):
     ips: List[str]

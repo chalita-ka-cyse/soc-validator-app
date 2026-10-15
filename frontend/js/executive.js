@@ -62,7 +62,7 @@ function execMonthOf(item) {
 }
 
 // คลิกกล่อง Severity: ไป Tab 3 พร้อมตั้งตัวกรองให้ตรงกับตัวเลขในกล่อง (Vendor Severity + เดือนที่เลือก)
-// sevLabel = Critical / High / Medium / Low หรือ '' (= ทุกระดับ) ต้องตั้งค่าตัวกรองก่อน switchMainTab(3) เพราะตารางจะกรองตอนโหลดเสร็จ
+// sevLabel = Critical / High / Medium / Low หรือ '' (= ทุกระดับ) ต้องตั้งค่าตัวกรองก่อน switchMainTab('history') เพราะตารางจะกรองตอนโหลดเสร็จ
 // policyName (ไม่บังคับ) = กรองเฉพาะเหตุการณ์ชื่อนั้นด้วย (ใช้ตอนคลิกชื่อเหตุการณ์ในตาราง Top 5)
 // status (ไม่บังคับ) = กรองสถานะด้วย (ใช้ตอนคลิกการ์ดปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ)
 function execGoToHistory(sevLabel, policyName, status) {
@@ -80,7 +80,7 @@ function execGoToHistory(sevLabel, policyName, status) {
     document.getElementById('startDateFilter').value = `${ym}-01`;
     document.getElementById('endDateFilter').value = `${ym}-${String(lastDay).padStart(2, '0')}`;
     onSeverityViewChange();  // อัปเดตหัวคอลัมน์ + กรองข้อมูลที่มีอยู่
-    switchMainTab(3);        // โหลดข้อมูลล่าสุดแล้วกรองด้วยค่าที่ตั้งไว้
+    switchMainTab('history');        // โหลดข้อมูลล่าสุดแล้วกรองด้วยค่าที่ตั้งไว้
 }
 
 // คลิกแถบเตือน 'รอตรวจสอบ': ไป Tab 3 เฉพาะเคสที่ติดธงรอตรวจสอบของเดือนที่เลือก (ทุกระดับ Severity)

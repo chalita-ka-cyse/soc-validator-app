@@ -348,28 +348,37 @@ window.addEventListener('resize', moveGlassPill);
 window.addEventListener('load', moveGlassPill);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveGlassPill);
 
-function switchMainTab(tabIndex) {
-    [1, 2, 3, 4, 5].forEach(i => {
-        const page = document.getElementById(`mainPage${i}`);
-        const tab = document.getElementById(`mainTab${i}`);
+// รายการแท็บทั้งหมด เรียกด้วยชื่อ เช่น switchMainTab('history') (ลำดับในเมนูกำหนดที่ index.html)
+// เพิ่มแท็บใหม่: เพิ่มชื่อที่นี่ + ปุ่ม id="mainTab-ชื่อ" + หน้า id="mainPage-ชื่อ" ใน index.html
+// onShow = ฟังก์ชันที่ต้องโหลดข้อมูลทุกครั้งที่เปิดแท็บ (ไม่ใส่ = ไม่โหลดอะไร)
+const MAIN_TABS = {
+    analyzer: {},
+    dashboard: { onShow: () => loadInternalDashboardData() },
+    executive: { onShow: () => loadExecutiveReport() },
+    ipcheck: {},
+    history: { onShow: () => loadHistoryTable() },
+};
+
+function switchMainTab(name) {
+    if (!MAIN_TABS[name]) {
+        console.warn('switchMainTab: ไม่รู้จักแท็บ', name);
+        return;
+    }
+    Object.keys(MAIN_TABS).forEach(key => {
+        const page = document.getElementById(`mainPage-${key}`);
+        const tab = document.getElementById(`mainTab-${key}`);
         if (page) page.classList.add('hidden');
         if (tab) tab.className = 'glass-tab';
     });
-    
-    const activePage = document.getElementById(`mainPage${tabIndex}`);
-    const activeTab = document.getElementById(`mainTab${tabIndex}`);
+
+    const activePage = document.getElementById(`mainPage-${name}`);
+    const activeTab = document.getElementById(`mainTab-${name}`);
     if (activePage) activePage.classList.remove('hidden');
     if (activeTab) activeTab.className = 'glass-tab is-active';
     moveGlassPill();
 
-    // 💡 สั่งโหลดข้อมูลตาม Tab ที่กด
-    if (tabIndex === 2) {
-        loadInternalDashboardData();
-    } else if (tabIndex === 3) {
-        loadHistoryTable(); // 👈 เพิ่มบรรทัดนี้ เพื่อสั่งให้ดึงข้อมูลตารางใน Tab 3 ทันที!
-    } else if (tabIndex === 4) {
-        loadExecutiveReport();
-    }
+    const onShow = MAIN_TABS[name].onShow;
+    if (onShow) onShow();
 }
 
 // Event Listeners สำหรับการลากวางไฟล์
@@ -476,3 +485,35 @@ function downloadCustomInternalReport() {
 
     html2pdf().set(opt).from(element).save();
 }
+
+// ---------- สถานะระบบมุมขวาบน (เรียก /system-status ตอนเปิดหน้าและทุก 2 นาที) ----------
+const SYSTEM_STATUS_LABELS = { db: 'ฐานข้อมูล', intel: 'Threat Intel', ai: 'AI', ocr: 'OCR' };
+
+function applySystemStatus(data, offlineMessage) {
+    Object.keys(SYSTEM_STATUS_LABELS).forEach(key => {
+        const el = document.getElementById(`status-${key}`);
+        if (!el) return;
+        const item = data && data[key];
+        const status = item ? item.status : 'error';
+        const message = item ? item.message : offlineMessage;
+        const text = `${SYSTEM_STATUS_LABELS[key]}: ${message}`;
+        el.classList.remove('is-ok', 'is-warn', 'is-error');
+        el.classList.add(status === 'ok' ? 'is-ok' : (status === 'warn' ? 'is-warn' : 'is-error'));
+        el.setAttribute('title', text);
+        el.setAttribute('aria-label', text);
+    });
+}
+
+async function loadSystemStatus() {
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/system-status`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        applySystemStatus(await res.json(), '');
+    } catch (e) {
+        applySystemStatus(null, 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+    }
+}
+document.addEventListener('DOMContentLoaded', () => {
+    loadSystemStatus();
+    setInterval(loadSystemStatus, 120000);
+});

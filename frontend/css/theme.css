@@ -135,8 +135,14 @@ body { background-image: var(--page-glow); background-attachment: fixed; backgro
 .glass-muted { color: var(--t400); }
 .glass-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-.glass-status { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; cursor: help; background: var(--glass-inset); }
-.glass-status-dot { box-shadow: 0 0 10px 2px rgba(52, 211, 153, 0.55); }
+.glass-status { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--glass-inset); border: 1px solid var(--glass-border); }
+.glass-status-item { display: grid; place-items: center; width: 34px; height: 30px; border-radius: 999px; cursor: help; color: var(--t400); transition: color .25s; }
+.glass-status-item.is-ok { color: #34d399; filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.45)); }
+.glass-status-item.is-warn { color: #fbbf24; filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.45)); }
+.glass-status-item.is-error { color: #f87171; filter: drop-shadow(0 0 5px rgba(248, 113, 113, 0.45)); }
+html.light .glass-status-item.is-ok { color: #059669; filter: none; }
+html.light .glass-status-item.is-warn { color: #b45309; filter: none; }
+html.light .glass-status-item.is-error { color: #dc2626; filter: none; }
 
 .glass-seg { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--glass-inset); border: 1px solid var(--glass-border); }
 .glass-seg-btn { display: grid; place-items: center; width: 34px; height: 30px; border-radius: 999px; color: var(--t400); transition: background .25s, color .25s, box-shadow .25s; }
