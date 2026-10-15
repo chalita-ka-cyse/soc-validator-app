@@ -428,7 +428,7 @@ function execSeverityPanel(span, counts, hasData) {
         : '<div class="h-[240px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>';
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700">
-            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span>🍩 Severity Distribution</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Severity</span></h4>
+            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-donut"></i> Severity Distribution</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Severity</span></h4>
             <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">Severity ของ Ticket ทั้งเดือน (คลิกเพื่อดู Ticket)</p>
             ${body}
             <div class="grid grid-cols-2 gap-3 pt-3 mt-3 border-t border-slate-800/80">${boxes}</div>
@@ -485,7 +485,7 @@ function execChartPanel(span, title, tag, sub, canvasId, hasData, fill) {
 async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) {
     const content = document.getElementById('execContent');
     const prevYm = execShiftMonth(ym, -1);
-    document.getElementById('execTitle').textContent = `👔 SOC Executive Summary · ${execMonthLabel(ym)}`;
+    document.getElementById('execTitle').innerHTML = `<i class="ic ic-briefcase"></i> SOC Executive Summary · ${escapeHtml(execMonthLabel(ym))}`;
     document.getElementById('execSubtitle').textContent =
         `เทียบกับ ${execMonthLabel(prevYm)} · คลิกกราฟหรือกล่องตัวเลขเพื่อดู Ticket ใน Tab Incident History Logs`;
 
@@ -565,7 +565,7 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
         </div>` : '';
 
     const unknownNote = unknownSev > 0
-        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3">⚠️ มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)</div>` : '';
+        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3"><i class="ic ic-warn"></i> มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)</div>` : '';
     const sysNote = st.systems.missing > 0 ? ` · ไม่ระบุระบบ ${st.systems.missing} Ticket` : '';
 
     execDestroyCharts();
@@ -577,13 +577,13 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
             <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 ${execSeverityPanel('lg:col-span-4', EXEC_SEVERITIES.map(s => st.buckets[s.key].length), countedTotal > 0)}
-                ${execChartPanel('lg:col-span-8', '📈 Daily Trend', 'Tickets per Day', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
-                ${execChartPanel('lg:col-span-6', `🎯 Top ${EXEC_TOP_N} Events`, 'By Severity', 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
-                ${execChartPanel('lg:col-span-6', `🖥️ Top ${EXEC_TOP_N} Systems`, 'By Log Source', `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
-                ${execAssetPanel('lg:col-span-6', `👤 Top ${EXEC_TOP_N} Targeted Users`, 'By Account', execGroupBySeverity(buckets, it => execAssetName(it.account_name || it.username)), 'text-sky-400', 'ไม่มีข้อมูล User')}
-                ${execAssetPanel('lg:col-span-6', `💻 Top ${EXEC_TOP_N} Targeted Hosts`, 'By Hostname', execGroupBySeverity(buckets, it => execAssetName(it.hostname)), 'text-sky-400', 'ไม่มีข้อมูล Host')}
-                ${execChartPanel('lg:col-span-6', '📊 Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
-                ${execChartPanel('lg:col-span-6', '✅ Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
+                ${execChartPanel('lg:col-span-8', '<i class="ic ic-trend"></i> Daily Trend', 'Tickets per Day', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
+                ${execChartPanel('lg:col-span-6', `<i class="ic ic-target"></i> Top ${EXEC_TOP_N} Events`, 'By Severity', 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
+                ${execChartPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Systems`, 'By Log Source', `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
+                ${execAssetPanel('lg:col-span-6', `<i class="ic ic-user"></i> Top ${EXEC_TOP_N} Targeted Users`, 'By Account', execGroupBySeverity(buckets, it => execAssetName(it.account_name || it.username)), 'text-sky-400', 'ไม่มีข้อมูล User')}
+                ${execAssetPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Targeted Hosts`, 'By Hostname', execGroupBySeverity(buckets, it => execAssetName(it.hostname)), 'text-sky-400', 'ไม่มีข้อมูล Host')}
+                ${execChartPanel('lg:col-span-6', '<i class="ic ic-chart"></i> Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
+                ${execChartPanel('lg:col-span-6', '<i class="ic ic-checkc"></i> Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
             </div>
         </div>
         ${detailHtml || ''}`;
@@ -614,11 +614,13 @@ function execExportPdf() {
     el.insertBefore(pdfHead, el.firstChild);
     execForceValues = true;   // PDF แสดงตัวเลขบนกราฟเสมอ
     if (!wasLight) root.classList.add('light');
+    root.classList.add('pdf-export');   // ซ่อนไอคอน (html2canvas วาดหน้ากากไม่ได้)
     execDrawAllCharts();
     const restore = () => {
         pdfHead.remove();
         execForceValues = false;
         if (!wasLight) root.classList.remove('light');
+        root.classList.remove('pdf-export');
         execDrawAllCharts();
     };
     const opt = {

@@ -93,7 +93,7 @@ function dashSummaryHtml(text) {
         }
         return m
             ? `<div class="sm:grid sm:grid-cols-[10rem_1fr] sm:gap-x-4">
-                    <div class="text-xs font-mono uppercase tracking-wide pt-1 ${urgent ? 'text-red-400' : 'text-slate-400'}">${escapeHtml(m[1])}</div>
+                    <div class="text-xs font-mono uppercase tracking-wide pt-1 ${urgent ? 'text-red-400' : 'text-slate-400'}">${urgent ? '<i class="ic ic-warn"></i> ' : ''}${escapeHtml(m[1].replace('⚠️ ', ''))}</div>
                     <div>${escapeHtml(line.slice(m[0].length))}</div></div>`
             : `<div>${escapeHtml(line)}</div>`;
     });
@@ -113,16 +113,16 @@ function dashRenderSummary(editing, msg) {
     const tools = document.getElementById('dashSummaryTools');
     const canEdit = dashState.loaded && notes;
     tools.innerHTML = (canEdit && !editing)
-        ? `<button onclick="dashRenderSummary(true)" class="${dashBtn}">✏️ แก้ไข</button>`
+        ? `<button onclick="dashRenderSummary(true)" class="${dashBtn}"><i class="ic ic-edit"></i> แก้ไข</button>`
           + (custom ? `<button onclick="dashResetSummary()" class="${dashBtn}">↺ ใช้ข้อความอัตโนมัติ</button>` : '')
         : '';
 
     const badge = document.getElementById('dashSummaryBadge');
     const period = `ช่วงที่เลือก: ${dashPeriodLabel()}`;
     if (!dashState.loaded) badge.textContent = '';
-    else if (!notes) badge.textContent = `⚠️ โหลดข้อความที่บันทึกไว้ไม่สำเร็จ (แสดงข้อความอัตโนมัติ และปิดการแก้ไข) · ${period}`;
-    else if (custom) badge.textContent = `✍️ ข้อความที่ Analyst แก้ไข (อัปเดต ${formatDateTime(notes.updated_at)}) · ${period}`;
-    else badge.textContent = `🤖 ข้อความอัตโนมัติ · ${period}`;
+    else if (!notes) badge.textContent = `โหลดข้อความที่บันทึกไว้ไม่สำเร็จ (แสดงข้อความอัตโนมัติ และปิดการแก้ไข) · ${period}`;
+    else if (custom) badge.textContent = `ข้อความที่ Analyst แก้ไข (อัปเดต ${formatDateTime(notes.updated_at)}) · ${period}`;
+    else badge.textContent = `ข้อความอัตโนมัติ · ${period}`;
     if (msg) badge.textContent = msg;
 
     const box = document.getElementById('dashSummaryEditBox');
@@ -142,7 +142,7 @@ async function dashSaveSummary() {
     msg.textContent = 'กำลังบันทึก...';
     try {
         await dashPut(summary, dashState.notes ? dashState.notes.cards : null);
-        dashRenderSummary(false, '✅ บันทึกแล้ว');
+        dashRenderSummary(false, 'บันทึกแล้ว');
         dashRenderCards(false);
     } catch (e) {
         msg.textContent = `บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`;
@@ -153,7 +153,7 @@ async function dashResetSummary() {
     if (!confirm('ล้างข้อความที่แก้ไว้ของช่วงนี้ และกลับไปใช้ข้อความอัตโนมัติ?')) return;
     try {
         await dashPut(null, dashState.notes ? dashState.notes.cards : null);
-        dashRenderSummary(false, '✅ กลับไปใช้ข้อความอัตโนมัติแล้ว');
+        dashRenderSummary(false, 'กลับไปใช้ข้อความอัตโนมัติแล้ว');
     } catch (e) {
         dashRenderSummary(false, `ไม่สำเร็จ: ${e.message}`);
     }
@@ -175,7 +175,7 @@ function dashRenderCards(editing, msg) {
     const canEdit = dashState.loaded && notes;
 
     tools.innerHTML = (canEdit && !editing)
-        ? `<button onclick="dashStartEditCards()" class="${dashBtn}">✏️ แก้ไขการ์ด</button>`
+        ? `<button onclick="dashStartEditCards()" class="${dashBtn}"><i class="ic ic-edit"></i> แก้ไขการ์ด</button>`
           + (custom ? `<button onclick="dashResetCards()" class="${dashBtn}">↺ ใช้การ์ดอัตโนมัติ</button>` : '')
         : '';
 
@@ -187,13 +187,13 @@ function dashRenderCards(editing, msg) {
                 <div class="flex gap-2">
                     <input type="text" id="dashCardTitle_${i}" maxlength="100" value="${escapeHtml(c.title)}" placeholder="หัวข้อการ์ด" class="${inputCls} flex-1">
                     <select id="dashCardColor_${i}" class="bg-[#030509] border border-slate-700 rounded px-2 text-sm text-slate-200">${colorOpts(c.color)}</select>
-                    <button onclick="dashCardsDelete(${i})" title="ลบการ์ดนี้" class="${dashBtn}">🗑</button>
+                    <button onclick="dashCardsDelete(${i})" title="ลบการ์ดนี้" class="${dashBtn}"><i class="ic ic-trash"></i> </button>
                 </div>
                 <textarea id="dashCardText_${i}" rows="3" maxlength="1000" oninput="dashAutoGrow(this)" placeholder="รายละเอียด" class="${inputCls} font-sans">${escapeHtml(c.text)}</textarea>
             </div>`).join('')
             + `<div class="flex flex-wrap items-center gap-2 pt-1">
-                <button onclick="dashCardsAdd()" ${dashState.draft.length >= DASH_MAX_CARDS ? 'disabled' : ''} class="${dashBtn} disabled:opacity-40">➕ เพิ่มการ์ด</button>
-                <button onclick="dashSaveCards()" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold">💾 บันทึก</button>
+                <button onclick="dashCardsAdd()" ${dashState.draft.length >= DASH_MAX_CARDS ? 'disabled' : ''} class="${dashBtn} disabled:opacity-40"><i class="ic ic-plus"></i> เพิ่มการ์ด</button>
+                <button onclick="dashSaveCards()" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
                 <button onclick="dashRenderCards(false)" class="${dashBtn}">ยกเลิก</button>
                 <span id="dashCardsMsg" class="text-[11px] text-slate-400">${escapeHtml(msg || `บันทึกสำหรับช่วง: ${dashPeriodLabel()}`)}</span>
                </div>`;
@@ -202,9 +202,9 @@ function dashRenderCards(editing, msg) {
     }
 
     const info = !dashState.loaded ? ''
-        : !notes ? '⚠️ โหลดการ์ดที่บันทึกไว้ไม่สำเร็จ (แสดงการ์ดอัตโนมัติ และปิดการแก้ไข)'
-        : custom ? `✍️ การ์ดที่ Analyst แก้ไข (อัปเดต ${formatDateTime(notes.updated_at)}) · ช่วงที่เลือก: ${dashPeriodLabel()}`
-        : `🤖 การ์ดอัตโนมัติ · ช่วงที่เลือก: ${dashPeriodLabel()}`;
+        : !notes ? 'โหลดการ์ดที่บันทึกไว้ไม่สำเร็จ (แสดงการ์ดอัตโนมัติ และปิดการแก้ไข)'
+        : custom ? `การ์ดที่ Analyst แก้ไข (อัปเดต ${formatDateTime(notes.updated_at)}) · ช่วงที่เลือก: ${dashPeriodLabel()}`
+        : `การ์ดอัตโนมัติ · ช่วงที่เลือก: ${dashPeriodLabel()}`;
     const infoHtml = (msg || info) ? `<div class="text-[11px] text-slate-500 font-mono">${escapeHtml(msg || info)}</div>` : '';
     const body = cards.length ? cards.map((c, i) => {
         const col = DASH_COLORS[c.color] || DASH_COLORS.sky;
@@ -270,7 +270,7 @@ async function dashSaveCards() {
     msg.textContent = 'กำลังบันทึก...';
     try {
         await dashPut(dashState.notes ? dashState.notes.summary_text : null, cards);
-        dashRenderCards(false, '✅ บันทึกแล้ว');
+        dashRenderCards(false, 'บันทึกแล้ว');
         dashRenderSummary(false);
     } catch (e) {
         msg.textContent = `บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`;
@@ -281,7 +281,7 @@ async function dashResetCards() {
     if (!confirm('ล้างการ์ดที่แก้ไว้ของช่วงนี้ และกลับไปใช้การ์ดอัตโนมัติ?')) return;
     try {
         await dashPut(dashState.notes ? dashState.notes.summary_text : null, null);
-        dashRenderCards(false, '✅ กลับไปใช้การ์ดอัตโนมัติแล้ว');
+        dashRenderCards(false, 'กลับไปใช้การ์ดอัตโนมัติแล้ว');
         dashRenderSummary(false);
     } catch (e) {
         dashRenderCards(false, `ไม่สำเร็จ: ${e.message}`);

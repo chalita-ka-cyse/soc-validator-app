@@ -242,7 +242,7 @@ async function renderExecutiveReport() {
     }).join('');
 
     const detailHtml = `<div id="execDetailView" class="space-y-6">`
-        + `<div class="pt-2"><h3 class="text-base font-bold text-sky-400 font-mono">📋 รายละเอียดแยกตาม Severity</h3><p class="text-xs text-slate-400 font-mono mt-1">Top ${EXEC_TOP_N} เหตุการณ์ของแต่ละระดับ พร้อมระบบ เครื่อง ทีม และสถานะ</p></div>`
+        + `<div class="pt-2"><h3 class="text-base font-bold text-sky-400 font-mono"><i class="ic ic-clipboard"></i> รายละเอียดแยกตาม Severity</h3><p class="text-xs text-slate-400 font-mono mt-1">Top ${EXEC_TOP_N} เหตุการณ์ของแต่ละระดับ พร้อมระบบ เครื่อง ทีม และสถานะ</p></div>`
         + (sections || '<div class="cyber-panel p-5 rounded-xl text-center text-slate-500 font-mono text-sm">ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้</div>')
         + '<section id="execGlossary" class="cyber-panel p-5 rounded-xl"></section></div>';
     await execRenderChartsView(ym, items, buckets, unknownSev, detailHtml);   // วาดกราฟ + ใส่ส่วนรายละเอียด + โหลดกล่อง "ผลเดือน"
@@ -278,19 +278,19 @@ function execRenderGlossary() {
             : item.source === 'custom'
                 ? ' <span class="text-[11px] text-sky-300 border border-sky-800/60 rounded px-1 whitespace-nowrap" title="Analyst แก้ไขเอง">แก้ไขโดย Analyst</span>' : '';
         const desc = item ? escapeHtml(item.description)
-            : '<span class="text-slate-500">ยังไม่มีคำอธิบายของเหตุการณ์นี้ กด ✏️ เพื่อเพิ่ม</span>';
+            : '<span class="text-slate-500">ยังไม่มีคำอธิบายของเหตุการณ์นี้ กด <i class="ic ic-edit"></i> เพื่อเพิ่ม</span>';
         return `<tr class="border-b border-slate-800/60 align-top">
             <td class="p-2.5 text-slate-200 break-words">${escapeHtml(name)}</td>
             <td class="p-2.5 text-slate-300 break-words font-sans text-sm" id="execDescCell_${i}">${desc}${tag}</td>
             <td class="p-2.5 text-right"><button type="button" onclick="execEditPolicyDesc(${i})" title="แก้ไขคำอธิบาย"
-                class="px-2 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]">✏️</button></td>
+                class="px-2 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"><i class="ic ic-edit"></i> </button></td>
         </tr>`;
     }).join('');
 
     const warn = execPolicyDesc === null
         ? '<div class="text-xs font-mono text-red-400 mb-2">โหลดคำอธิบายไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วเปิดแท็บนี้ใหม่)</div>' : '';
     box.innerHTML = `
-        <h4 class="font-bold text-lg mb-1 text-slate-100">📖 คำอธิบายเหตุการณ์</h4>
+        <h4 class="font-bold text-lg mb-1 text-slate-100"><i class="ic ic-book"></i> คำอธิบายเหตุการณ์</h4>
         <p class="text-xs text-slate-400 mb-3 font-mono">เหตุการณ์ในตาราง Top 5 ด้านบนของเดือนนี้ คืออะไรโดยสังเขป · เรียบเรียงจาก Rule Set ของ vendor (BMSP) ·
             ป้าย "คาดการณ์" = ไม่มีใน Rule Set อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยันจาก vendor</p>
         ${warn}
@@ -316,7 +316,7 @@ function execEditPolicyDesc(i) {
         <textarea id="execDescInput_${i}" rows="2" maxlength="600"
             class="w-full bg-[#030509] border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500">${escapeHtml(item ? item.description : '')}</textarea>
         <div class="flex flex-wrap items-center gap-2 mt-2">
-            <button type="button" onclick="execSavePolicyDesc(${i})" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold">💾 บันทึก</button>
+            <button type="button" onclick="execSavePolicyDesc(${i})" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
             <button type="button" onclick="execRenderGlossary()" class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">ยกเลิก</button>
             ${resetBtn}
             <span id="execDescMsg_${i}" class="text-[11px] font-mono text-slate-400"></span>
@@ -362,7 +362,7 @@ function execRenderNotesBox(editing, statusMsg) {
     const box = document.getElementById('execNotesBox');
     if (!box) return;
     const ym = document.getElementById('execMonthSelect').value;
-    const title = `📝 Monthly Highlights · ${escapeHtml(execMonthLabel(ym))}`;
+    const title = `<i class="ic ic-note"></i> Monthly Highlights · ${escapeHtml(execMonthLabel(ym))}`;
     const titleCls = 'text-sm font-bold text-sky-400 uppercase tracking-wider';
     box.className = 'cyber-panel acc-sky p-5 pl-6 rounded-xl font-sans';   // ฟอนต์ปกติ (ไม่ใช่ mono) + ขอบซ้ายสีฟ้าเหมือนกล่อง Summary
     const btn = 'px-3 py-1 rounded border text-xs font-mono transition-colors';
@@ -383,7 +383,7 @@ function execRenderNotesBox(editing, statusMsg) {
             <textarea id="execKeynoteInput" rows="3" maxlength="5000"
                 class="w-full bg-[#030509] border border-slate-700 text-slate-200 rounded p-2 text-sm focus:outline-none focus:border-sky-500">${escapeHtml(execNotes.keynote)}</textarea>
             <div class="flex items-center gap-2 mt-3">
-                <button onclick="execSaveNotes()" class="${btn} bg-sky-900/60 border-sky-700 text-sky-200 hover:bg-sky-800">💾 บันทึก</button>
+                <button onclick="execSaveNotes()" class="${btn} bg-sky-900/60 border-sky-700 text-sky-200 hover:bg-sky-800"><i class="ic ic-save"></i> บันทึก</button>
                 <button onclick="execRenderNotesBox(false)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700">ยกเลิก</button>
                 <span id="execNotesStatus" class="text-xs font-mono text-slate-400">${escapeHtml(statusMsg || '')}</span>
             </div>`;
@@ -403,7 +403,7 @@ function execRenderNotesBox(editing, statusMsg) {
             <h4 class="${titleCls}">${title}</h4>
             <div class="flex items-center gap-3">
                 ${updated}
-                <button data-html2canvas-ignore="true" onclick="execRenderNotesBox(true)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700">✏️ แก้ไข</button>
+                <button data-html2canvas-ignore="true" onclick="execRenderNotesBox(true)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-edit"></i> แก้ไข</button>
             </div>
         </div>${body}`;
 }

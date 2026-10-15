@@ -34,12 +34,10 @@ function getSavedTheme() {
 }
 
 function updateThemeButtons(theme) {
-    const on = 'px-2.5 py-1 rounded-md bg-sky-600 text-white font-bold transition-colors';
-    const off = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition-colors';
     const dark = document.getElementById('themeBtnDark');
     const light = document.getElementById('themeBtnLight');
-    if (dark) dark.className = theme === 'dark' ? on : off;
-    if (light) light.className = theme === 'light' ? on : off;
+    if (dark) dark.className = theme === 'dark' ? 'glass-seg-btn is-on' : 'glass-seg-btn';
+    if (light) light.className = theme === 'light' ? 'glass-seg-btn is-on' : 'glass-seg-btn';
 }
 
 function setTheme(theme) {

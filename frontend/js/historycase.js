@@ -43,7 +43,7 @@ function caseStatusSectionHtml(item) {
                 <div class="text-[11px] font-mono text-slate-500 mt-1">เว้นว่าง = ใช้เวลาปัจจุบัน</div>
             </div>
             <div class="flex items-center gap-3 mt-3">
-                <button onclick="saveCaseStatus()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">💾 บันทึกสถานะ</button>
+                <button onclick="saveCaseStatus()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold"><i class="ic ic-save"></i> บันทึกสถานะ</button>
                 <span id="csf_msg" class="text-xs font-mono text-slate-400"></span>
             </div>
         </div>`;
@@ -189,7 +189,7 @@ function renderCaseDetail(editing, msg) {
             <div class="text-[11px] font-mono text-slate-500 mb-3">บันทึกแล้วจะทับค่าเดิม Internal Severity จะคำนวณใหม่อัตโนมัติ ฟิลด์ที่แก้จะไม่ถูกทับเมื่อนำเข้า PDF ซ้ำ</div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${fields}</div>${reviewBox}
             <div class="flex items-center gap-2 mt-4">
-                <button onclick="saveCaseDetail()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">💾 บันทึก</button>
+                <button onclick="saveCaseDetail()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
                 <button onclick="renderCaseDetail(false)" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ยกเลิก</button>
                 <span id="caseDetailMsg" class="text-xs font-mono text-slate-400"></span>
             </div>`;
@@ -204,7 +204,7 @@ function renderCaseDetail(editing, msg) {
     }).join('');
     const finalVerdict = item.override_verdict || item.verdict || '—';
     const reviewHtml = item.needs_review
-        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3">⚠️ รอตรวจสอบ: ${escapeHtml(item.review_reasons || '—')}</div>` : '';
+        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3"><i class="ic ic-warn"></i> รอตรวจสอบ: ${escapeHtml(item.review_reasons || '—')}</div>` : '';
     // Threat Intel: DB เก็บค่าสูงสุดของทุก IP สาธารณะที่ตรวจ (ไม่ได้แยกรายตัว) ถ้าไม่ได้ตรวจสำเร็จ ค่า 0 ไม่ได้แปลว่าสะอาด
     const INTEL_STATUS_TH = {
         ok: 'ตรวจสำเร็จ',
@@ -256,8 +256,8 @@ function renderCaseDetail(editing, msg) {
         <div class="mt-4">${analysis}</div>
         ${recsHtml}
         <div class="flex items-center gap-3 mt-4">
-            <button onclick="renderCaseDetail(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono">✏️ แก้ไขข้อมูล</button>
-            <button onclick="openOverrideModal(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})" class="px-4 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono">⚖️ แก้ Verdict</button>
+            <button onclick="renderCaseDetail(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-edit"></i> แก้ไขข้อมูล</button>
+            <button onclick="openOverrideModal(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})" class="px-4 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono"><i class="ic ic-scale"></i> แก้ Verdict</button>
             ${msgHtml}${editedInfo}
         </div>`;
     onCaseStatusChange();   // แสดง/ซ่อนช่องเวลาตามสถานะปัจจุบัน

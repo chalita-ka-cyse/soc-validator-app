@@ -110,12 +110,12 @@ function renderReport(data) {
     
     let duplicateBanner = "";
     if (data.is_duplicate) {
-        duplicateBanner = `⚠️ [WARNING]: Ticket นี้ (${data.incident_id}) เคยถูกวิเคราะห์ไปแล้วเมื่อ ${data.previous_analyzed_at ? formatDateTime(data.previous_analyzed_at) : 'ก่อนหน้านี้'}\nระบบได้ทำการอัปเดตข้อมูลล่าสุดลง Database เรียบร้อยแล้ว\n${data.override_verdict ? `Analyst เคย Override Ticket นี้เป็น ${data.override_verdict} (Internal Severity ยึดตามคำตัดสินของ Analyst)\n` : ''}--------------------------------------------------\n`;
+        duplicateBanner = `[WARNING]: Ticket นี้ (${data.incident_id}) เคยถูกวิเคราะห์ไปแล้วเมื่อ ${data.previous_analyzed_at ? formatDateTime(data.previous_analyzed_at) : 'ก่อนหน้านี้'}\nระบบได้ทำการอัปเดตข้อมูลล่าสุดลง Database เรียบร้อยแล้ว\n${data.override_verdict ? `Analyst เคย Override Ticket นี้เป็น ${data.override_verdict} (Internal Severity ยึดตามคำตัดสินของ Analyst)\n` : ''}--------------------------------------------------\n`;
     }
 
     // 🎯 จัดฟอร์แมตรายงานบรรทัดต่อบรรทัด ป้องกันคำขยะหรือบรรทัดหลุด
     const reviewBanner = data.needs_review
-        ? `⚠️ [ต้องตรวจสอบด้วยตนเอง] ${data.review_reasons || ''}\n\n`
+        ? `[ต้องตรวจสอบด้วยตนเอง] ${data.review_reasons || ''}\n\n`
         : '';
     const reportText = `${duplicateBanner}${reviewBanner}Incident ID: ${data.incident_id || 'N/A'}
 Severity: ${data.vendor_severity || 'Medium'}
@@ -137,9 +137,9 @@ ${recsList}`;
     if (reportBox) reportBox.classList.remove('hidden');
     if (actionFooter) {
         if (data.is_duplicate) {
-            actionFooter.innerHTML = `<span class="text-xs font-mono text-amber-400 font-semibold flex items-center gap-1.5">🔄 อัปเดตข้อมูล Ticket เดิมลง Database เรียบร้อยแล้ว</span>`;
+            actionFooter.innerHTML = `<span class="text-xs font-mono text-amber-400 font-semibold flex items-center gap-1.5"><i class="ic ic-refresh"></i> อัปเดตข้อมูล Ticket เดิมลง Database เรียบร้อยแล้ว</span>`;
         } else {
-            actionFooter.innerHTML = `<span class="text-xs font-mono text-emerald-400 font-semibold flex items-center gap-1.5">✓ บันทึกลง Database สำเร็จ</span>`;
+            actionFooter.innerHTML = `<span class="text-xs font-mono text-emerald-400 font-semibold flex items-center gap-1.5"><i class="ic ic-check"></i> บันทึกลง Database สำเร็จ</span>`;
         }
         actionFooter.classList.remove('hidden');
     }
@@ -279,7 +279,7 @@ async function submitOverride() {
         closeOverrideModal();
         const sevNote = (out.internal_severity && out.previous_internal_severity && out.internal_severity !== out.previous_internal_severity)
             ? `\nInternal Severity: ${out.previous_internal_severity} → ${out.internal_severity}` : '';
-        alert('✅ เปลี่ยน Verdict & บันทึก Remark เรียบร้อยแล้ว!' + sevNote);
+        alert('เปลี่ยน Verdict & บันทึก Remark เรียบร้อยแล้ว!' + sevNote);
         
         loadInternalDashboardData();
 
@@ -325,7 +325,7 @@ function handleFileSelect(event) {
         window.selectedFile = files[0];
         window.currentTab = 'file';
         if (nameDisplay) {
-            nameDisplay.innerText = `📄 เลือกไฟล์: ${files[0].name} (${(files[0].size / 1024).toFixed(1)} KB)`;
+            nameDisplay.innerText = `เลือกไฟล์: ${files[0].name} (${(files[0].size / 1024).toFixed(1)} KB)`;
             nameDisplay.classList.remove('hidden');
         }
     }
@@ -335,18 +335,32 @@ function handleFileSelect(event) {
 // MAIN NAVIGATION TABS & INTERNAL DASHBOARD MODULE
 // =========================================================
 
+// เม็ดกระจกที่เลื่อนตามแท็บที่เลือก (ตำแหน่งจากแท็บ is-active ไม่ผูกกับเลขรหัสแท็บ)
+function moveGlassPill() {
+    const pill = document.getElementById('glassPill');
+    const active = document.querySelector('#glassTrack .glass-tab.is-active');
+    if (!pill || !active) return;
+    pill.style.width = active.offsetWidth + 'px';
+    pill.style.transform = `translateX(${active.offsetLeft}px)`;
+    active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+window.addEventListener('resize', moveGlassPill);
+window.addEventListener('load', moveGlassPill);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveGlassPill);
+
 function switchMainTab(tabIndex) {
     [1, 2, 3, 4, 5].forEach(i => {
         const page = document.getElementById(`mainPage${i}`);
         const tab = document.getElementById(`mainTab${i}`);
         if (page) page.classList.add('hidden');
-        if (tab) tab.className = 'flex-1 py-3 text-center text-slate-400 hover:text-white flex justify-center items-center gap-2 transition-all cursor-pointer';
+        if (tab) tab.className = 'glass-tab';
     });
     
     const activePage = document.getElementById(`mainPage${tabIndex}`);
     const activeTab = document.getElementById(`mainTab${tabIndex}`);
     if (activePage) activePage.classList.remove('hidden');
-    if (activeTab) activeTab.className = 'flex-1 py-3 text-center main-tab-active flex justify-center items-center gap-2 transition-all cursor-pointer';
+    if (activeTab) activeTab.className = 'glass-tab is-active';
+    moveGlassPill();
 
     // 💡 สั่งโหลดข้อมูลตาม Tab ที่กด
     if (tabIndex === 2) {
@@ -434,7 +448,7 @@ function downloadCustomInternalReport() {
 
             <!-- Summary Paragraph -->
             <div style="margin-bottom: 25px;">
-                <h3 style="font-size: 14px; font-weight: bold; color: #0f172a; margin-bottom: 8px;">💡 Summary & Findings</h3>
+                <h3 style="font-size: 14px; font-weight: bold; color: #0f172a; margin-bottom: 8px;">Summary & Findings</h3>
                 <div style="background: #f8fafc; border: 1px solid #cbd5e1; padding: 15px; border-radius: 8px; font-size: 12px; line-height: 1.6; white-space: pre-wrap;">
                     ${escapeHtml(execText)}
                 </div>

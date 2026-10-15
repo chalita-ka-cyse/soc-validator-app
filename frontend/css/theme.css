@@ -64,19 +64,178 @@ html.light {
 /* ---------- พื้นฐาน ---------- */
 html, body { background-color: var(--page); }
 body { color: var(--t200); -webkit-font-smoothing: antialiased; }
+/* การ์ดทั้งแอปเป็นกระจกฝ้า (ตัวแปร --glass-* อยู่หมวด GLASS HEADER ด้านล่าง) */
 html .cyber-panel {
-    background: var(--panel);
-    border: 1px solid var(--b700);
-    box-shadow: var(--panel-shadow);
-    backdrop-filter: none;
+    background: var(--glass-panel);
+    border: 1px solid var(--glass-border);
+    border-radius: 20px;
+    box-shadow: var(--glass-shadow-sm), inset 0 1px 0 var(--glass-hi);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
 }
 select option { background-color: var(--modal); color: var(--t200); }
+
+/* ---------- GLASS HEADER (กรอบหัวเว็บ + แท็บ แบบกระจกฝ้า) ----------
+   ตัวแปรสีอยู่ที่ :root (Dark) และ html.light ด้านล่าง ปรับหน้าตาที่นี่ที่เดียว */
+:root {
+    --glass-bg: rgba(255, 255, 255, 0.06);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-hi: rgba(255, 255, 255, 0.14);
+    --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    --glass-inset: rgba(255, 255, 255, 0.05);
+    --glass-pill: rgba(255, 255, 255, 0.16);
+    --glass-pill-shadow: 0 2px 10px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --glass-accent: #7dd3fc;
+    --glass-panel: rgba(255, 255, 255, 0.055);
+    --glass-field: rgba(0, 0, 0, 0.24);
+    --glass-modal: rgba(24, 34, 56, 0.78);
+    --glass-shadow-sm: 0 6px 24px rgba(0, 0, 0, 0.25);
+    --page-glow:
+        radial-gradient(900px 520px at 12% -8%, rgba(99, 102, 241, 0.30), transparent 60%),
+        radial-gradient(800px 520px at 92% 0%, rgba(56, 189, 248, 0.20), transparent 60%),
+        radial-gradient(700px 500px at 60% 105%, rgba(168, 85, 247, 0.14), transparent 60%);
+}
+html.light {
+    --glass-bg: rgba(255, 255, 255, 0.55);
+    --glass-border: rgba(255, 255, 255, 0.85);
+    --glass-hi: rgba(255, 255, 255, 0.9);
+    --glass-shadow: 0 12px 36px rgba(15, 35, 70, 0.10), 0 0 0 1px rgba(15, 35, 70, 0.05);
+    --glass-inset: rgba(15, 35, 70, 0.05);
+    --glass-pill: #ffffff;
+    --glass-pill-shadow: 0 2px 8px rgba(15, 35, 70, 0.14);
+    --glass-accent: #0369a1;
+    --glass-panel: rgba(255, 255, 255, 0.66);
+    --glass-field: rgba(255, 255, 255, 0.55);
+    --glass-modal: rgba(255, 255, 255, 0.82);
+    --glass-shadow-sm: 0 6px 22px rgba(15, 35, 70, 0.08), 0 0 0 1px rgba(15, 35, 70, 0.04);
+    --page-glow:
+        radial-gradient(900px 520px at 12% -8%, rgba(129, 140, 248, 0.28), transparent 60%),
+        radial-gradient(800px 520px at 92% 0%, rgba(56, 189, 248, 0.26), transparent 60%),
+        radial-gradient(700px 500px at 60% 105%, rgba(244, 114, 182, 0.14), transparent 60%);
+}
+/* พื้นหลังไล่สีจาง ๆ ให้กระจกมีอะไรให้เบลอ */
+body { background-image: var(--page-glow); background-attachment: fixed; background-repeat: no-repeat; }
+
+.glass-shell {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 26px;
+    box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    backdrop-filter: blur(22px) saturate(170%);
+    padding: 18px 20px 14px;
+}
+.glass-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.glass-logo {
+    display: grid; place-items: center; width: 46px; height: 46px; flex: none;
+    border-radius: 14px; color: var(--glass-accent);
+    background: var(--glass-inset); border: 1px solid var(--glass-border);
+}
+.glass-title { font-weight: 600; letter-spacing: -0.01em; color: var(--t-strong); }
+.glass-muted { color: var(--t400); }
+.glass-ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.glass-status { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; cursor: help; background: var(--glass-inset); }
+.glass-status-dot { box-shadow: 0 0 10px 2px rgba(52, 211, 153, 0.55); }
+
+.glass-seg { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--glass-inset); border: 1px solid var(--glass-border); }
+.glass-seg-btn { display: grid; place-items: center; width: 34px; height: 30px; border-radius: 999px; color: var(--t400); transition: background .25s, color .25s, box-shadow .25s; }
+.glass-seg-btn:hover { color: var(--t-strong); }
+.glass-seg-btn.is-on { color: var(--t-strong); background: var(--glass-pill); box-shadow: var(--glass-pill-shadow); }
+
+.glass-track { position: relative; display: flex; padding: 4px; border-radius: 20px; background: var(--glass-inset); overflow-x: auto; scrollbar-width: none; }
+.glass-track::-webkit-scrollbar { display: none; }
+.glass-pill {
+    position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 16px; pointer-events: none;
+    background: var(--glass-pill); box-shadow: var(--glass-pill-shadow);
+    transition: transform .38s cubic-bezier(.3, .9, .3, 1), width .38s cubic-bezier(.3, .9, .3, 1);
+}
+.glass-tab {
+    position: relative; z-index: 1; flex: 1 0 auto; display: flex; justify-content: center; align-items: center; gap: 8px;
+    padding: 10px 16px; border-radius: 16px; white-space: nowrap; cursor: pointer;
+    color: var(--t400); font-size: 0.9rem; font-weight: 500; transition: color .25s;
+}
+.glass-tab:hover { color: var(--t-strong); }
+.glass-tab.is-active { color: var(--t-strong); font-weight: 600; }
+.glass-tab.is-active .glass-ico { color: var(--glass-accent); }
+@media (prefers-reduced-motion: reduce) { .glass-pill { transition: none; } }
+
+/* ---------- GLASS CONTROLS (ปุ่ม + ช่องกรอก/ตัวกรอง) ----------
+   ปุ่มที่มีสีพื้น/กรอบ (คลาส bg-* / border-* / glow-button) กลายเป็นปุ่มกระจก สีตามตระกูลคลาส:
+   ฟ้า = ปุ่มหลัก (bg-sky-600) / ฟ้าอ่อน, เขียว, เหลือง/ส้ม, แดง, ที่เหลือ = กลาง ปรับสีที่ตัวแปร --b-* ได้ที่เดียว */
+:root {
+    --glass-line: rgba(255, 255, 255, 0.16);
+    --glass-ring: rgba(125, 211, 252, 0.22);
+    --b-bg: rgba(255, 255, 255, 0.07);  --b-bgh: rgba(255, 255, 255, 0.14);  --b-bd: rgba(255, 255, 255, 0.18);
+}
+html.light {
+    --glass-line: rgba(15, 35, 70, 0.16);
+    --glass-ring: rgba(2, 132, 199, 0.20);
+    --b-bg: rgba(255, 255, 255, 0.72);  --b-bgh: #ffffff;  --b-bd: rgba(15, 35, 70, 0.16);
+}
+html body button:is([class*="bg-"], [class*="border-"], .glow-button):not(.glass-tab):not(.glass-seg-btn):not(.cyber-panel) {
+    background: var(--b-bg);
+    border: 1px solid var(--b-bd);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 var(--glass-hi);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+    backdrop-filter: blur(10px) saturate(150%);
+    transition: background .2s, border-color .2s, transform .12s;
+}
+html body button:is([class*="bg-"], [class*="border-"], .glow-button):not(.glass-tab):not(.glass-seg-btn):not(.cyber-panel):hover:not(:disabled) { background: var(--b-bgh); }
+html body button:is([class*="bg-"], [class*="border-"], .glow-button):not(.glass-tab):not(.glass-seg-btn):not(.cyber-panel):active:not(:disabled) { transform: scale(0.97); }
+/* ฟ้า: ปุ่มหลัก */
+html body button:is([class*="bg-sky-600"], .glow-button) { --b-bg: rgba(56, 189, 248, 0.28); --b-bgh: rgba(56, 189, 248, 0.42); --b-bd: rgba(125, 211, 252, 0.50); }
+/* ฟ้าอ่อน */
+html body button:is([class*="bg-sky-9"]) { --b-bg: rgba(56, 189, 248, 0.12); --b-bgh: rgba(56, 189, 248, 0.22); --b-bd: rgba(125, 211, 252, 0.30); }
+html body button[class*="bg-emerald-"] { --b-bg: rgba(52, 211, 153, 0.14); --b-bgh: rgba(52, 211, 153, 0.26); --b-bd: rgba(110, 231, 183, 0.38); }
+html body button[class*="bg-amber-"] { --b-bg: rgba(251, 191, 36, 0.12); --b-bgh: rgba(251, 191, 36, 0.24); --b-bd: rgba(252, 211, 77, 0.36); }
+html body button[class*="bg-red-"] { --b-bg: rgba(248, 113, 113, 0.14); --b-bgh: rgba(248, 113, 113, 0.26); --b-bd: rgba(252, 165, 165, 0.38); }
+html.light body button:is([class*="bg-sky-600"], .glow-button) { --b-bg: rgba(2, 132, 199, 0.14); --b-bgh: rgba(2, 132, 199, 0.24); --b-bd: rgba(2, 132, 199, 0.45); }
+html.light body button:is([class*="bg-sky-9"]) { --b-bg: rgba(2, 132, 199, 0.08); --b-bgh: rgba(2, 132, 199, 0.16); --b-bd: rgba(2, 132, 199, 0.30); }
+html.light body button[class*="bg-emerald-"] { --b-bg: rgba(5, 150, 105, 0.12); --b-bgh: rgba(5, 150, 105, 0.22); --b-bd: rgba(5, 150, 105, 0.38); }
+html.light body button[class*="bg-amber-"] { --b-bg: rgba(217, 119, 6, 0.12); --b-bgh: rgba(217, 119, 6, 0.22); --b-bd: rgba(217, 119, 6, 0.38); }
+html.light body button[class*="bg-red-"] { --b-bg: rgba(220, 38, 38, 0.10); --b-bgh: rgba(220, 38, 38, 0.20); --b-bd: rgba(220, 38, 38, 0.36); }
+
+/* ความสูงมาตรฐานของปุ่ม + ช่องกรอก/ตัวกรอง (แก้ที่ --ctl-h ที่เดียว) ปุ่มในตารางเตี้ยกว่า (--ctl-h-sm) ไม่ให้แถวตารางสูงเกิน
+   ใช้ min-height ไม่ตั้ง display เพื่อไม่ทับคลาส hidden ของ Tailwind */
+:root { --ctl-h: 40px; --ctl-h-sm: 32px; }
+html body button:is([class*="bg-"], [class*="border-"], .glow-button):not(.glass-tab):not(.glass-seg-btn):not(.cyber-panel),
+html body :is(input, select):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
+    min-height: var(--ctl-h);
+    box-sizing: border-box;
+}
+html body table button:is([class*="bg-"], [class*="border-"]),
+html body table :is(input, select):not([type="checkbox"]):not([type="radio"]) { min-height: var(--ctl-h-sm); }
+
+/* ช่องกรอก / dropdown / textarea (ไม่รวม checkbox, radio, ช่องเลือกไฟล์) */
+html body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
+    background-color: var(--glass-field);
+    border: 1px solid var(--glass-line);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+    transition: border-color .2s, box-shadow .2s;
+}
+html.light body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) { box-shadow: inset 0 1px 2px rgba(15, 35, 70, 0.06); }
+html body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus {
+    outline: none;
+    border-color: var(--glass-accent);
+    box-shadow: 0 0 0 3px var(--glass-ring);
+}
+html body textarea { border-radius: 14px; }
 
 /* (ขนาดตัวอักษรของทั้งแอปย้ายไปอยู่ใน css/typography.css แล้ว) */
 
 /* ---------- สีกลาง (ตัวแปร ใช้ทั้ง Dark และ Light) ---------- */
-html .bg-\[\#030509\] { background-color: var(--input); }
-html .bg-\[\#0b0f19\] { background-color: var(--modal); }
+html .bg-\[\#030509\] { background-color: var(--glass-field); }
+html .bg-\[\#0b0f19\] {
+    background-color: var(--glass-modal);
+    border-color: var(--glass-border);
+    border-radius: 24px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--glass-hi);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+}
 html .bg-black\/70 { background-color: var(--overlay); }
 html .bg-slate-600 { background-color: var(--s600); }
 html .bg-slate-800 { background-color: var(--s800); }
@@ -249,7 +408,7 @@ html.light .mitre-title { color: #6a5fb0; }
 
 /* ---------- LIGHT: ส่วนประกอบเฉพาะ ---------- */
 /* การ์ด ROI "Automation Time Saved" (Tab 2): พื้นสีขาวเหมือนการ์ดอื่น แต่คงกรอบสีเขียวและตัวหนังสือสีเขียวไว้ตามเดิม */
-html.light .cyber-panel.bg-emerald-950\/20 { background-color: var(--panel); }
+html.light .cyber-panel.bg-emerald-950\/20 { background-color: var(--glass-panel); }
 html.light .cyber-tab-active { color: #0369a1; background: #e0f2fe; border-bottom-color: #0284c7; }
 html.light .main-tab-active { color: #0369a1; background: #e0f2fe; border-bottom: 3px solid #0284c7; }
 html.light .glow-button { box-shadow: 0 4px 14px rgba(2, 132, 199, 0.30); }

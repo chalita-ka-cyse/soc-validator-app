@@ -47,7 +47,7 @@ async function loadHistoryTable() {
 
     } catch (err) {
         console.error("Error loading history:", err);
-        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-6 text-red-400 font-mono text-xs">⚠️ เกิดข้อผิดพลาดในการดึงข้อมูลประวัติ</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-6 text-red-400 font-mono text-xs"><i class="ic ic-warn"></i> เกิดข้อผิดพลาดในการดึงข้อมูลประวัติ</td></tr>`;
     }
 }
 
@@ -110,7 +110,7 @@ function renderPolicyChip() {
     chip.classList.toggle('hidden', !historyPolicyFilter);
     chip.innerHTML = historyPolicyFilter
         ? `<span class="text-slate-400">กรองชื่อเหตุการณ์:</span> <strong class="text-sky-300 break-all">${escapeHtml(historyPolicyFilter)}</strong>
-           <button onclick="clearPolicyFilter()" title="ล้างตัวกรองนี้" class="ml-1 px-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">✕ ล้าง</button>`
+           <button onclick="clearPolicyFilter()" title="ล้างตัวกรองนี้" class="ml-1 px-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200"><i class="ic ic-x"></i> ล้าง</button>`
         : '';
 }
 

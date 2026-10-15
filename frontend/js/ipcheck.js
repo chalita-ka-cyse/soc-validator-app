@@ -172,7 +172,7 @@ function ipRenderResults() {
     const notes = [];
     if (ipMeta && ipMeta.remaining_quota !== null && ipMeta.remaining_quota !== undefined) notes.push(`โควตา AbuseIPDB ที่เหลือวันนี้: ${ipMeta.remaining_quota} ครั้ง`);
     if (ipMeta && ipMeta.invalid && ipMeta.invalid.length) notes.push(`ข้อความที่ไม่ใช่ IP (ไม่ได้ตรวจ ${ipMeta.invalid.length}): ${ipMeta.invalid.slice(0, 5).join(', ')}${ipMeta.invalid.length > 5 ? ' ...' : ''}`);
-    if (ipMeta && ipMeta.rate_limited) notes.push('⚠️ โควตา/ความถี่ของ AbuseIPDB ถูกจำกัด IP ที่เหลือไม่ได้ตรวจ ลองใหม่ภายหลัง');
+    if (ipMeta && ipMeta.rate_limited) notes.push('โควตา/ความถี่ของ AbuseIPDB ถูกจำกัด IP ที่เหลือไม่ได้ตรวจ ลองใหม่ภายหลัง');
     document.getElementById('ipNotes').innerHTML = notes.map(n => `<div>${escapeHtml(n)}</div>`).join('');
 
     ipRenderTable();

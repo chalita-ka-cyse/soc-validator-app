@@ -740,7 +740,7 @@ def main():
               and 'href="css/theme.css"' in html and "function setTheme" in cfg and "function chartTheme" in cfg
               and '<html lang="th">' in html and "soc_theme" in html)
         check("ธีม Light: การ์ด ROI (Tab 2) พื้นขาวแต่คงกรอบ/ตัวหนังสือสีเขียว (กฎเฉพาะการ์ด + การ์ดยังมีคลาสกรอบเขียว)",
-              r".cyber-panel.bg-emerald-950\/20 { background-color: var(--panel); }" in theme_css
+              r".cyber-panel.bg-emerald-950\/20 { background-color: var(--glass-panel); }" in theme_css
               and "border-emerald-500/40" in html and "bg-emerald-950/20" in html)
         check("ธีม: ไม่ใช้วิธีกลับสีทั้งหน้า (filter invert) แล้ว และ body ไม่ฝังสีตายตัว (สีมาจากตัวแปรใน theme.css)",
               "invert(0.92)" not in style_css + theme_css and "bg-[#06080e]" not in html and "--page:" in theme_css)

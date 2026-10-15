@@ -301,7 +301,7 @@ function renderBiWeeklyTrendChart(items) {
                 },
                 tooltip: {
                     callbacks: {
-                        footer: () => '👉 Click bar to view cases for this timeframe'
+                        footer: () => 'Click bar to view cases for this timeframe'
                     }
                 }
             },
