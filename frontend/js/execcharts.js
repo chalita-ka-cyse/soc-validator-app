@@ -443,7 +443,7 @@ function execSeverityPanel(span, counts, hasData) {
         : '<div class="h-[240px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>';
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700">
-            <h4 class="text-xs font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center justify-between gap-2"><span>🍩 Severity Distribution</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Severity</span></h4>
+            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span>🍩 Severity Distribution</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Severity</span></h4>
             <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">Severity ของ Ticket ทั้งเดือน (คลิกเพื่อดู Ticket)</p>
             ${body}
             <div class="grid grid-cols-2 gap-2 pt-3 mt-3 border-t border-slate-800/80">${boxes}</div>
@@ -459,7 +459,7 @@ function execChartPanel(span, title, tag, sub, canvasId, hasData, fill) {
         : `<div class="${fill ? 'flex-1 min-h-[320px]' : 'h-[320px]'} flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>`;
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700${fill ? ' flex flex-col' : ''}">
-            <h4 class="text-xs font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center justify-between gap-2"><span>${title}</span><span class="text-[10px] text-slate-500 font-normal normal-case">${tag}</span></h4>
+            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span>${title}</span><span class="text-[10px] text-slate-500 font-normal normal-case">${tag}</span></h4>
             <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${sub}</p>
             ${body}
         </section>`;
