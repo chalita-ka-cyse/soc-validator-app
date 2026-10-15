@@ -19,3 +19,4 @@ venv/
 
 # --- ตั้งค่าเครื่องส่วนตัวของ Claude Code ---
 .claude/settings.local.json
+.vscode/
