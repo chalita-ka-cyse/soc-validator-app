@@ -208,11 +208,38 @@ html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-ro
 html.light .exec-num-purple { color: #7a70ba; }
 html .cyber-panel.exec-border-purple { border-color: var(--b700); }
 html.light .cyber-panel.exec-border-purple { border-color: #7a70ba; }
-/* การ์ด Recommended สี "ขาว": Dark = กรอบ/ตัวหนังสือสีขาว, Light = กรอบ/หัวข้อสีดำบนพื้นขาว */
-.dash-card-white { background-color: rgb(255 255 255 / 0.06); border-color: rgb(241 245 249 / 0.7); color: #f1f5f9; }
-.dash-title-white { color: #ffffff; }
-html.light .dash-card-white { background-color: #ffffff; border-color: #111827; color: #111827; }
-html.light .dash-title-white { color: #000000; }
+/* การ์ดตัวเลข: ขอบซ้ายหนาสีเดียวกับตัวเลข (acc-*) ต้องอยู่หลัง exec-border-purple เพราะความสำคัญเท่ากัน; Dark = เฉด 400, Light = สีเดียวกับตัวเลขใหญ่ในธีมสว่าง */
+html .cyber-panel.acc-white  { border-left: 4px solid var(--t-strong); }
+html .cyber-panel.acc-slate  { border-left: 4px solid var(--t300); }
+html .cyber-panel.acc-sky    { border-left: 4px solid #38bdf8; }
+html .cyber-panel.acc-red    { border-left: 4px solid #f87171; }
+html .cyber-panel.acc-orange { border-left: 4px solid #fb923c; }
+html .cyber-panel.acc-yellow { border-left: 4px solid #facc15; }
+html .cyber-panel.acc-amber  { border-left: 4px solid #fbbf24; }
+html .cyber-panel.acc-green  { border-left: 4px solid #34d399; }
+html .cyber-panel.acc-purple { border-left: 4px solid #9b92d4; }
+html.light .cyber-panel.acc-sky    { border-left-color: #0284c7; }
+html.light .cyber-panel.acc-red    { border-left-color: #dc2626; }
+html.light .cyber-panel.acc-orange { border-left-color: #ea580c; }
+html.light .cyber-panel.acc-yellow { border-left-color: #b38300; }
+html.light .cyber-panel.acc-amber  { border-left-color: #c96a05; }
+html.light .cyber-panel.acc-green  { border-left-color: #059669; }
+html.light .cyber-panel.acc-purple { border-left-color: #7a70ba; }
+/* การ์ด Recommended Security Tuning Actions: พื้นเรียบเท่ากันทุกใบ แยกความสำคัญด้วยขอบซ้ายหนาสีเดียว (Dark = เฉด 400, Light = เฉดเข้ม; ขาว = ขอบขาวใน Dark / ดำใน Light) */
+html .dash-acc { background-color: rgb(255 255 255 / 0.03); border-color: var(--b700); border-left-width: 4px; }
+html.light .dash-acc { background-color: #f8fafd; }
+html .dash-acc-amber   { border-left-color: #fbbf24; }
+html .dash-acc-red     { border-left-color: #f87171; }
+html .dash-acc-sky     { border-left-color: #38bdf8; }
+html .dash-acc-emerald { border-left-color: #34d399; }
+html .dash-card-white  { border-left-color: #f1f5f9; }
+html.light .dash-acc-amber   { border-left-color: #c96a05; }
+html.light .dash-acc-red     { border-left-color: #dc2626; }
+html.light .dash-acc-sky     { border-left-color: #0284c7; }
+html.light .dash-acc-emerald { border-left-color: #059669; }
+html.light .dash-card-white  { border-left-color: #111827; }
+.dash-title-white { color: var(--t-strong); }
+html.light .dash-title-white { color: var(--t-strong); }
 html.light .mitre-title { color: #6a5fb0; }
 
 /* ---------- LIGHT: ส่วนประกอบเฉพาะ ---------- */
@@ -232,4 +259,6 @@ html.light .custom-scrollbar::-webkit-scrollbar-track { background: #eef3fa; }
 html.light .custom-scrollbar::-webkit-scrollbar-thumb { background: #b9c8de; }
 html.light .sev-low { background-color: #65a30d; color: #fff; }
 html.light .sev-medium { background-color: #facc15; color: #422006; }
-
+/* ชื่อเครื่อง/บัญชี/เหตุการณ์ในการ์ดอัตโนมัติ: เน้นด้วยสี (ไม่ใช้ตัวหนา) ตัวหนาเหลือเฉพาะตัวเลข */
+.dash-em { color: #7dd3fc; font-weight: 600; }
+html.light .dash-em { color: #0369a1; }

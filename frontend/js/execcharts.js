@@ -443,15 +443,15 @@ function execSeverityPanel(span, counts, hasData) {
         : '<div class="h-[240px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>';
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700">
-            <h4 class="font-bold text-slate-100">สัดส่วนตามระดับความรุนแรง</h4>
-            <p class="text-xs text-slate-400 mb-3 font-mono">Severity ของ Ticket ทั้งเดือน (คลิกเพื่อดู Ticket)</p>
+            <h4 class="text-xs font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center justify-between gap-2"><span>🍩 Severity Distribution</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Severity</span></h4>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">Severity ของ Ticket ทั้งเดือน (คลิกเพื่อดู Ticket)</p>
             ${body}
             <div class="grid grid-cols-2 gap-2 pt-3 mt-3 border-t border-slate-800/80">${boxes}</div>
         </section>`;
 }
 
 // fill = true: กราฟยืดตามความสูงของการ์ด (ใช้กับการ์ดที่อยู่แถวเดียวกับการ์ดที่สูงกว่า) ต่ำสุด 320px
-function execChartPanel(span, title, sub, canvasId, hasData, fill) {
+function execChartPanel(span, title, tag, sub, canvasId, hasData, fill) {
     const body = hasData
         ? (fill
             ? `<div class="relative flex-1 min-h-[320px]"><div class="absolute inset-0"><canvas id="${canvasId}"></canvas></div></div>`
@@ -459,8 +459,8 @@ function execChartPanel(span, title, sub, canvasId, hasData, fill) {
         : `<div class="${fill ? 'flex-1 min-h-[320px]' : 'h-[320px]'} flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>`;
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700${fill ? ' flex flex-col' : ''}">
-            <h4 class="font-bold text-slate-100">${title}</h4>
-            <p class="text-xs text-slate-400 mb-3 font-mono">${sub}</p>
+            <h4 class="text-xs font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center justify-between gap-2"><span>${title}</span><span class="text-[10px] text-slate-500 font-normal normal-case">${tag}</span></h4>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${sub}</p>
             ${body}
         </section>`;
 }
@@ -516,12 +516,12 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
         : `<div class="text-xs ${pctDiff >= 0 ? 'text-emerald-400' : 'text-red-400'} mt-1">${pctDiff > 0 ? `▲ เพิ่มขึ้น ${pctDiff}%` : (pctDiff < 0 ? `▼ ลดลง ${Math.abs(pctDiff)}%` : '= เท่าเดิม')} จากเดือนก่อน (${closedPrev.text}%)</div>`;
     const kpis = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
-            ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700', items.length, 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
-            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-red-800/70', severeNow, 'text-orange-400', 'Critical + High',
+            ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700 acc-white', items.length, 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
+            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-red-800/70 acc-orange', severeNow, 'text-orange-400', 'Critical + High',
                 `<div class="text-xs text-slate-400 mt-1">Critical ${cur.critical} · High ${cur.high}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
-            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'exec-border-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
+            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'exec-border-purple acc-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
                 `<div class="text-xs text-slate-400 mt-1">${closedNow.closed} จาก ${closedNow.counted} Ticket</div>${pctExtra}`)}
-            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-amber-800/70', needReview, 'text-amber-400', 'รอ Analyst ตรวจสอบ',
+            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-amber-800/70 acc-amber', needReview, 'text-amber-400', 'รอ Analyst ตรวจสอบ',
                 '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
         </div>`;
 
@@ -540,9 +540,9 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
     };
     const verdictKpis = vNow.total ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
-            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-red-800/70', `${execPctText(vNow.tp, vNow.total)}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
+            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-red-800/70 acc-red', `${execPctText(vNow.tp, vNow.total)}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
                 `<div class="text-xs text-slate-400 mt-1">${vNow.tp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.tp, vPrev.tp, 'text-red-400')}`)}
-            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-emerald-800/70', `${execPctText(vNow.fp, vNow.total)}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
+            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-emerald-800/70 acc-green', `${execPctText(vNow.fp, vNow.total)}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
                 `<div class="text-xs text-slate-400 mt-1">${vNow.fp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.fp, vPrev.fp, 'text-emerald-400')}`)}
         </div>` : '';
 
@@ -566,11 +566,11 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
             ${unknownNote}
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 ${execSeverityPanel('lg:col-span-4', EXEC_SEVERITIES.map(s => st.buckets[s.key].length), countedTotal > 0)}
-                ${execChartPanel('lg:col-span-8', 'แนวโน้มรายวัน', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
-                ${execChartPanel('lg:col-span-6', `Top ${EXEC_TOP_N} เหตุการณ์`, 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
-                ${execChartPanel('lg:col-span-6', 'สถานะการดำเนินงาน', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
-                ${execChartPanel('lg:col-span-6', 'เทียบย้อนหลัง', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
-                ${execChartPanel('lg:col-span-6', `Top ${EXEC_TOP_N} ระบบที่ถูกตรวจพบบ่อยที่สุด`, `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
+                ${execChartPanel('lg:col-span-8', '📈 Daily Trend', 'Tickets per Day', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
+                ${execChartPanel('lg:col-span-6', `🎯 Top ${EXEC_TOP_N} Events`, 'By Severity', 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
+                ${execChartPanel('lg:col-span-6', '✅ Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
+                ${execChartPanel('lg:col-span-6', '📊 Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
+                ${execChartPanel('lg:col-span-6', `🖥️ Top ${EXEC_TOP_N} Systems`, 'By Log Source', `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
             </div>
         </div>`;
     execDrawAllCharts();

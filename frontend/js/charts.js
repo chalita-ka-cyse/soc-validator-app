@@ -502,7 +502,7 @@ function renderTopTargetedAssets(items) {
             userCounts[user] = (userCounts[user] || 0) + 1;
         }
     });
-    const sortedUsers = Object.entries(userCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const sortedUsers = Object.entries(userCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
 
     if (topUsersList) {
         if (sortedUsers.length === 0) {
@@ -515,7 +515,7 @@ function renderTopTargetedAssets(items) {
         }
     }
 
-    // --- 3. Top 5 Hosts ---
+    // --- 3. Top 10 Hosts ---
     const hostCounts = {};
     items.forEach(x => {
         const host = String(x.hostname || '').trim().toUpperCase().replace(/^(UNKNOWN|N\/A)$/, '');
@@ -523,7 +523,7 @@ function renderTopTargetedAssets(items) {
             hostCounts[host] = (hostCounts[host] || 0) + 1;
         }
     });
-    const sortedHosts = Object.entries(hostCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const sortedHosts = Object.entries(hostCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
 
     if (topHostsList) {
         if (sortedHosts.length === 0) {

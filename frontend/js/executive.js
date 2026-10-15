@@ -5,10 +5,10 @@
 // =========================================================
 
 const EXEC_SEVERITIES = [
-    { key: 'critical', label: 'Critical', th: 'วิกฤต', text: 'text-red-400', border: 'border-red-800/70' },
-    { key: 'high',     label: 'High',     th: 'ร้ายแรง', text: 'text-orange-400', border: 'border-orange-800/70' },
-    { key: 'medium',   label: 'Medium',   th: 'ปานกลาง', text: 'text-yellow-400', border: 'border-yellow-800/70' },
-    { key: 'low',      label: 'Low',      th: 'ต่ำ', text: 'text-emerald-400', border: 'border-emerald-800/70' }
+    { key: 'critical', label: 'Critical', th: 'วิกฤต', text: 'text-red-400', border: 'border-red-800/70 acc-red' },
+    { key: 'high',     label: 'High',     th: 'ร้ายแรง', text: 'text-orange-400', border: 'border-orange-800/70 acc-orange' },
+    { key: 'medium',   label: 'Medium',   th: 'ปานกลาง', text: 'text-yellow-400', border: 'border-yellow-800/70 acc-yellow' },
+    { key: 'low',      label: 'Low',      th: 'ต่ำ', text: 'text-emerald-400', border: 'border-emerald-800/70 acc-green' }
 ];
 const EXEC_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const EXEC_TOP_N = 5;
@@ -190,7 +190,7 @@ async function renderExecutiveReport() {
     const cards = `
         <div class="grid grid-cols-2 md:grid-cols-5 gap-4 font-mono">
             <button type="button" onclick="execGoToHistory('')" title="ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 border border-slate-700 text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors">
+                class="cyber-panel rounded-xl p-4 border border-slate-700 acc-white text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors">
                 <div class="text-4xl font-bold font-mono text-slate-200">${items.length}</div>
                 <div class="text-xs text-slate-400 mt-1">Total</div>
             </button>
@@ -211,18 +211,18 @@ async function renderExecutiveReport() {
     const statusCards = `
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono">
             <button type="button" onclick="execGoToHistory('', '', 'closed')" title="ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 border border-emerald-800/70 cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
+                class="cyber-panel rounded-xl p-4 pl-8 border border-emerald-800/70 acc-green cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
                 <div class="text-4xl font-bold font-mono text-emerald-400">${stAll.closed}</div>
                 <div class="text-xs text-slate-200 mt-1">Tickets ที่ปิดงานแล้ว (${closedPct}%)</div>
                 <div class="text-[11px] text-slate-500 mt-1">ร้ายแรง (Critical + High) ปิดแล้ว ${severeClosed} จาก ${severe.length} รายการ</div>
             </button>
             <button type="button" onclick="execGoToHistory('', '', 'in_progress')" title="ดู Ticket ที่กำลังดำเนินการของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 border border-amber-800/70 cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
+                class="cyber-panel rounded-xl p-4 pl-8 border border-amber-800/70 acc-amber cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
                 <div class="text-4xl font-bold font-mono text-amber-400">${stAll.in_progress}</div>
                 <div class="text-xs text-slate-200 mt-1">กำลังดำเนินการ</div>
             </button>
             <button type="button" onclick="execGoToHistory('', '', 'pending')" title="ดู Ticket ที่รอดำเนินการของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 border border-slate-700 cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
+                class="cyber-panel rounded-xl p-4 pl-8 border border-slate-700 acc-slate cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
                 <div class="text-4xl font-bold font-mono text-slate-300">${stAll.pending}</div>
                 <div class="text-xs text-slate-200 mt-1">รอดำเนินการ</div>
             </button>
@@ -273,7 +273,7 @@ async function renderExecutiveReport() {
         const restHtml = rest.length
             ? `<div class="text-xs font-mono text-slate-500 mt-2">และอีก ${rest.length} เหตุการณ์ (รวม ${restCases} Ticket)</div>` : '';
         return `
-        <section class="cyber-panel p-5 rounded-xl border ${s.border}">
+        <section class="cyber-panel p-5 rounded-xl border ${s.border.replace(/\s*acc-\S+/, '')}">
             <h4 class="font-bold text-lg mb-1"><span class="${s.text}">Incident ${s.th} (${s.label})</span></h4>
             <p class="text-xs text-slate-400 mb-3 font-mono">Top ${Math.min(EXEC_TOP_N, events.length)} เหตุการณ์ เรียงตามจำนวนที่พบ, ${escapeHtml(execMonthLabel(ym))}</p>
             ${statusChips}

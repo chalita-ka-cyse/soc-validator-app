@@ -43,11 +43,12 @@ function insCountBy(list, keyFn) {
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
 }
 
-// seg(...) รับข้อความธรรมดา หรือ {b: 'ข้อความตัวหนา'} คืน {html, text} (ข้อความจาก log ผ่าน escapeHtml เสมอ)
+// seg(...) รับข้อความธรรมดา, {b: 'ตัวเลข/จำนวน ตัวหนา'} หรือ {n: 'ชื่อเครื่อง/บัญชี/เหตุการณ์ สีเด่นไม่หนา'} คืน {html, text} (ข้อความจาก log ผ่าน escapeHtml เสมอ)
 function insSeg(...parts) {
     return {
-        html: parts.map(p => typeof p === 'string' ? escapeHtml(p) : `<strong>${escapeHtml(p.b)}</strong>`).join(''),
-        text: parts.map(p => typeof p === 'string' ? p : p.b).join('')
+        html: parts.map(p => typeof p === 'string' ? escapeHtml(p)
+            : (p.n !== undefined ? `<span class="dash-em">${escapeHtml(p.n)}</span>` : `<strong>${escapeHtml(p.b)}</strong>`)).join(''),
+        text: parts.map(p => typeof p === 'string' ? p : (p.n !== undefined ? p.n : p.b)).join('')
     };
 }
 
@@ -56,7 +57,7 @@ function insListParts(entries, n, unit) {
     const parts = [];
     entries.slice(0, n).forEach(([name, cnt], i) => {
         if (i > 0) parts.push(', ');
-        parts.push({ b: name }, ` (${cnt} ${unit})`);
+        parts.push({ n: name }, ` (${cnt} ${unit})`);
     });
     return parts;
 }
@@ -108,7 +109,7 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     const period = (start || end) ? `ในช่วงเวลาที่เลือก (${start || 'เริ่มต้น'} ถึง ${end || 'ปัจจุบัน'}) ` : 'ในช่วงที่ผ่านมา ';
     const lines = [];
 
-    let l1 = `${period}ระบบวิเคราะห์ Log ทั้งหมด ${total} Ticket เป็นภัยคุกคามจริง (True Positive) ${tp} Ticket (${insPct(tp, total)}%) และสัญญาณรบกวน (False Positive) ${fp} Ticket (${insPct(fp, total)}%)`;
+    let l1 = `ภาพรวม: ${period}ระบบวิเคราะห์ Log ทั้งหมด ${total} Ticket เป็นภัยคุกคามจริง (True Positive) ${tp} Ticket (${insPct(tp, total)}%) และสัญญาณรบกวน (False Positive) ${fp} Ticket (${insPct(fp, total)}%)`;
     if (prevRange && prevTotal > 0) {
         const tpPrev = prevItems.filter(insIsTP).length;
         const sign = changePct >= 0 ? 'เพิ่มขึ้น' : 'ลดลง';
@@ -120,11 +121,11 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     if (openHigh.length > 0) {
         lines.unshift(`⚠️ เร่งด่วน: มี Ticket Critical/High ที่ยืนยันแล้วและยังไม่ปิด ${openHigh.length} Ticket (Critical ${sevCnt(openHigh, 'critical')}, High ${sevCnt(openHigh, 'high')}) ต้องรายงาน Technology C-Cell ภายใน 1 ชม. และปิดให้ทันตาม SLA (Critical 4 ชม. / High 8 ชม.)`);
     } else if (highRisk > 0) {
-        lines.push(`มี Ticket Critical/High ที่ยืนยันแล้ว ${highRisk} Ticket และดำเนินการปิดครบแล้ว`);
+        lines.push(`ความเสี่ยง: มี Ticket Critical/High ที่ยืนยันแล้ว ${highRisk} Ticket และดำเนินการปิดครบแล้ว`);
     } else if (tp > 0) {
-        lines.push(`ไม่พบ Ticket ระดับ High/Critical ที่ยืนยันแล้ว ภัยจริง ${tp} Ticket อยู่ในระดับที่ระบบเสนอ (Medium ${mediumTp} Ticket) ระดับ High/Critical ต้องให้ Analyst ยืนยันผลกระทบต่อบริการก่อน`);
+        lines.push(`ความเสี่ยง: ไม่พบ Ticket ระดับ High/Critical ที่ยืนยันแล้ว ภัยจริง ${tp} Ticket อยู่ในระดับที่ระบบเสนอ (Medium ${mediumTp} Ticket) ระดับ High/Critical ต้องให้ Analyst ยืนยันผลกระทบต่อบริการก่อน`);
     } else {
-        lines.push('ไม่พบภัยคุกคามจริงในช่วงนี้ ผลวิเคราะห์ส่วนใหญ่เป็นสัญญาณรบกวนที่ระบบคัดกรองออกได้');
+        lines.push('ความเสี่ยง: ไม่พบภัยคุกคามจริงในช่วงนี้ ผลวิเคราะห์ส่วนใหญ่เป็นสัญญาณรบกวนที่ระบบคัดกรองออกได้');
     }
 
     // สิ่งที่ต้องจับตา (จากเคสที่เป็นภัยจริงเท่านั้น)
@@ -214,7 +215,7 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
         const evNoisy = ['กฎที่สัญญาณรบกวนสูงและไม่พบภัยจริงเลยในช่วงนี้: '];
         noisy.slice(0, 2).forEach(([name, s], i) => {
             if (i > 0) evNoisy.push(', ');
-            evNoisy.push({ b: name }, ` (FP ${s.fp}/${s.n} Ticket, ${insPct(s.fp, s.n)}%)`);
+            evNoisy.push({ n: name }, ` (FP ${s.fp}/${s.n} Ticket, ${insPct(s.fp, s.n)}%)`);
         });
         evNoisy.push(sensitive
             ? ' ข้อเสนอ: เป็นกฎกลุ่มบัญชี/สิทธิ์ จึงไม่แนะนำ Whitelist ทั้งกฎ ให้ทบทวนเงื่อนไข/Threshold และยกเว้นเฉพาะบัญชีหรือเครื่องที่ทราบที่มา (เช่น บัญชีบริการ) แล้วแจ้ง vendor โดยตรวจย้อนหลังก่อนปรับ'
@@ -228,7 +229,7 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
         const toTp = overridden.filter(x => x.override_verdict === 'True Positive').length;
         const topOv = insCountBy(overridden, x => x.policy_name)[0];
         const evOv = ['Analyst ปรับ Verdict ', { b: `${overridden.length} Ticket` }, ` (เป็น True Positive ${toTp}, เป็น False Positive ${overridden.length - toTp})`];
-        if (topOv) evOv.push(' เหตุการณ์ที่ถูกปรับบ่อยสุดคือ ', { b: topOv[0] }, ` (${topOv[1]} Ticket)`);
+        if (topOv) evOv.push(' เหตุการณ์ที่ถูกปรับบ่อยสุดคือ ', { n: topOv[0] }, ` (${topOv[1]} Ticket)`);
         evOv.push(' ข้อเสนอ: ทบทวนกฎตัดสิน TP/FP ของเหตุการณ์เหล่านี้เพื่อลดงานแก้ด้วยมือ');
         add(5, 'Verdict Rule Review', 'sky', insSeg(...evOv));
     }
@@ -245,7 +246,7 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
             : 'ตรวจ Log Delivery Health ว่ามี Log ขาดหายหรือไม่ (Blind Spot)');
     }
     if (dqEv.length) {
-        add(6, 'Visibility & Data Quality', 'sky', insSeg('พบ ', { b: dqEv.join(' | ') }, ' ข้อเสนอ: ' + dqAct.join(' และ ')));
+        add(6, 'Visibility & Data Quality', 'sky', insSeg('พบ ', { n: dqEv.join(' | ') }, ' ข้อเสนอ: ' + dqAct.join(' และ ')));
     }
 
     cards.sort((a, b) => a.priority - b.priority);

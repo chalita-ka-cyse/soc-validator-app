@@ -340,22 +340,22 @@
 
             <!-- 1. TOP KPI METRIC CARDS -->
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-sky-500">
+                <div class="cyber-panel p-5 pl-8 rounded-xl acc-white">
                     <div class="text-xs font-mono text-slate-400 uppercase">Total Incidents Analyzed</div>
                     <div id="kpiTotal" class="text-4xl font-bold font-mono text-white mt-2">0</div>
                     <div class="text-sm text-slate-500 mt-1">Ticket ทั้งหมดที่สแกนในระบบ</div>
                 </div>
-                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-red-500">
+                <div class="cyber-panel p-5 pl-8 rounded-xl acc-red">
                     <div class="text-xs font-mono text-slate-400 uppercase">True Positives (TP)</div>
                     <div id="kpiTP" class="text-4xl font-bold font-mono text-red-400 mt-2">0</div>
                     <div id="kpiTPPercent" class="text-sm text-red-400 mt-1">0% (Threat Real)</div>
                 </div>
-                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-emerald-500">
+                <div class="cyber-panel p-5 pl-8 rounded-xl acc-green">
                     <div class="text-xs font-mono text-slate-400 uppercase">False Positives (FP)</div>
                     <div id="kpiFP" class="text-4xl font-bold font-mono text-emerald-400 mt-2">0</div>
                     <div id="kpiFPPercent" class="text-sm text-emerald-400 mt-1">0% (Filtered Noise)</div>
                 </div>
-                <div class="cyber-panel p-5 rounded-xl border-l-4 border-l-orange-500">
+                <div class="cyber-panel p-5 pl-8 rounded-xl acc-orange">
                     <div class="text-xs font-mono text-slate-400 uppercase">High & Critical Risks</div>
                     <div id="kpiHighRisk" class="text-4xl font-bold font-mono text-orange-400 mt-2">0</div>
                     <div class="text-sm text-orange-400/90 mt-1">Ticket ที่ต้องเฝ้าระวังพิเศษ</div>
@@ -507,7 +507,7 @@
                             <div id="dashSummaryTools" class="flex gap-2"></div>
                         </div>
                         <p id="execSummaryText"
-                            class="flex-1 text-sm text-slate-200 font-normal leading-relaxed font-sans bg-[#030509] p-4 rounded-lg border border-slate-800/80 min-h-[160px] flex items-start">
+                            class="flex-1 text-base text-slate-200 font-normal leading-relaxed font-sans dash-acc dash-acc-sky border p-5 pl-6 rounded-lg min-h-[200px]">
                             กำลังประมวลผลสรุปข้อมูล...
                         </p>
                         <div id="dashSummaryEditBox" class="hidden flex-1 space-y-2">

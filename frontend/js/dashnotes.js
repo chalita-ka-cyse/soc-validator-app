@@ -5,12 +5,12 @@
 // (ช่วงวันที่ไหนยังไม่เคยบันทึก = ใช้ร่างอัตโนมัติ)
 // =========================================================
 
-const DASH_COLORS = {
-    amber:   { label: 'เหลือง', box: 'bg-amber-950/40 border-amber-600/60 text-amber-100', title: 'text-amber-300' },
-    red:     { label: 'แดง',    box: 'bg-red-950/40 border-red-600/60 text-red-100',       title: 'text-red-300' },
-    sky:     { label: 'ฟ้า',    box: 'bg-slate-900/90 border-sky-600/50 text-slate-100',   title: 'text-sky-300' },
-    emerald: { label: 'เขียว',  box: 'bg-emerald-950/40 border-emerald-600/50 text-emerald-100', title: 'text-emerald-300' },
-    white:   { label: 'ขาว',    box: 'dash-card-white', title: 'dash-title-white' }   // ธีมสว่างแสดงเป็นสีดำ (กฎอยู่ใน css/theme.css)
+const DASH_COLORS = {   // การ์ดพื้นเรียบเหมือนกันทุกสี ต่างกันที่ขอบซ้ายหนา (คลาส dash-acc-* ใน css/theme.css) ค่า key เก็บใน DB ห้ามเปลี่ยน
+    amber:   { label: 'เหลือง', box: 'dash-acc dash-acc-amber', title: 'text-slate-100' },
+    red:     { label: 'แดง',    box: 'dash-acc dash-acc-red', title: 'text-slate-100' },
+    sky:     { label: 'ฟ้า',    box: 'dash-acc dash-acc-sky', title: 'text-slate-100' },
+    emerald: { label: 'เขียว',  box: 'dash-acc dash-acc-emerald', title: 'text-slate-100' },
+    white:   { label: 'ขาว',    box: 'dash-acc dash-card-white', title: 'dash-title-white' }   // ธีมสว่างขอบแสดงเป็นสีดำ (กฎอยู่ใน css/theme.css)
 };
 const DASH_MAX_CARDS = 10;
 
@@ -80,6 +80,25 @@ async function dashPut(summaryText, cards) {
 }
 
 // ---------- Summary ----------
+// แสดงทีละบรรทัด: ป้ายหัวข้อ (ภาพรวม / ความเสี่ยง / ...) ซ้าย ข้อความขวา ข้อความที่ Analyst พิมพ์เองไม่มีป้ายก็แสดงเต็มบรรทัด (ทุกอย่างผ่าน escapeHtml)
+const DASH_SUMMARY_LABEL_RE = /^(ภาพรวม|ความเสี่ยง|⚠️ เร่งด่วน|สิ่งที่ควรจับตา|สถานะงาน|ข้อควรระวังข้อมูล):\s*/;
+function dashSummaryHtml(text) {
+    const rows = String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+        const m = DASH_SUMMARY_LABEL_RE.exec(line);
+        const urgent = m && m[1].startsWith('⚠️');
+        if (m && m[1] === 'ภาพรวม') {   // แถวภาพรวมเป็นพาดหัว: ใหญ่/เข้มกว่า มีเส้นคั่นก่อนรายละเอียด
+            return `<div class="pb-4 border-b border-slate-700">
+                    <div class="text-xs font-mono uppercase tracking-wide text-slate-400 mb-1">${escapeHtml(m[1])}</div>
+                    <div class="text-lg font-semibold text-slate-100 leading-relaxed">${escapeHtml(line.slice(m[0].length))}</div></div>`;
+        }
+        return m
+            ? `<div class="sm:grid sm:grid-cols-[10rem_1fr] sm:gap-x-4">
+                    <div class="text-xs font-mono uppercase tracking-wide pt-1 ${urgent ? 'text-red-400' : 'text-slate-400'}">${escapeHtml(m[1])}</div>
+                    <div>${escapeHtml(line.slice(m[0].length))}</div></div>`
+            : `<div>${escapeHtml(line)}</div>`;
+    });
+    return `<div class="space-y-4 w-full">${rows.join('')}</div>`;
+}
 function dashRenderSummary(editing, msg) {
     const p = document.getElementById('execSummaryText');
     if (!p) return;
@@ -87,8 +106,8 @@ function dashRenderSummary(editing, msg) {
     const custom = notes && notes.summary_text;
     const text = custom ? notes.summary_text : dashState.autoSummary;
 
-    p.style.whiteSpace = 'pre-wrap';
-    p.innerText = text;
+    p.dataset.raw = text;   // ข้อความล้วน (ใช้ตอนส่งออกรายงาน PDF)
+    p.innerHTML = dashSummaryHtml(text);
     p.classList.toggle('hidden', !!editing);
 
     const tools = document.getElementById('dashSummaryTools');
@@ -190,12 +209,27 @@ function dashRenderCards(editing, msg) {
     const body = cards.length ? cards.map((c, i) => {
         const col = DASH_COLORS[c.color] || DASH_COLORS.sky;
         const content = c.html !== undefined ? c.html : escapeHtml(c.text);   // การ์ดอัตโนมัติมี html (ตัวหนา) การ์ดที่แก้เองเป็นข้อความล้วน
+        const { finding, proposal } = dashSplitProposal(content);
+        const proposalHtml = proposal
+            ? `<div class="mt-2 pt-2 border-t border-slate-700 text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap"><span class="text-xs font-mono uppercase tracking-wide text-slate-400 mr-2">ข้อเสนอ</span>${proposal}</div>` : '';
         return `<div class="p-3.5 rounded-lg border ${col.box}">
                 <div class="font-bold ${col.title} text-sm tracking-wide mb-1">${i + 1}. ${escapeHtml(c.title)}</div>
-                <div class="text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">${content}</div>
+                <div class="text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">${finding}</div>${proposalHtml}
             </div>`;
     }).join('') : '<div class="text-slate-500 py-4 text-center">ไม่มีข้อเสนอแนะ (ลบการ์ดทั้งหมดแล้ว)</div>';
     list.innerHTML = body + infoHtml;
+}
+
+// แยกเนื้อการ์ด (HTML ที่ escape แล้ว) เป็น "สิ่งที่พบ" กับ "ข้อเสนอ" ที่ข้อความ "ข้อเสนอ:" ตัวแรก
+// ไม่แยกถ้าตัดแล้วแท็ก <strong>/<span> ขาด (กันโครงสร้าง HTML พัง)
+function dashSplitProposal(html) {
+    const marker = 'ข้อเสนอ:';
+    const i = html.indexOf(marker);
+    if (i < 0) return { finding: html, proposal: '' };
+    const head = html.slice(0, i);
+    const count = s => (head.match(new RegExp(s, 'g')) || []).length;
+    if (count('<strong>') !== count('</strong>') || count('<span') !== count('</span>')) return { finding: html, proposal: '' };
+    return { finding: head.trim(), proposal: html.slice(i + marker.length).trim() };
 }
 
 function dashCardsSyncDraft() {

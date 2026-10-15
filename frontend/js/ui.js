@@ -396,7 +396,8 @@ function downloadCustomInternalReport() {
     const total = document.getElementById('kpiTotal')?.innerText || '0';
     const tp = document.getElementById('kpiTP')?.innerText || '0';
     const fp = document.getElementById('kpiFP')?.innerText || '0';
-    const execText = document.getElementById('execSummaryText')?.innerText || '-';
+    const execEl = document.getElementById('execSummaryText');
+    const execText = execEl?.dataset.raw || execEl?.innerText || '-';
     const startDate = document.getElementById('dashStartDate')?.value || 'All Time';
     const endDate = document.getElementById('dashEndDate')?.value || 'Present';
 
