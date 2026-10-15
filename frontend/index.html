@@ -581,7 +581,7 @@
             <div class="flex flex-col gap-3">
                 <!-- แถวบน: หัวข้อ + ปุ่ม Export (ปุ่มทำงานกับข้อมูล ไม่ใช่ตัวกรอง จึงแยกมาอยู่ขวาสุด) -->
                 <div class="flex flex-wrap justify-between items-center gap-3">
-                    <h3 class="text-sm font-mono font-bold text-sky-400 uppercase">
+                    <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">
                         📁 Validated Incidents Database History
                     </h3>
                     <button id="btnExportHistory" onclick="exportHistoryExcel()"
@@ -749,8 +749,8 @@
         <div id="mainPage4" class="hidden space-y-6">
             <div class="cyber-panel p-5 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h3 class="text-sm font-mono font-bold text-sky-400 uppercase">👔 Executive Dashboard</h3>
-                    <p id="execSubtitle" class="text-xs text-slate-400 mt-1 font-mono"></p>
+                    <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">👔 Executive Dashboard</h3>
+                    <p id="execSubtitle" class="text-xs text-slate-400"></p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
                     <button id="execViewBtnCharts" onclick="execSetView('charts')">📊 ภาพรวมผู้บริหาร</button>
@@ -779,8 +779,8 @@
         <div id="mainPage5" class="hidden space-y-6">
             <div class="cyber-panel p-5 rounded-xl space-y-4">
                 <div>
-                    <h3 class="text-sm font-mono font-bold text-sky-400 uppercase">🛰️ IP Check (AbuseIPDB)</h3>
-                    <p class="text-xs text-slate-400 mt-1 font-mono">วาง IP (คั่นด้วยบรรทัด ช่องว่าง หรือคอมมา) หรืออัปโหลดไฟล์ CSV / JSON / TXT ระบบตัด IP ซ้ำ ข้าม IP ภายใน และตรวจครั้งละไม่เกิน 500 IP</p>
+                    <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">🛰️ IP Check (AbuseIPDB)</h3>
+                    <p class="text-xs text-slate-400">วาง IP (คั่นด้วยบรรทัด ช่องว่าง หรือคอมมา) หรืออัปโหลดไฟล์ CSV / JSON / TXT ระบบตัด IP ซ้ำ ข้าม IP ภายใน และตรวจครั้งละไม่เกิน 500 IP</p>
                 </div>
                 <textarea id="ipInput" rows="6" oninput="ipUpdateCount()" spellcheck="false"
                     placeholder="เช่น&#10;8.8.8.8&#10;1.1.1.1"
