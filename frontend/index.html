@@ -747,29 +747,30 @@
 
         <!-- ================= TAB 4: EXECUTIVE DASHBOARD ================= -->
         <div id="mainPage4" class="hidden space-y-6">
-            <div class="cyber-panel p-5 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div>
-                    <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">👔 Executive Dashboard</h3>
-                    <p id="execSubtitle" class="text-xs text-slate-400"></p>
+            <div class="cyber-panel p-5 rounded-xl space-y-3">
+                <div class="flex justify-between items-center gap-4">
+                    <h3 id="execTitle" class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">👔 SOC Executive Summary</h3>
+                    <div class="text-xs text-slate-400 font-mono">DTGO Group Confidential</div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
-                    <button id="execViewBtnCharts" onclick="execSetView('charts')">📊 ภาพรวมผู้บริหาร</button>
-                    <button id="execViewBtnDetail" onclick="execSetView('detail')">📋 รายละเอียด</button>
-                    <button id="execValuesBtn" onclick="execToggleValues()" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)">🔢 แสดงตัวเลข</button>
-                    <button id="execPdfBtn" onclick="execExportPdf()" title="ส่งออกมุมมองกราฟเป็น PDF (A4 แนวนอน)">📄 ส่งออก PDF</button>
-                    <span id="execCompareWrap" class="ml-2">
-                        <span class="text-slate-400">เปรียบเทียบ:</span>
-                        <select id="execCompareSelect" onchange="renderExecutiveReport()" title="เปรียบเทียบกี่เดือน รวมเดือนที่เลือก เช่น 12 = เดือนที่เลือกและถอยไปอีก 11 เดือน (กราฟสถานะและกราฟเทียบย้อนหลัง)"
-                            class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                            <option value="2" selected>2 เดือน</option>
-                            <option value="3">3 เดือน</option>
-                            <option value="6">6 เดือน</option>
-                            <option value="12">12 เดือน</option>
-                        </select>
-                    </span>
-                    <span class="text-slate-400 ml-2">Month:</span>
-                    <select id="execMonthSelect" onchange="renderExecutiveReport()"
-                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none"></select>
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+                    <p id="execSubtitle" class="text-xs text-slate-400 font-mono"></p>
+                    <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+                        <button id="execValuesBtn" onclick="execToggleValues()" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)">🔢 แสดงตัวเลข</button>
+                        <button id="execPdfBtn" onclick="execExportPdf()" title="ส่งออกมุมมองกราฟเป็น PDF (A4 แนวนอน)">📄 ส่งออก PDF</button>
+                        <span id="execCompareWrap">
+                            <span class="text-slate-400">เปรียบเทียบ:</span>
+                            <select id="execCompareSelect" onchange="renderExecutiveReport()" title="เปรียบเทียบกี่เดือน รวมเดือนที่เลือก เช่น 12 = เดือนที่เลือกและถอยไปอีก 11 เดือน (กราฟสถานะและกราฟเทียบย้อนหลัง)"
+                                class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                                <option value="2" selected>2 เดือน</option>
+                                <option value="3">3 เดือน</option>
+                                <option value="6">6 เดือน</option>
+                                <option value="12">12 เดือน</option>
+                            </select>
+                        </span>
+                        <span class="text-slate-400 ml-2">Month:</span>
+                        <select id="execMonthSelect" onchange="renderExecutiveReport()"
+                            class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none"></select>
+                    </div>
                 </div>
             </div>
             <div id="execContent" class="space-y-6"></div>

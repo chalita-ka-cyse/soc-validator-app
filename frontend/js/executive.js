@@ -13,7 +13,6 @@ const EXEC_SEVERITIES = [
 const EXEC_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const EXEC_TOP_N = 5;
 
-let execView = 'charts';   // มุมมองที่แสดง: 'charts' = ภาพรวมผู้บริหาร (execcharts.js) / 'detail' = รายละเอียด (ตารางเดิม)
 let execAllItems = [];
 let execEventNames = {};   // ชื่อเหตุการณ์ของแต่ละแถวใน Top 5 (key "ระดับ:ลำดับ") ใช้ตอนคลิกชื่อ ไม่ฝังข้อความจาก log ลงใน onclick
 let execGlossaryNames = []; // ชื่อเหตุการณ์ที่ปรากฏในตาราง Top 5 ของเดือนที่เลือก (ไม่ซ้ำ) ใช้ทำส่วน "คำอธิบายเหตุการณ์" ด้านล่าง
@@ -178,65 +177,8 @@ async function renderExecutiveReport() {
         const b = execBucketOf(it);
         if (b) buckets[b].push(it); else unknownSev++;
     });
-    const needReview = items.filter(it => it.needs_review).length;
 
-    if (execView === 'charts') {   // มุมมองกราฟ (execcharts.js) ส่วนมุมมองรายละเอียดคือโค้ดเดิมด้านล่าง
-        await execRenderChartsView(ym, items, buckets, unknownSev);
-        return;
-    }
-
-    subtitle.textContent = `Incident ทั้งหมดในเดือน ${execMonthLabel(ym)} (แยกตาม Vendor Severity) · คลิกกล่องตัวเลขเพื่อดู Ticket ใน Tab Incident History Logs`;
-
-    const cards = `
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 font-mono">
-            <button type="button" onclick="execGoToHistory('')" title="ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 border border-slate-700 acc-white text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors">
-                <div class="text-4xl font-bold font-mono text-slate-200">${items.length}</div>
-                <div class="text-xs text-slate-400 mt-1">Total</div>
-            </button>
-            ${EXEC_SEVERITIES.map(s => `
-            <button type="button" onclick="execGoToHistory('${s.label}')" title="ดู Ticket ${s.label} ของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 border ${s.border} text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors">
-                <div class="text-4xl font-bold font-mono ${s.text}">${buckets[s.key].length}</div>
-                <div class="text-xs ${s.text} mt-1">${s.label}</div>
-            </button>`).join('')}
-        </div>`;
-
-    // สรุปสถานะรวมทั้งเดือน (นับเฉพาะเคสที่ระบุระดับความรุนแรงได้ ให้ตรงกับตารางด้านล่าง)
-    const counted = EXEC_SEVERITIES.flatMap(s => buckets[s.key]);
-    const stAll = execStatusCounts(counted);
-    const severe = [...buckets.critical, ...buckets.high];
-    const severeClosed = severe.filter(it => execStatusOf(it) === 'closed').length;
-    const closedPct = execPctText(stAll.closed, counted.length);
-    const statusCards = `
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono">
-            <button type="button" onclick="execGoToHistory('', '', 'closed')" title="ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 pl-8 border border-emerald-800/70 acc-green cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
-                <div class="text-4xl font-bold font-mono text-emerald-400">${stAll.closed}</div>
-                <div class="text-xs text-slate-200 mt-1">Tickets ที่ปิดงานแล้ว (${closedPct}%)</div>
-                <div class="text-[11px] text-slate-500 mt-1">ร้ายแรง (Critical + High) ปิดแล้ว ${severeClosed} จาก ${severe.length} รายการ</div>
-            </button>
-            <button type="button" onclick="execGoToHistory('', '', 'in_progress')" title="ดู Ticket ที่กำลังดำเนินการของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 pl-8 border border-amber-800/70 acc-amber cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
-                <div class="text-4xl font-bold font-mono text-amber-400">${stAll.in_progress}</div>
-                <div class="text-xs text-slate-200 mt-1">กำลังดำเนินการ</div>
-            </button>
-            <button type="button" onclick="execGoToHistory('', '', 'pending')" title="ดู Ticket ที่รอดำเนินการของเดือนนี้ใน Tab 3"
-                class="cyber-panel rounded-xl p-4 pl-8 border border-slate-700 acc-slate cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors text-left">
-                <div class="text-4xl font-bold font-mono text-slate-300">${stAll.pending}</div>
-                <div class="text-xs text-slate-200 mt-1">รอดำเนินการ</div>
-            </button>
-        </div>`;
-
-    const notes = [];
-    const reviewHtml = needReview > 0
-        ? `<button type="button" onclick="execGoToReview()" title="ดูเฉพาะ Ticket ที่รอตรวจสอบใน Tab Incident History Logs" class="block w-full text-left cursor-pointer underline-offset-2 hover:underline">⚠️ มี ${needReview} Ticket ที่ยังรอ Analyst ตรวจสอบ (ติดธงรอตรวจสอบ) ตัวเลขอาจเปลี่ยนหลังยืนยัน · คลิกเพื่อดูรายการ Ticket</button>`
-        : '';
-    if (unknownSev > 0) notes.push(`มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในตารางด้านล่าง)`);
-    const noteHtml = (notes.length || reviewHtml)
-        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3 space-y-1">${reviewHtml}${notes.map(n => `<div>⚠️ ${escapeHtml(n)}</div>`).join('')}</div>`
-        : '';
-
+    // หน้าเดียว: ส่วนกราฟ (execcharts.js) อยู่บน ส่วนรายละเอียด (โค้ดด้านล่าง) ต่อท้าย
     execEventNames = {};
     execGlossaryNames = [];
     // แต่ละระดับที่ไม่มีเคส (เช่น Critical) จะไม่แสดงส่วนนั้น
@@ -299,17 +241,11 @@ async function renderExecutiveReport() {
         </section>`;
     }).join('');
 
-    content.innerHTML = cards + statusCards + noteHtml
-        + '<div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>'
+    const detailHtml = `<div id="execDetailView" class="space-y-6">`
+        + `<div class="pt-2"><h3 class="text-base font-bold text-sky-400 font-mono">📋 รายละเอียดแยกตาม Severity</h3><p class="text-xs text-slate-400 font-mono mt-1">Top ${EXEC_TOP_N} เหตุการณ์ของแต่ละระดับ พร้อมระบบ เครื่อง ทีม และสถานะ</p></div>`
         + (sections || '<div class="cyber-panel p-5 rounded-xl text-center text-slate-500 font-mono text-sm">ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้</div>')
-        + '<section id="execGlossary" class="cyber-panel p-5 rounded-xl"></section>';
-    execRenderGlossary();
-
-    // ข้อความสรุปรายเดือน (พิมพ์เอง เก็บใน DB)
-    const monthNotes = await execLoadNotes(ym);
-    if (document.getElementById('execMonthSelect').value !== ym) return;  // ผู้ใช้เปลี่ยนเดือนระหว่างรอ
-    execNotes = monthNotes;
-    execRenderNotesBox(false);
+        + '<section id="execGlossary" class="cyber-panel p-5 rounded-xl"></section></div>';
+    await execRenderChartsView(ym, items, buckets, unknownSev, detailHtml);   // วาดกราฟ + ใส่ส่วนรายละเอียด + โหลดกล่อง "ผลเดือน"
 }
 
 // ---------- คำอธิบายเหตุการณ์ (ส่วนล่างสุดของหน้า) ----------

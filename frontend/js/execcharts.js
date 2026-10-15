@@ -21,26 +21,15 @@ try { if (localStorage.getItem('soc_exec_values') === '0') execShowValues = fals
 let execForceValues = false; // บังคับแสดงตัวเลขตอนส่งออก PDF (บนกระดาษเลื่อนเมาส์ดูไม่ได้)
 const execLabelSpec = {};    // วิธีใส่ตัวเลขของแต่ละกราฟ (คีย์ = id ของ canvas) อ่านโดยปลั๊กอิน execValueLabelsPlugin
 
-// ---------- สลับมุมมอง / ปุ่ม ----------
-function execSetView(view) {
-    execView = view === 'detail' ? 'detail' : 'charts';
-    renderExecutiveReport();
-}
-
+// ---------- ปุ่ม ----------
 function execUpdateViewButtons() {
     const base = 'px-3 py-1 rounded border font-mono text-xs transition-colors ';
     const on = 'bg-sky-900/60 border-sky-700 text-sky-200';
     const off = 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700';
-    const btnCharts = document.getElementById('execViewBtnCharts');
-    const btnDetail = document.getElementById('execViewBtnDetail');
     const btnPdf = document.getElementById('execPdfBtn');
-    if (btnCharts) btnCharts.className = base + (execView === 'charts' ? on : off);
-    if (btnDetail) btnDetail.className = base + (execView === 'detail' ? on : off);
-    if (btnPdf) btnPdf.className = base + off + (execView === 'charts' ? '' : ' hidden');
+    if (btnPdf) btnPdf.className = base + off;
     const btnVals = document.getElementById('execValuesBtn');
-    if (btnVals) btnVals.className = base + (execShowValues ? on : off) + (execView === 'charts' ? '' : ' hidden');
-    const compareWrap = document.getElementById('execCompareWrap');
-    if (compareWrap) compareWrap.classList.toggle('hidden', execView !== 'charts');
+    if (btnVals) btnVals.className = base + (execShowValues ? on : off);
 }
 
 function execToggleValues() {
@@ -419,7 +408,7 @@ function execDrawAllCharts() {
 
 // วาดกราฟใหม่ด้วยสีของธีมปัจจุบัน (เรียกจาก setTheme ใน config.js)
 function execRedrawCharts() {
-    if (execView !== 'charts' || !execChartState || !document.getElementById('execChartsView')) return;
+    if (!execChartState || !document.getElementById('execChartsView')) return;
     execDrawAllCharts();
 }
 
@@ -465,13 +454,14 @@ function execChartPanel(span, title, tag, sub, canvasId, hasData, fill) {
         </section>`;
 }
 
-async function execRenderChartsView(ym, items, buckets, unknownSev) {
+async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) {
     const content = document.getElementById('execContent');
+    const prevYm = execShiftMonth(ym, -1);
+    document.getElementById('execTitle').textContent = `👔 SOC Executive Summary · ${execMonthLabel(ym)}`;
     document.getElementById('execSubtitle').textContent =
-        `ภาพรวมผู้บริหาร เดือน ${execMonthLabel(ym)} (นับตาม Vendor Severity) · คลิกกราฟเพื่อดู Ticket ใน Tab Incident History Logs`;
+        `เทียบกับ ${execMonthLabel(prevYm)} · คลิกกราฟหรือกล่องตัวเลขเพื่อดู Ticket ใน Tab Incident History Logs`;
 
     // --- เตรียมข้อมูล ---
-    const prevYm = execShiftMonth(ym, -1);
     const prevItems = execAllItems.filter(it => execMonthOf(it) === prevYm);
     const cur = execCountByBucket(items);
     const prev = execCountByBucket(prevItems);
@@ -553,31 +543,26 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
     execDestroyCharts();
     content.innerHTML = `
         <div id="execChartsView" class="space-y-6">
-            <div class="cyber-panel p-5 rounded-xl border border-slate-700 flex justify-between items-center gap-4">
-                <div>
-                    <h3 class="font-bold text-lg text-slate-100">SOC Executive Summary · ${escapeHtml(execMonthLabel(ym))}</h3>
-                    <p class="text-xs text-slate-400 font-mono mt-1">นับตาม Vendor Severity · เทียบกับ ${escapeHtml(execMonthLabel(prevYm))}</p>
-                </div>
-                <div class="text-xs text-slate-400 font-mono text-right">DTGO Group Confidential</div>
-            </div>
-            <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
             ${kpis}
             ${verdictKpis}
             ${unknownNote}
+            <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 ${execSeverityPanel('lg:col-span-4', EXEC_SEVERITIES.map(s => st.buckets[s.key].length), countedTotal > 0)}
                 ${execChartPanel('lg:col-span-8', '📈 Daily Trend', 'Tickets per Day', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
                 ${execChartPanel('lg:col-span-6', `🎯 Top ${EXEC_TOP_N} Events`, 'By Severity', 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
-                ${execChartPanel('lg:col-span-6', '✅ Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
-                ${execChartPanel('lg:col-span-6', '📊 Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
                 ${execChartPanel('lg:col-span-6', `🖥️ Top ${EXEC_TOP_N} Systems`, 'By Log Source', `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
+                ${execChartPanel('lg:col-span-6', '📊 Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
+                ${execChartPanel('lg:col-span-6', '✅ Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
             </div>
-        </div>`;
+        </div>
+        ${detailHtml || ''}`;
     execDrawAllCharts();
+    execRenderGlossary();
 
-    // ข้อความสรุปรายเดือน (พิมพ์เอง เก็บใน DB) ใช้กล่องเดียวกับมุมมองรายละเอียด
+    // ข้อความสรุปรายเดือน (พิมพ์เอง เก็บใน DB)
     const monthNotes = await execLoadNotes(ym);
-    if (document.getElementById('execMonthSelect').value !== ym || execView !== 'charts') return;  // ผู้ใช้เปลี่ยนเดือน/มุมมองระหว่างรอ
+    if (document.getElementById('execMonthSelect').value !== ym) return;  // ผู้ใช้เปลี่ยนเดือนระหว่างรอ
     execNotes = monthNotes;
     execRenderNotesBox(false);
 }
@@ -593,10 +578,15 @@ function execExportPdf() {
     const ym = document.getElementById('execMonthSelect').value;
     const root = document.documentElement;
     const wasLight = root.classList.contains('light');
+    const pdfHead = document.createElement('div');   // หัวกระดาษชั่วคราว (การ์ดหัวหน้าเว็บอยู่นอกพื้นที่ที่ส่งออก)
+    pdfHead.className = 'cyber-panel p-5 rounded-xl border border-slate-700 flex justify-between items-center gap-4';
+    pdfHead.innerHTML = `<h3 class="font-bold text-lg text-slate-100">SOC Executive Summary · ${escapeHtml(execMonthLabel(ym))}</h3><div class="text-xs text-slate-400 font-mono">DTGO Group Confidential</div>`;
+    el.insertBefore(pdfHead, el.firstChild);
     execForceValues = true;   // PDF แสดงตัวเลขบนกราฟเสมอ
     if (!wasLight) root.classList.add('light');
     execDrawAllCharts();
     const restore = () => {
+        pdfHead.remove();
         execForceValues = false;
         if (!wasLight) root.classList.remove('light');
         execDrawAllCharts();

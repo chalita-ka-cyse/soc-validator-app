@@ -700,10 +700,10 @@ def main():
               "execRenderGlossary" in exe and 'id="execGlossary"' in exe and "/policy-descriptions" in exe and "execSavePolicyDesc" in exe
               and r"/\[dtgo\]/g" in exe and "sandbox" in exe and "[^a-z0-9]+" in exe and "execLoadPolicyDescriptions" in exe)
         xc = open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read()
-        check("Tab 4: มีมุมมองกราฟ (execcharts.js โหลดหลัง executive.js + ปุ่มสลับมุมมอง/ส่งออก PDF + executive.js แยกไปมุมมองกราฟ/รายละเอียด)",
+        check("Tab 4: มีมุมมองกราฟ (execcharts.js โหลดหลัง executive.js + ปุ่มส่งออก PDF + executive.js รวมกราฟและรายละเอียดเป็นหน้าเดียว ไม่มีปุ่มสลับมุมมอง)",
               "js/execcharts.js" in html and html.index("js/executive.js") < html.index("js/execcharts.js")
-              and all(f'id="{i}"' in html for i in ("execViewBtnCharts", "execViewBtnDetail", "execPdfBtn"))
-              and "execRenderChartsView" in exe and "execView" in exe and "function execExportPdf" in xc and "html2pdf" in xc)
+              and 'id="execPdfBtn"' in html and "execViewBtnCharts" not in html
+              and "execRenderChartsView" in exe and "execView" not in exe and "function execExportPdf" in xc and "html2pdf" in xc)
         check("Tab 4 กราฟ: ครบ 6 กราฟ (canvas ใน HTML ตรงกับที่วาด) และไม่มี id ซ้ำ",
               all(f"'{i}'" in xc for i in ("execChartSeverity", "execChartDaily", "execChartEvents", "execChartStatus", "execChartHistory", "execChartSystems"))
               and "execDrawAllCharts" in xc)
@@ -713,14 +713,14 @@ def main():
         check("Tab 4 กราฟ: ตัวเลือกเปรียบเทียบ 2/3/6/12 เดือน (รวมเดือนที่เลือก ไม่มี 1) (execCompareSelect) และกราฟสถานะเทียบรายเดือน",
               'id="execCompareSelect"' in html and all(f'<option value="{n}"' in html.split('id="execCompareSelect"')[1][:700] for n in (2, 3, 6, 12))
               and '<option value="1"' not in html.split('id="execCompareSelect"')[1][:700] and "const back = span - 1" in xc
-              and "execCompareSelect" in xc and "execCompareWrap" in xc and "h.status[d.key]" in xc and "EXEC_HISTORY_MONTHS" not in xc)
+              and "execCompareSelect" in xc and "h.status[d.key]" in xc and "EXEC_HISTORY_MONTHS" not in xc)
         check("Tab 4 กราฟ: มีตัวเลขบนกราฟ (ปลั๊กอิน execValueLabelsPlugin ลงทะเบียนทุกกราฟ) + ปุ่มเปิด/ปิด (execValuesBtn) และ PDF บังคับแสดงตัวเลข",
               "execValueLabelsPlugin" in xc and "plugins = (config.plugins || []).concat([execValueLabelsPlugin])" in xc
               and 'id="execValuesBtn"' in html and "function execToggleValues" in xc and "execForceValues = true" in xc
               and all(f"execLabelSpec.{i}" in xc or i == "execChartEvents" for i in ("execChartDaily", "execChartStatus", "execChartHistory"))
               and "execLabelSpec[canvasId]" in xc)
-        check("Tab 4: % ปิดงานไม่ปัดขึ้นเป็น 100% ถ้ายังปิดไม่ครบ (execPctText ใช้ทั้งมุมมองกราฟและรายละเอียด)",
-              "function execPctText" in xc and "execPctText(stAll.closed" in exe and xc.count("execPctText(") >= 4
+        check("Tab 4: % ปิดงานไม่ปัดขึ้นเป็น 100% ถ้ายังปิดไม่ครบ (execPctText ใช้ในส่วนกราฟ)",
+              "function execPctText" in xc and xc.count("execPctText(") >= 3
               and "if (part >= total) return '100'" in xc)
         check("Tab 4 กราฟ: เปลี่ยนธีมแล้ววาดกราฟใหม่ (setTheme เรียก execRedrawCharts) และปุ่มแก้ข้อความไม่ติดใน PDF",
               "execRedrawCharts" in cfg and "function execRedrawCharts" in xc and 'data-html2canvas-ignore="true"' in exe)
