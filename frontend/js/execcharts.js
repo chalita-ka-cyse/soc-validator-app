@@ -556,7 +556,7 @@ async function execRenderChartsView(ym, items, buckets, unknownSev) {
             <div class="cyber-panel p-5 rounded-xl border border-slate-700 flex justify-between items-center gap-4">
                 <div>
                     <h3 class="font-bold text-lg text-slate-100">SOC Executive Summary · ${escapeHtml(execMonthLabel(ym))}</h3>
-                    <p class="text-xs text-slate-400 font-mono mt-1">นับตาม Vendor Severity · เทียบกับ ${escapeHtml(execMonthLabel(prevYm))} · สร้างเมื่อ ${escapeHtml(new Date().toLocaleDateString('en-GB'))}</p>
+                    <p class="text-xs text-slate-400 font-mono mt-1">นับตาม Vendor Severity · เทียบกับ ${escapeHtml(execMonthLabel(prevYm))}</p>
                 </div>
                 <div class="text-xs text-slate-400 font-mono text-right">DTGO Group Confidential</div>
             </div>
