@@ -426,18 +426,20 @@ function execRenderNotesBox(editing, statusMsg) {
     const box = document.getElementById('execNotesBox');
     if (!box) return;
     const ym = document.getElementById('execMonthSelect').value;
-    const title = `ผลเดือน ${escapeHtml(execMonthLabel(ym))}`;
+    const title = `📝 Monthly Highlights · ${escapeHtml(execMonthLabel(ym))}`;
+    const titleCls = 'text-sm font-bold text-sky-400 uppercase tracking-wider';
+    box.className = 'cyber-panel acc-sky p-5 pl-6 rounded-xl font-sans';   // ฟอนต์ปกติ (ไม่ใช่ mono) + ขอบซ้ายสีฟ้าเหมือนกล่อง Summary
     const btn = 'px-3 py-1 rounded border text-xs font-mono transition-colors';
 
     if (!execNotes) {
         // โหลดไม่สำเร็จ: ไม่เปิดให้แก้ เพื่อไม่ให้บันทึกทับข้อความเดิมโดยไม่รู้ตัว
-        box.innerHTML = `<h4 class="font-bold text-slate-100 mb-2">${title}</h4><div class="text-xs font-mono text-red-400">โหลดข้อความสรุปไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วลองเปลี่ยนเดือนหรือรีเฟรช)</div>`;
+        box.innerHTML = `<h4 class="${titleCls} mb-2">${title}</h4><div class="text-xs font-mono text-red-400">โหลดข้อความสรุปไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วลองเปลี่ยนเดือนหรือรีเฟรช)</div>`;
         return;
     }
 
     if (editing) {
         box.innerHTML = `
-            <h4 class="font-bold text-slate-100 mb-3">${title} <span class="text-xs text-slate-400 font-normal">(แก้ไข)</span></h4>
+            <h4 class="${titleCls} mb-3">${title} <span class="text-xs text-slate-400 font-normal">(แก้ไข)</span></h4>
             <label class="block text-xs font-mono text-slate-400 mb-1">ผลของเดือน (1 บรรทัด = 1 ข้อ)</label>
             <textarea id="execHighlightsInput" rows="6" maxlength="5000"
                 class="w-full bg-[#030509] border border-slate-700 text-slate-200 rounded p-2 text-sm focus:outline-none focus:border-sky-500">${escapeHtml(execNotes.highlights)}</textarea>
@@ -456,15 +458,18 @@ function execRenderNotesBox(editing, statusMsg) {
     const items = lines.map(l => `<li>${escapeHtml(l)}</li>`);
     if (execNotes.keynote.trim()) items.push(`<li><strong>Keynote:</strong> ${escapeHtml(execNotes.keynote.trim())}</li>`);
     const body = items.length
-        ? `<ul class="list-disc pl-5 space-y-1.5 text-sm text-slate-200">${items.join('')}</ul>`
+        ? `<ul class="list-disc pl-5 space-y-2 text-base leading-relaxed text-slate-200">${items.join('')}</ul>`
         : '<div class="text-xs font-mono text-slate-500">ยังไม่มีข้อความสรุปของเดือนนี้ กด "แก้ไข" เพื่อเพิ่ม</div>';
     const updated = execNotes.updated_at
-        ? `<div class="text-[11px] font-mono text-slate-500 mt-3">อัปเดตล่าสุด ${escapeHtml(formatDateTime(execNotes.updated_at))}</div>` : '';
+        ? `<span class="text-xs font-mono text-slate-500">อัปเดตล่าสุด ${escapeHtml(formatDateTime(execNotes.updated_at))}</span>` : '';
     box.innerHTML = `
         <div class="flex justify-between items-center mb-3">
-            <h4 class="font-bold text-slate-100">${title}</h4>
-            <button data-html2canvas-ignore="true" onclick="execRenderNotesBox(true)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700">✏️ แก้ไข</button>
-        </div>${body}${updated}`;
+            <h4 class="${titleCls}">${title}</h4>
+            <div class="flex items-center gap-3">
+                ${updated}
+                <button data-html2canvas-ignore="true" onclick="execRenderNotesBox(true)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700">✏️ แก้ไข</button>
+            </div>
+        </div>${body}`;
 }
 
 async function execSaveNotes() {

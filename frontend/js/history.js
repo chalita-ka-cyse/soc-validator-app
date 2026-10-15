@@ -327,16 +327,16 @@ function renderPaginatedTable() {
                         data-id="${escapeHtml(String(item.incident_id || ''))}"
                         ${selectedCaseIds.has(String(item.incident_id)) ? 'checked' : ''}
                         onchange="toggleSelectCase(this.dataset.id, this.checked)"></td>
-                    <td class="py-3 px-4 font-bold whitespace-nowrap">
+                    <td class="py-3 px-4 whitespace-nowrap">
                         <button onclick="openCaseDetail(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})"
                             title="ดูรายละเอียด / แก้ไขข้อมูล Ticket"
-                            class="text-sky-400 hover:text-sky-300 hover:underline font-bold text-left">${escapeHtml(item.incident_id || 'N/A')}</button>
+                            class="text-sky-400 hover:text-sky-300 hover:underline text-left">${escapeHtml(item.incident_id || 'N/A')}</button>
                     </td>
-                    <td class="py-3 px-4 text-slate-300 whitespace-nowrap">${escapeHtml(displayTimestamp).replace(', ', ',<br>')}</td>
+                    <td class="py-3 px-4 text-slate-200 whitespace-nowrap">${escapeHtml(displayTimestamp).replace(', ', ',<br>')}</td>
                     <td class="py-3 px-4 text-slate-200 max-w-[260px] truncate" title="${escapeHtml(item.policy_name || '')}">${escapeHtml(item.policy_name || '—')}</td>
                     <td class="py-3 px-4 whitespace-nowrap">${severityCell}</td>
-                    <td class="py-3 px-4 text-slate-100 font-medium break-words">${escapeHtml(item.hostname || 'N/A')}</td>
-                    <td class="py-3 px-4 text-slate-300 break-words">${escapeHtml(item.account_name || item.username || 'N/A')}</td>
+                    <td class="py-3 px-4 text-slate-200 break-words">${escapeHtml(item.hostname || 'N/A')}</td>
+                    <td class="py-3 px-4 text-slate-200 break-words">${escapeHtml(item.account_name || item.username || 'N/A')}</td>
                     <td class="py-3 px-4">${ipCell}</td>
                     <td class="py-3 px-4 whitespace-nowrap">
                         <span class="px-2.5 py-1 rounded border text-[11px] font-bold tracking-wide uppercase ${badgeClass}">
@@ -344,7 +344,7 @@ function renderPaginatedTable() {
                         </span>
                     </td>
                     <td class="py-3 px-4 whitespace-nowrap">${getStatusBadge(item.status)}</td>
-                    <td class="py-3 px-4 text-slate-300 break-words">${escapeHtml(item.assigned_team || '—')}</td>
+                    <td class="py-3 px-4 text-slate-200 break-words">${escapeHtml(item.assigned_team || '—')}</td>
                 </tr>
             `;
         }).join('');

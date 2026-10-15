@@ -483,7 +483,7 @@ function renderTopTargetedAssets(items) {
         return `
             <div class="p-2 rounded bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 transition-colors">
                 <div class="flex justify-between items-center mb-1">
-                    <span class="font-bold ${colorClass} truncate max-w-[260px]" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                    <span class="${colorClass} truncate max-w-[260px]" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
                     <span class="text-slate-300 font-bold text-xs">${count} <span class="text-[10px] font-normal text-slate-400">cases</span></span>
                 </div>
                 <div class="w-full bg-slate-800/80 h-1 rounded-full overflow-hidden">
