@@ -48,7 +48,12 @@ function execEventStatusHtml(g) {
 }
 
 function execTeamText(g) {
-    return g.teams.size ? [...g.teams].join(', ') : '—';
+    // แตก "Security / Infra" เป็นทีมเดี่ยวก่อนรวม กันแสดงซ้ำ เช่น "Infra, Security / Infra"
+    const parts = new Set();
+    g.teams.forEach(t => String(t).split('/').forEach(p => { if (p.trim()) parts.add(p.trim()); }));
+    const order = ['Security', 'Infra'];
+    const sorted = [...parts].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    return sorted.length ? sorted.join(' / ') : '—';
 }
 
 function execMonthOf(item) {
