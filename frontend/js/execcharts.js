@@ -418,7 +418,7 @@ function execSeverityPanel(span, counts, hasData) {
     const total = counts.reduce((a, b) => a + b, 0);
     const boxes = EXEC_SEVERITIES.map((s, i) => `
         <button type="button" onclick="execGoToHistory('${s.label}')" title="ดู Ticket ${s.label} ของเดือนนี้ใน Tab 3"
-            class="cyber-panel rounded-xl p-3 border ${s.border} text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors font-mono${counts[i] ? '' : ' opacity-50'}">
+            class="cyber-panel rounded-xl p-3 border border-slate-700 ${s.border.replace(/^border-\S+\s*/, '')} text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors font-mono${counts[i] ? '' : ' opacity-50'}">
             <div class="text-4xl font-bold ${s.text}">${counts[i]}</div>
             <div class="text-sm ${s.text} mt-1">${s.label}</div>
             <div class="text-xs text-slate-400">${total ? ((counts[i] / total) * 100).toFixed(1) : 0}%</div>
@@ -535,11 +535,11 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     const kpis = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
             ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700 acc-white', items.length, 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
-            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-red-800/70 acc-orange', severeNow, 'text-orange-400', 'Critical + High',
+            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-slate-700 acc-orange', severeNow, 'text-orange-400', 'Critical + High',
                 `<div class="text-xs text-slate-400 mt-1">Critical ${cur.critical} · High ${cur.high}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
-            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'exec-border-purple acc-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
+            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'border-slate-700 acc-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
                 `<div class="text-xs text-slate-400 mt-1">${closedNow.closed} จาก ${closedNow.counted} Ticket</div>${pctExtra}`)}
-            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-amber-800/70 acc-amber', needReview, 'text-amber-400', 'รอ Analyst ตรวจสอบ',
+            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-slate-700 acc-amber', needReview, 'text-amber-400', 'รอ Analyst ตรวจสอบ',
                 '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
         </div>`;
 
@@ -558,9 +558,9 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     };
     const verdictKpis = vNow.total ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
-            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-red-800/70 acc-red', `${execPctText(vNow.tp, vNow.total)}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
+            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-red', `${execPctText(vNow.tp, vNow.total)}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
                 `<div class="text-xs text-slate-400 mt-1">${vNow.tp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.tp, vPrev.tp, 'text-red-400')}`)}
-            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-emerald-800/70 acc-green', `${execPctText(vNow.fp, vNow.total)}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
+            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-green', `${execPctText(vNow.fp, vNow.total)}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
                 `<div class="text-xs text-slate-400 mt-1">${vNow.fp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.fp, vPrev.fp, 'text-emerald-400')}`)}
         </div>` : '';
 

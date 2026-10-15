@@ -225,6 +225,11 @@ html.light .cyber-panel.acc-yellow { border-left-color: #b38300; }
 html.light .cyber-panel.acc-amber  { border-left-color: #c96a05; }
 html.light .cyber-panel.acc-green  { border-left-color: #059669; }
 html.light .cyber-panel.acc-purple { border-left-color: #7a70ba; }
+/* กรอบการ์ดรายละเอียดแยก Severity (Tab Executive) ธีมมืดให้เป็นสีตามระดับเหมือนธีมสว่าง (ธีมสว่างมีกฎ border-*-800 อยู่แล้ว) */
+html:not(.light) #execDetailView > section.border-red-800\/70    { border-color: rgb(248 113 113 / 0.6); }
+html:not(.light) #execDetailView > section.border-orange-800\/70 { border-color: rgb(251 146 60 / 0.6); }
+html:not(.light) #execDetailView > section.border-yellow-800\/70 { border-color: rgb(250 204 21 / 0.6); }
+html:not(.light) #execDetailView > section.border-emerald-800\/70 { border-color: rgb(52 211 153 / 0.6); }
 /* การ์ด Recommended Security Tuning Actions: พื้นเรียบเท่ากันทุกใบ แยกความสำคัญด้วยขอบซ้ายหนาสีเดียว (Dark = เฉด 400, Light = เฉดเข้ม; ขาว = ขอบขาวใน Dark / ดำใน Light) */
 html .dash-acc { background-color: rgb(255 255 255 / 0.03); border-color: var(--b700); border-left-width: 4px; }
 html.light .dash-acc { background-color: #f8fafd; }
