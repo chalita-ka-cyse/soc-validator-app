@@ -42,7 +42,7 @@ function clearSelection() {
 function openBulkStatusModal() {
     if (selectedCaseIds.size === 0) return;
     document.getElementById('bulkStatusSummary').textContent = `จะตั้งสถานะให้ ${selectedCaseIds.size} Ticket ที่เลือก`;
-    document.getElementById('bulkStatusSelect').value = 'closed';
+    document.getElementById('bulkStatusSelect').value = 'keep';
     document.getElementById('bulkTeamSelect').value = '__keep__';
     document.getElementById('bulkAckInput').value = '';
     document.getElementById('bulkResolvedInput').value = '';
@@ -57,7 +57,7 @@ function closeBulkStatusModal() {
 
 function onBulkStatusChange() {
     const s = document.getElementById('bulkStatusSelect').value;
-    document.getElementById('bulkTimesBox').classList.toggle('hidden', s === 'pending');
+    document.getElementById('bulkTimesBox').classList.toggle('hidden', s === 'pending' || s === 'keep');
     document.getElementById('bulkResolvedBox').classList.toggle('hidden', s !== 'closed');
 }
 
@@ -66,7 +66,13 @@ async function submitBulkStatus() {
     if (ids.length === 0) return;
     const status = document.getElementById('bulkStatusSelect').value;
     const teamVal = document.getElementById('bulkTeamSelect').value;
-    const label = (STATUS_LABELS[status] || STATUS_LABELS.pending).th;
+    if (status === 'keep' && teamVal === '__keep__') {
+        const m = document.getElementById('bulkStatusMsg');
+        m.className = 'text-xs font-mono text-amber-400';
+        m.textContent = 'ยังไม่ได้เลือกอะไรให้เปลี่ยน (สถานะและทีมเป็น "ไม่เปลี่ยน" ทั้งคู่)';
+        return;
+    }
+    const label = status === 'keep' ? 'คงเดิม (เปลี่ยนเฉพาะทีม)' : (STATUS_LABELS[status] || STATUS_LABELS.pending).th;
     if (!confirm(`ยืนยันตั้งสถานะ "${label}" ให้ ${ids.length} Ticket?`)) return;
 
     const msg = document.getElementById('bulkStatusMsg');

@@ -417,6 +417,7 @@ def update_verdict_override(incident_id: str, new_verdict: str, remark_category:
 
 CASE_STATUSES = ("pending", "in_progress", "closed")
 CASE_TEAMS = ("Security", "Infra", "Security / Infra")
+STATUS_KEEP = "keep"  # ใช้กับตั้งหลาย Ticket เท่านั้น = คงสถานะเดิมของแต่ละ Ticket
 
 def _norm_dt(value):
     """รับ 'YYYY-MM-DD HH:MM[:SS]' (หรือมี T คั่น) คืน 'YYYY-MM-DD HH:MM:SS' / None ถ้าว่าง / ValueError ถ้าผิดรูปแบบ"""
@@ -457,6 +458,12 @@ def _apply_case_status(conn, incident_id, status, assigned_team, keep_team, ack_
         (incident_id,)).fetchone()
     if not row:
         return None
+    if status == STATUS_KEEP:
+        # ไม่เปลี่ยนสถานะ/เวลา เปลี่ยนเฉพาะทีม (ถ้าเลือก)
+        team = row["assigned_team"] if keep_team else (assigned_team or None)
+        conn.execute("UPDATE vendor_incidents SET assigned_team = ? WHERE incident_id = ?;", (team, incident_id))
+        return {"incident_id": incident_id, "status": row["status"], "assigned_team": team,
+                "acknowledged_at": row["acknowledged_at"], "resolved_at": row["resolved_at"]}
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     team = row["assigned_team"] if keep_team else (assigned_team or None)
     if status == "pending":
@@ -479,8 +486,10 @@ def update_case_status_bulk(incident_ids, status: str, assigned_team: str = None
     keep_team=True = ไม่เปลี่ยนทีมของแต่ละเคส  เวลาที่เว้นว่าง = คงค่าเดิมของแต่ละเคส หรือใช้เวลาปัจจุบันถ้ายังไม่มี
     คืน {"updated": [dict ของแต่ละเคส], "missing": [incident_id ที่ไม่พบ]}
     """
-    if status not in CASE_STATUSES:
+    if status not in CASE_STATUSES and status != STATUS_KEEP:
         raise ValueError("invalid status")
+    if status == STATUS_KEEP and keep_team:
+        raise ValueError("nothing to change (status and team are both kept)")
     if not keep_team and assigned_team and assigned_team not in CASE_TEAMS:
         raise ValueError("invalid assigned_team")
     ack_in, res_in = _norm_dt(acknowledged_at), _norm_dt(resolved_at)
