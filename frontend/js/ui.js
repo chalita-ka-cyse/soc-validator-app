@@ -11,44 +11,44 @@ function updateVerdictBadges(verdict, needsReview) {
     if (!badgeTP || !badgeFP) return;
 
     if (verdict === 'True Positive') {
-        badgeTP.className = "p-3 rounded-lg bg-red-950/80 border-2 border-red-500 text-left transition-all duration-300 shadow-[0_0_15px_rgba(239,68,68,0.3)] opacity-100";
+        badgeTP.className = "vcard vcard-tp";
         badgeTP.querySelector('div').className = "text-sm font-bold text-red-400 flex items-center gap-1.5";
         badgeTP.querySelector('span').className = "w-2 h-2 rounded-full bg-red-500 animate-pulse";
 
-        badgeFP.className = "p-3 rounded-lg bg-slate-900/40 border border-slate-800 opacity-30 text-left transition-all duration-300 pointer-events-none";
+        badgeFP.className = "vcard vcard-off";
         badgeFP.querySelector('div').className = "text-sm font-bold text-slate-400 flex items-center gap-1.5";
         badgeFP.querySelector('span').className = "w-2 h-2 rounded-full bg-slate-600";
 
         if (badgeStateText) {
             badgeStateText.innerText = "THREAT DETECTED";
-            badgeStateText.className = "text-xs font-mono text-red-400 bg-red-950/80 px-2 py-0.5 rounded border border-red-800 font-bold";
+            badgeStateText.className = "vchip vchip-tp text-xs font-mono text-red-400 font-bold";
         }
     } else if (verdict === 'False Positive') {
-        badgeFP.className = "p-3 rounded-lg bg-emerald-950/80 border-2 border-emerald-500 text-left transition-all duration-300 shadow-[0_0_15px_rgba(16,185,129,0.3)] opacity-100";
+        badgeFP.className = "vcard vcard-fp";
         badgeFP.querySelector('div').className = "text-sm font-bold text-emerald-400 flex items-center gap-1.5";
         badgeFP.querySelector('span').className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
 
-        badgeTP.className = "p-3 rounded-lg bg-slate-900/40 border border-slate-800 opacity-30 text-left transition-all duration-300 pointer-events-none";
+        badgeTP.className = "vcard vcard-off";
         badgeTP.querySelector('div').className = "text-sm font-bold text-slate-400 flex items-center gap-1.5";
         badgeTP.querySelector('span').className = "w-2 h-2 rounded-full bg-slate-600";
 
         if (badgeStateText) {
             badgeStateText.innerText = "CLEAN / BENIGN";
-            badgeStateText.className = "text-xs font-mono text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800 font-bold";
+            badgeStateText.className = "vchip vchip-fp text-xs font-mono text-emerald-400 font-bold";
         }
         // FP เบื้องต้นแต่ระบบติดธงให้ตรวจซ้ำ: ไม่แสดงสีเขียว "สะอาด" ให้เป็นสีเหลือง "รอตรวจสอบ"
         if (needsReview) {
-            badgeFP.className = "p-3 rounded-lg bg-amber-950/80 border-2 border-amber-800/70 text-left transition-all duration-300 opacity-100";
+            badgeFP.className = "vcard vcard-rev";
             badgeFP.querySelector('div').className = "text-sm font-bold text-amber-400 flex items-center gap-1.5";
             badgeFP.querySelector('span').className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
             if (badgeStateText) {
                 badgeStateText.innerText = "รอตรวจสอบ";
-                badgeStateText.className = "text-xs font-mono text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800/60 font-bold";
+                badgeStateText.className = "vchip vchip-rev text-xs font-mono text-amber-400 font-bold";
             }
         }
     } else {
-        badgeTP.className = "p-3 rounded-lg bg-slate-900/60 border border-slate-800 opacity-40 text-left transition-all duration-300 pointer-events-none";
-        badgeFP.className = "p-3 rounded-lg bg-slate-900/60 border border-slate-800 opacity-40 text-left transition-all duration-300 pointer-events-none";
+        badgeTP.className = "vcard vcard-off";
+        badgeFP.className = "vcard vcard-off";
         // คืนสีตัวหนังสือและจุดข้างในเป็นสีเทา (ไม่ให้ค้างสีเขียว/แดง และจุดกะพริบของเคสก่อนหน้า)
         [badgeTP, badgeFP].forEach(b => {
             const label = b.querySelector('div');
@@ -58,7 +58,7 @@ function updateVerdictBadges(verdict, needsReview) {
         });
         if (badgeStateText) {
             badgeStateText.innerText = "Awaiting Log";
-            badgeStateText.className = "text-xs font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800";
+            badgeStateText.className = "vchip vchip-off text-xs font-mono text-slate-400";
         }
     }
 }

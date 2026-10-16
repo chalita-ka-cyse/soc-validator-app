@@ -132,7 +132,7 @@
                             <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span> AI Verdict Status
                         </span>
                         <span id="badgeStateText"
-                            class="text-xs font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                            class="vchip vchip-off text-xs font-mono text-slate-400">
                             Awaiting Log
                         </span>
                     </div>
@@ -140,7 +140,7 @@
                     <div class="grid grid-cols-2 gap-3">
                         <!-- True Positive Badge -->
                         <div id="badgeTP"
-                            class="p-3 rounded-lg bg-slate-900/60 border border-slate-800 opacity-40 transition-all duration-300 pointer-events-none">
+                            class="vcard vcard-off">
                             <div class="text-sm font-bold text-slate-400 flex items-center gap-1.5">
                                 <span class="w-2 h-2 rounded-full bg-slate-600"></span> True Positive
                             </div>
@@ -149,7 +149,7 @@
 
                         <!-- False Positive Badge -->
                         <div id="badgeFP"
-                            class="p-3 rounded-lg bg-slate-900/60 border border-slate-800 opacity-40 transition-all duration-300 pointer-events-none">
+                            class="vcard vcard-off">
                             <div class="text-sm font-bold text-slate-400 flex items-center gap-1.5">
                                 <span class="w-2 h-2 rounded-full bg-slate-600"></span> False Positive
                             </div>
@@ -924,7 +924,7 @@
                         class="text-sky-400 text-sm font-mono"></span></h3>
                 <button onclick="closeCaseDetail()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
-            <div id="caseDetailBody" class="px-6 pb-6"></div>
+            <div id="caseDetailBody" class="px-6 pt-4 pb-6"></div>
         </div>
     </div>
 

@@ -868,14 +868,16 @@ def main():
         # ตัวหนังสือสีตัวใหญ่ของธีมสว่าง (ตัวเลขในการ์ด หัวข้อ) ต้องมีคอนทราสต์ >= 3:1 (เกณฑ์ WCAG ของตัวใหญ่) บนขาวและพื้นการ์ดสีอ่อน
         large_colors = re.findall(r":is\([^)]*text-4xl\) :is\([^)]*\) \{ color: (#[0-9a-fA-F]{6}); \}", theme_css)
         card_tints = ["#ffffff", "#f0f9ff", "#ecfdf5", "#fef2f2", "#fffbeb", "#fff7ed", "#fefce8"]   # พื้นการ์ดอ่อน (เฉด 50) ของแต่ละสี
+        # สีที่เจ้าของโปรเจกต์เลือกเองแม้คอนทราสต์ต่ำกว่าเกณฑ์ (16 ต.ค. 2026: เหลือง Tuscan Sun ของกลุ่มเหลือง/อำพัน เจ้าของดูหน้าจริงแล้วยืนยันว่าอ่านได้)
+        owner_ok = {"#f1a805"}
         weak = sorted({f"{c} ({min(_ratio(c, t) for t in card_tints):.1f})" for c in large_colors
-                       if min(_ratio(c, t) for t in card_tints) < 3.0})
+                       if c.lower() not in owner_ok and min(_ratio(c, t) for t in card_tints) < 3.0})
         check("ธีม Light: ตัวหนังสือสีตัวใหญ่ (ตัวเลข/หัวข้อการ์ด) มีคอนทราสต์ >= 3:1", len(large_colors) >= 5 and not weak,
               f"พบกฎ {len(large_colors)} ข้อ ต่ำกว่าเกณฑ์: {weak}")
 
         # ตัวหนังสือสีตัวเล็ก (text-*-400 ในธีมสว่าง) ต้องอ่านชัดบนการ์ดสีขาว >= 4.5:1 และการ์ดสีขาวต้องไม่ถูกใส่พื้นสี
         small_colors = re.findall(r"html\.light \.text-\w+-400 \{ color: (#[0-9a-fA-F]{6}); \}", theme_css)
-        weak_small = sorted({f"{c} ({_ratio(c, '#ffffff'):.1f})" for c in small_colors if _ratio(c, "#ffffff") < 4.5})
+        weak_small = sorted({f"{c} ({_ratio(c, '#ffffff'):.1f})" for c in small_colors if c.lower() not in owner_ok and _ratio(c, "#ffffff") < 4.5})
         check("ธีม Light: ตัวหนังสือสีตัวเล็กสดแต่อ่านชัดบนการ์ดขาว (>= 4.5:1) และการ์ดกรอบสีใช้พื้นขาว",
               len(small_colors) >= 5 and not weak_small and ".cyber-panel.border-" not in theme_css,
               f"พบกฎ {len(small_colors)} ข้อ ต่ำกว่าเกณฑ์: {weak_small}")

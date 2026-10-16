@@ -198,9 +198,11 @@ html body button[class*="bg-emerald-"] { --b-bg: rgba(52, 211, 153, 0.14); --b-b
 html body button[class*="bg-amber-"] { --b-bg: rgba(251, 191, 36, 0.12); --b-bgh: rgba(251, 191, 36, 0.24); --b-bd: rgba(252, 211, 77, 0.36); }
 html body button[class*="bg-red-"] { --b-bg: rgba(248, 113, 113, 0.14); --b-bgh: rgba(248, 113, 113, 0.26); --b-bd: rgba(252, 165, 165, 0.38); }
 html.light body button:is([class*="bg-sky-600"], .glow-button) { --b-bg: rgba(2, 132, 199, 0.14); --b-bgh: rgba(2, 132, 199, 0.24); --b-bd: rgba(2, 132, 199, 0.45); }
+/* ธีมสว่าง: ปุ่มหลักพื้นฟ้าจางแล้ว ตัวหนังสือขาวมองไม่ชัด ใช้ฟ้าเข้ม (คอนทราสต์ > 7:1) */
+html.light body button:is([class*="bg-sky-600"], .glow-button).text-white { color: #075985; }
 html.light body button:is([class*="bg-sky-9"]) { --b-bg: rgba(2, 132, 199, 0.08); --b-bgh: rgba(2, 132, 199, 0.16); --b-bd: rgba(2, 132, 199, 0.30); }
 html.light body button[class*="bg-emerald-"] { --b-bg: rgba(5, 150, 105, 0.12); --b-bgh: rgba(5, 150, 105, 0.22); --b-bd: rgba(5, 150, 105, 0.38); }
-html.light body button[class*="bg-amber-"] { --b-bg: rgba(217, 119, 6, 0.12); --b-bgh: rgba(217, 119, 6, 0.22); --b-bd: rgba(217, 119, 6, 0.38); }
+html.light body button[class*="bg-amber-"] { --b-bg: rgba(241, 168, 5, 0.14); --b-bgh: rgba(241, 168, 5, 0.24); --b-bd: rgba(241, 168, 5, 0.50); }
 html.light body button[class*="bg-red-"] { --b-bg: rgba(220, 38, 38, 0.10); --b-bgh: rgba(220, 38, 38, 0.20); --b-bd: rgba(220, 38, 38, 0.36); }
 
 /* ความสูงมาตรฐานของปุ่ม + ช่องกรอก/ตัวกรอง (แก้ที่ --ctl-h ที่เดียว) ปุ่มในตารางเตี้ยกว่า (--ctl-h-sm) ไม่ให้แถวตารางสูงเกิน
@@ -230,18 +232,48 @@ html body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]
 }
 html body textarea { border-radius: 14px; }
 
+/* ---------- GLASS VERDICT CARDS (การ์ด True Positive / False Positive + ป้ายสถานะ ใน Tab 1) ----------
+   ui.js (updateVerdictBadges) สลับคลาส vcard-tp / vcard-fp / vcard-rev (รอตรวจสอบ) / vcard-off ; สีหลักอยู่ที่ --vc (r g b) ของแต่ละแบบ */
+.vcard { --vc: 148 163 184; padding: 0.75rem; text-align: left; border-radius: 16px;
+    border: 1px solid rgb(var(--vc) / 0.50); background: rgb(var(--vc) / 0.16);
+    box-shadow: 0 0 24px rgb(var(--vc) / 0.20), inset 0 1px 0 var(--glass-hi);
+    -webkit-backdrop-filter: blur(12px) saturate(150%); backdrop-filter: blur(12px) saturate(150%);
+    transition: background .3s, border-color .3s, box-shadow .3s, opacity .3s; }
+.vcard-tp  { --vc: 248 113 113; }
+.vcard-fp  { --vc: 52 211 153; }
+.vcard-rev { --vc: 251 191 36; }
+.vcard-off { background: var(--glass-inset); border-color: var(--glass-line); box-shadow: none; opacity: 0.4; pointer-events: none; }
+.vchip { --vc: 148 163 184; padding: 0.125rem 0.625rem; border-radius: 999px;
+    border: 1px solid rgb(var(--vc) / 0.45); background: rgb(var(--vc) / 0.14); }
+.vchip-tp  { --vc: 248 113 113; }
+.vchip-fp  { --vc: 52 211 153; }
+.vchip-rev { --vc: 251 191 36; }
+.vchip-off { background: var(--glass-inset); border-color: var(--glass-line); }
+html.light .vcard { background: rgb(var(--vc) / 0.10); border-color: rgb(var(--vc) / 0.55); box-shadow: 0 4px 18px rgb(var(--vc) / 0.16), inset 0 1px 0 var(--glass-hi); }
+html.light .vcard-tp  { --vc: 220 38 38; }
+html.light .vcard-fp  { --vc: 5 150 105; }
+html.light .vcard-rev { --vc: 241 168 5; }
+html.light .vchip-tp  { --vc: 220 38 38; }
+html.light .vchip-fp  { --vc: 5 150 105; }
+html.light .vchip-rev { --vc: 241 168 5; }
+html.light .vcard-off { background: var(--glass-inset); border-color: var(--glass-line); box-shadow: none; }
+
 /* (ขนาดตัวอักษรของทั้งแอปย้ายไปอยู่ใน css/typography.css แล้ว) */
 
 /* ---------- สีกลาง (ตัวแปร ใช้ทั้ง Dark และ Light) ---------- */
 html .bg-\[\#030509\] { background-color: var(--glass-field); }
-html .bg-\[\#0b0f19\] {
-    background-color: var(--glass-modal);
+html .bg-\[\#0b0f19\] { background-color: var(--glass-modal); }
+/* กล่อง popup (เฉพาะกล่องใหญ่ ไม่รวมแถบหัวที่ sticky ข้างใน) */
+html .bg-\[\#0b0f19\].rounded-xl {
     border-color: var(--glass-border);
     border-radius: 24px;
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--glass-hi);
     -webkit-backdrop-filter: blur(28px) saturate(170%);
     backdrop-filter: blur(28px) saturate(170%);
+    scrollbar-width: thin;
+    scrollbar-color: var(--glass-line) transparent;
 }
+html .bg-\[\#0b0f19\].sticky { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 html .bg-black\/70 { background-color: var(--overlay); }
 html .bg-slate-600 { background-color: var(--s600); }
 html .bg-slate-800 { background-color: var(--s800); }
@@ -331,8 +363,8 @@ html.light .hover\:bg-sky-800:hover { background-color: #bae6fd; }
 html.light .hover\:bg-sky-900:hover { background-color: #bae6fd; }
 html.light .hover\:text-sky-300:hover { color: #0369a1; }
 html.light .text-amber-100 { color: #92400e; }
-html.light .text-amber-300 { color: #b45309; }
-html.light .text-amber-400 { color: #af6005; }
+html.light .text-amber-300 { color: #f1a805; }
+html.light .text-amber-400 { color: #f1a805; }
 html.light .text-emerald-100 { color: #065f46; }
 html.light .text-emerald-200 { color: #065f46; }
 html.light .text-emerald-300 { color: #047857; }
@@ -348,7 +380,7 @@ html.light .text-rose-400 { color: #e11d48; }
 html.light .text-sky-200 { color: #075985; }
 html.light .text-sky-300 { color: #0369a1; }
 html.light .text-sky-400 { color: #027ab8; }
-html.light .text-yellow-400 { color: #9d6b03; }
+html.light .text-yellow-400 { color: #f1a805; }
 
 /* ---------- LIGHT: ตัวเลข/หัวข้อตัวใหญ่ ใช้เฉดสดขึ้น (ตัวเล็กยังเข้มเพื่อให้อ่านชัด) ---------- */
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-sky-300, .text-sky-400),
@@ -358,11 +390,11 @@ html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-em
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-red-300, .text-red-400),
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-red-300, .text-red-400) { color: #dc2626; }
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-amber-300, .text-amber-400),
-html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-amber-300, .text-amber-400) { color: #c96a05; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-amber-300, .text-amber-400) { color: #f1a805; }
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-orange-300, .text-orange-400, .text-orange-400\/90),
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-orange-300, .text-orange-400, .text-orange-400\/90) { color: #ea580c; }
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-yellow-400),
-html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-yellow-400) { color: #b38300; }
+html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-yellow-400) { color: #f1a805; }
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl):is(.text-rose-400),
 html.light :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) :is(.text-rose-400) { color: #e11d48; }
 
@@ -386,8 +418,8 @@ html .cyber-panel.acc-purple { border-left: 4px solid #9b92d4; }
 html.light .cyber-panel.acc-sky    { border-left-color: #0284c7; }
 html.light .cyber-panel.acc-red    { border-left-color: #dc2626; }
 html.light .cyber-panel.acc-orange { border-left-color: #ea580c; }
-html.light .cyber-panel.acc-yellow { border-left-color: #b38300; }
-html.light .cyber-panel.acc-amber  { border-left-color: #c96a05; }
+html.light .cyber-panel.acc-yellow { border-left-color: #f1a805; }
+html.light .cyber-panel.acc-amber  { border-left-color: #f1a805; }
 html.light .cyber-panel.acc-green  { border-left-color: #059669; }
 html.light .cyber-panel.acc-purple { border-left-color: #7a70ba; }
 /* กรอบการ์ดรายละเอียดแยก Severity (Tab Executive) ธีมมืดให้เป็นสีตามระดับเหมือนธีมสว่าง (ธีมสว่างมีกฎ border-*-800 อยู่แล้ว) */
@@ -403,7 +435,7 @@ html .dash-acc-red     { border-left-color: #f87171; }
 html .dash-acc-sky     { border-left-color: #38bdf8; }
 html .dash-acc-emerald { border-left-color: #34d399; }
 html .dash-card-white  { border-left-color: #f1f5f9; }
-html.light .dash-acc-amber   { border-left-color: #c96a05; }
+html.light .dash-acc-amber   { border-left-color: #f1a805; }
 html.light .dash-acc-red     { border-left-color: #dc2626; }
 html.light .dash-acc-sky     { border-left-color: #0284c7; }
 html.light .dash-acc-emerald { border-left-color: #059669; }
