@@ -559,7 +559,28 @@ def main():
           s2["mitre_tactic"] == "Credential Access" and s2["mitre_technique"].startswith("T1110")
           and s1["mitre_tactic"] == "Persistence" and s1["mitre_technique"].startswith("T1053.005")
           and s3["mitre_tactic"] == "Initial Access" and s3["mitre_technique"] == "N/A")
-    bad_shapes = [None, [], {"analysis": "", "recommendations": ["a"]}, {"analysis": "x", "recommendations": "not a list"}, {"analysis": "x", "recommendations": []}]
+    # --- ตาราง MITRE ในเครื่อง: อ่านช่อง MITRE ของ vendor ก่อนกฎคำค้น, ตรวจรหัสที่ AI ตอบ, ธง DC จากชื่อเครื่อง ---
+    from backend.mitre_ref import vendor_mitre, technique_exists
+    from backend.internal_policy import is_domain_controller
+    check("MITRE ref: ตาราง ATT&CK ในเครื่องโหลดได้และมีรหัสพื้นฐาน", technique_exists("T1110") and technique_exists("T1558") and technique_exists("T1053.005"))
+    vm = vendor_mitre("MITRE Tactic credential-access\nMITRE Technique Steal or Forge Kerberos Tickets\nAccount Name x")
+    check("MITRE ref: ชื่อ technique ของ vendor แปลงเป็นรหัสได้ + tactic ตรงกัน",
+          vm == ("Credential Access", "T1558 - Steal or Forge Kerberos Tickets"), str(vm))
+    check("MITRE ref: ไม่มีช่อง/ชื่อไม่รู้จัก = None (ใช้กฎเดิม)",
+          vendor_mitre("Policy Name x") is None and vendor_mitre("MITRE Technique Some Made Up Thing") is None)
+    s4 = sanitize_ai_result({**good, "mitre_technique": "T9999 - Not Real"}, "Initial Access", "N/A")
+    check("MITRE ref: รหัสที่ AI แต่งขึ้นและไม่มีใน ATT&CK ถูกปฏิเสธ", s4["mitre_technique"] == "N/A", s4["mitre_technique"])
+    r_k = loop.run_until_complete(process_log_analysis(
+        "Policy Name Potential Unpac-the-hash Attack Analytic\nSeverity Low\nMITRE Tactic credential-access\n"
+        "MITRE Technique Steal or Forge Kerberos Tickets\nAccount Name svc_x\nDevice Hostname AD9.example.local\nEvent ID 5136"))
+    check("MITRE: PDF ที่มีช่อง MITRE Technique ได้รหัสตาม vendor (ไม่ถูกคำว่า credential-access ดันเป็น T1110)",
+          r_k["mitre_technique"].startswith("T1558") and r_k["mitre_tactic"] == "Credential Access", r_k["mitre_technique"])
+    check("DC: FP บนเครื่อง AD/DC ติดธง needs_review แม้ log ไม่มีคำว่า Domain Controller",
+          r_k["verdict"] == "False Positive" and r_k["needs_review"] == 1 and "Domain Controller" in r_k["review_reasons"], r_k["review_reasons"])
+    check("DC: is_domain_controller จับ AD2/DC01/svr-dc-01 ไม่จับ svr-web01/pc1",
+          is_domain_controller("AD2.dtgsiam.local") and is_domain_controller("DC01") and is_domain_controller("svr-dc-01")
+          and not is_domain_controller("svr-web01") and not is_domain_controller("pc1"))
+    bad_shapes = [None, [], {"analysis": "", "recommendations": ["a"]},{"analysis": "x", "recommendations": "not a list"}, {"analysis": "x", "recommendations": []}]
     rejected = 0
     for shape in bad_shapes:
         try:

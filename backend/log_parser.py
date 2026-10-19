@@ -8,7 +8,8 @@ from datetime import datetime
 from typing import Dict, Any, Optional
 
 from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip
-from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset
+from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
+from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
 
 # 🎯 โหลด environment variables จากไฟล์ .env
 from dotenv import load_dotenv
@@ -99,7 +100,12 @@ def sanitize_ai_result(parsed, mapped_tactic: str, mapped_technique: str) -> dic
         if ai_tactic in MITRE_TACTICS:
             tactic = ai_tactic
         if MITRE_TECHNIQUE_RE.match(ai_tech):
-            technique = ai_tech
+            # รับเฉพาะรหัสที่มีจริงใน ATT&CK (ใช้ชื่อมาตรฐานจากตาราง) ถ้าไม่มีไฟล์ตารางให้ตรวจแค่รูปแบบเหมือนเดิม
+            canon = format_technique(re.match(r"T\d{4}(?:\.\d{3})?", ai_tech).group(0))
+            if canon:
+                technique = canon
+            elif not technique_exists("T1110"):
+                technique = ai_tech
     return {
         "analysis": analysis.strip()[:3000],
         "recommendations": recs,
@@ -112,12 +118,17 @@ def sanitize_ai_result(parsed, mapped_tactic: str, mapped_technique: str) -> dic
 async def generate_ai_analysis(payload: dict) -> dict:
     policy_info = SEVERITY_POLICY.get(payload['internal_severity'], SEVERITY_POLICY['Low'])
 
-    policy_text = f"{payload['policy_name']} {payload.get('raw_log', '')}".lower()
-    
+    # ค้นเฉพาะชื่อ policy (เดิมค้นทั้ง log ทำให้บรรทัด "MITRE Tactic credential-access" ของ vendor ดันทุกเคสเป็น T1110)
+    policy_text = str(payload['policy_name']).lower()
+
     mapped_tactic = "Initial Access"
     mapped_technique = "N/A"
 
-    if any(k in policy_text for k in ["credential", "dumper", "lsass", "mimikatz", "brute force", "password reset", "login attempt", "failed ssh"]):
+    # ช่อง MITRE ที่ vendor ใส่ในรายงานเชื่อถือกว่ากฎคำค้น (แปลงชื่อ technique เป็นรหัสด้วยตาราง ATT&CK ในเครื่อง)
+    vendor_map = vendor_mitre(payload.get('raw_log', ''))
+    if vendor_map:
+        mapped_tactic, mapped_technique = vendor_map
+    elif any(k in policy_text for k in ["credential", "dumper", "lsass", "mimikatz", "brute force", "password reset", "login attempt", "failed ssh"]):
         mapped_tactic = "Credential Access"
         mapped_technique = "T1110 - Brute Force / Credential Stuffing"
     elif any(k in policy_text for k in ["powershell", "cmd", "script", "execution", "process create"]):
@@ -382,6 +393,8 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         review_reasons.append("Threat Intel พบ IP ที่ถูกรายงานว่าเป็นอันตราย แต่ชื่อ policy ไม่ตรงกฎ TP (ระบบตัดสิน FP) ตรวจซ้ำ")
     if verdict == "False Positive" and re.search(r"domain\s*controller", log_text, re.IGNORECASE):
         review_reasons.append("Log กล่าวถึง Domain Controller แต่ระบบตัดสินเป็น False Positive ตรวจซ้ำ")
+    elif verdict == "False Positive" and is_domain_controller(hostname):
+        review_reasons.append(f"เหตุการณ์เกิดบน Domain Controller ({hostname}) แต่ระบบตัดสินเป็น False Positive ตรวจซ้ำ")
 
     # 9. Calculate Internal Severity
     is_core_system = is_core_asset(hostname)

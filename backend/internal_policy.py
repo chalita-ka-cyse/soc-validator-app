@@ -41,9 +41,11 @@ SEVERITY_POLICY = {
 # =========================================================
 # 🏢 ASSET CRITICALITY  (แก้รายการนี้ให้ตรงกับเครือข่ายจริงของบริษัท)
 # =========================================================
-CORE_HOST_PATTERNS = [
+DC_HOST_PATTERNS = [
     r"^ad\d*([.\-_]|$)",            # Active Directory เช่น AD1.dtgsiam.local
     r"(^|[.\-_])dc\d*([.\-_]|$)",   # Domain Controller เช่น DC01, svr-dc-01
+]
+CORE_HOST_PATTERNS = DC_HOST_PATTERNS + [
     r"^svr-",                       # ชื่อเครื่องเซิร์ฟเวอร์ตามที่ทีมตั้ง (เดิมใช้อยู่)
 ]
 CORE_HOST_EXACT = set()             # เพิ่มชื่อเครื่องสำคัญแบบเต็ม เช่น {"erp-db01", "exchange01"}
@@ -61,6 +63,12 @@ def is_core_asset(hostname: str) -> bool:
     if h in {x.lower() for x in CORE_HOST_EXACT}:
         return True
     return any(re.search(p, h) for p in CORE_HOST_PATTERNS)
+
+
+def is_domain_controller(hostname: str) -> bool:
+    """ชื่อเครื่องเป็น Domain Controller / AD หรือไม่ (ใช้ติดธงตรวจซ้ำเมื่อ FP เกิดบนเครื่องพวกนี้)"""
+    h = (hostname or "").strip().lower()
+    return bool(h) and any(re.search(p, h) for p in DC_HOST_PATTERNS)
 
 
 # ผลกระทบต่อบริการที่ Analyst ยืนยัน -> ระดับความรุนแรงตามตารางที่ 1 ของระเบียบบริษัท
