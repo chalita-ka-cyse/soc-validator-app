@@ -77,7 +77,7 @@
   - ฟิลด์ที่แก้ได้ในหน้ารายละเอียดเคส (`INCIDENT_EDITABLE_FIELDS`: policy_name, vendor_severity, event_timestamp, hostname, account_name, log_source,
     source_address, destination_address) -> `update_incident_details()` จด `edited_fields` / `edited_at` / `original_values` (ค่าเดิมจาก PDF)
     ON CONFLICT ใช้ `_keep_if_edited()` คงค่าที่แก้ไว้ และแก้ vendor_severity/hostname จะคำนวณ internal_severity ใหม่ (`needs_review` ของเคสที่เคยแก้จะไม่ถูกตั้งกลับ)
-- สถานะเคส: `pending` (รอดำเนินการ) / `in_progress` / `closed` ทีม: `Security` / `Infra` / `Security / Infra`
+- สถานะเคส: `pending` (รอดำเนินการ) / `in_progress` / `closed` ทีม: `Security` / `Infra` / `Support` / `Security / Infra`
   กฎเวลา: pending ล้างเวลา, in_progress ตั้งเวลารับทราบ (ค่าที่ให้ > ค่าเดิม > เวลาปัจจุบัน), closed ตั้งเวลาปิดเพิ่ม และเวลาปิดห้ามก่อนเวลารับทราบ
   **เคสที่ปิดจากไฟล์ Export ของ vendor ไม่มีเวลารับทราบ/ปิด (NULL)** การคำนวณ SLA/MTTR ในอนาคตต้องข้ามเคสพวกนี้ (ห้ามสร้างเวลาปลอม)
 - `is_business_disrupted` เป็นคอลัมน์เดิมที่ไม่ใช้แล้ว (เป็น 0 ตลอด) เก็บไว้เพื่อความเข้ากันได้

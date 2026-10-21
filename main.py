@@ -137,7 +137,7 @@ async def override_verdict(payload: OverridePayload):
 class CaseStatusPayload(BaseModel):
     incident_id: str
     status: str                                # pending | in_progress | closed
-    assigned_team: Optional[str] = None        # Security | Infra | Security / Infra
+    assigned_team: Optional[str] = None        # Security | Infra | Support | Security / Infra
     acknowledged_at: Optional[str] = None      # YYYY-MM-DD HH:MM[:SS] (ว่าง = ใช้ค่าเดิมหรือเวลาปัจจุบัน)
     resolved_at: Optional[str] = None
 

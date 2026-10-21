@@ -551,17 +551,28 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     };
     const vNow = vStats(items);
     const vPrev = vStats(prevItems);
-    const vPctExtra = (n, nPrev, cls) => {
+    // ปัดเศษแบบรวมได้ 100% พอดี (TP + FP + อื่นๆ) กันตัวเลขสองการ์ดรวมกันไม่ครบ 100 (เช่น 0.9% + 99%)
+    const vShare = v => {
+        if (!v.total) return { tp: 0, fp: 0 };
+        const parts = [v.tp, v.fp, v.other].map(n => (n * 1000) / v.total);
+        const tenths = parts.map(Math.floor);
+        let left = 1000 - tenths.reduce((a, b) => a + b, 0);
+        parts.map((x, i) => [x - tenths[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { tenths[i]++; left--; } });
+        return { tp: tenths[0] / 10, fp: tenths[1] / 10 };
+    };
+    const sNow = vShare(vNow);
+    const sPrev = vShare(vPrev);
+    const vPctExtra = (key, cls) => {
         if (!vPrev.total) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
-        const d = Math.round((n / vNow.total) * 100) - Math.round((nPrev / vPrev.total) * 100);
-        return `<div class="text-xs ${cls} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${execPctText(nPrev, vPrev.total)}%)</div>`;
+        const d = Math.round((sNow[key] - sPrev[key]) * 10) / 10;
+        return `<div class="text-xs ${cls} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${sPrev[key]}%)</div>`;
     };
     const verdictKpis = vNow.total ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
-            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-red', `${execPctText(vNow.tp, vNow.total)}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
-                `<div class="text-xs text-slate-400 mt-1">${vNow.tp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.tp, vPrev.tp, 'text-red-400')}`)}
-            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-green', `${execPctText(vNow.fp, vNow.total)}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
-                `<div class="text-xs text-slate-400 mt-1">${vNow.fp} จาก ${vNow.total} Ticket</div>${vPctExtra(vNow.fp, vPrev.fp, 'text-emerald-400')}`)}
+            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-red', `${sNow.tp}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
+                `<div class="text-xs text-slate-400 mt-1">${vNow.tp} จาก ${vNow.total} Ticket</div>${vPctExtra('tp', 'text-red-400')}`)}
+            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-green', `${sNow.fp}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
+                `<div class="text-xs text-slate-400 mt-1">${vNow.fp} จาก ${vNow.total} Ticket</div>${vPctExtra('fp', 'text-emerald-400')}`)}
         </div>` : '';
 
     const unknownNote = unknownSev > 0
