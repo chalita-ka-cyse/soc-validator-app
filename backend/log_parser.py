@@ -10,6 +10,7 @@ from typing import Dict, Any, Optional
 from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
 from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
+from backend.log_source_ref import log_source_type
 
 # 🎯 โหลด environment variables จากไฟล์ .env
 from dotenv import load_dotenv
@@ -161,6 +162,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
     - ห้ามอ้างว่าได้ตรวจสอบกับ VirusTotal, AbuseIPDB หรือแหล่งข่าวกรองอื่น เว้นแต่ Threat Intel Status เป็น ok
     - ห้ามเดาข้อเท็จจริงที่ไม่มีใน log ถ้าข้อมูลไม่พอ (เช่น ไม่มี hostname หรือไม่มี IP) ให้ระบุตรง ๆ ว่าข้อมูลไม่เพียงพอ และห้ามสรุปว่าปลอดภัย
     - ใช้เฉพาะภาษาไทยและอังกฤษเท่านั้น ห้ามมีตัวอักษรภาษาอื่น (เช่น จีน ญี่ปุ่น เกาหลี) ทั้งใน analysis และ recommendations
+    - ถ้ามีบรรทัด Log Source พร้อมชนิด (เช่น Firewall, Microsoft Windows, Cloud Application Audit) ให้ใช้ชนิดนั้นเป็นบริบทว่า log มาจากระบบประเภทใด
+      และวิเคราะห์ให้เหมาะกับชนิดนั้น (เช่น Firewall = ดู traffic/การอนุญาต-บล็อก, Windows/AD = ดู logon/บัญชี/สิทธิ์) ห้ามเดาชนิดของ Log Source ที่ไม่มีระบุ
     - ถ้าคำอธิบายจาก vendor ระบุผลกระทบรุนแรงหรือขัดกับผลเบื้องต้น ให้ระบุความขัดแย้งนั้น และตั้งค่า conflicts_with_verdict เป็น true
 
     ตอบกลับเป็น JSON เท่านั้น (ห้ามมี Markdown หรือคำอื่น):
@@ -183,12 +186,16 @@ async def generate_ai_analysis(payload: dict) -> dict:
         account_lines += f"- บัญชีผู้ดำเนินการ (Source Username): {_prompt_text(payload['actor_account'], 200)}\n"
     if payload.get("group_name"):
         account_lines += f"- กลุ่ม (Groupname): {_prompt_text(payload['group_name'], 200)}\n"
+    src_line = ""
+    if payload.get("log_source") and str(payload["log_source"]).strip() not in ("", "N/A", "Unknown"):
+        src_type = log_source_type(payload["log_source"])
+        src_line = f"- Log Source: {_prompt_text(payload['log_source'], 100)}" + (f" (ชนิด: {src_type[1]})" if src_type else " (ไม่อยู่ในตารางชนิด Log Source)") + "\n"
     user_prompt = f"""วิเคราะห์เคสต่อไปนี้ (ข้อมูลทั้งหมดอยู่ในบล็อก <log_data>):
 <log_data>
 - Incident ID: {_prompt_text(payload['incident_id'], 80)}
 - Policy Name: {_prompt_text(payload['policy_name'], 200)}
 - Event Details/Description: {_prompt_text(payload.get('detailed_desc', 'N/A'), 1200)}
-- Hostname: {_prompt_text(payload['hostname'], 200)}
+{src_line}- Hostname: {_prompt_text(payload['hostname'], 200)}
 - User: {_prompt_text(payload['username'], 200)}
 {account_lines}- Verdict (ผลเบื้องต้นจากกฎของระบบ ไม่ใช่การยืนยันขั้นสุดท้าย): {_prompt_text(payload['verdict'], 40)}
 - Vendor Severity: {_prompt_text(payload['vendor_severity'], 40)}
@@ -539,6 +546,7 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "incident_id": incident_id,
         "policy_name": policy_name,
         "hostname": hostname,
+        "log_source": log_source,
         "username": account_name,
         "target_accounts": target_accounts,
         "actor_account": actor_account,

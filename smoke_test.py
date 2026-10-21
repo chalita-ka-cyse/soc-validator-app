@@ -86,10 +86,12 @@ httpx.AsyncClient.post = _fake_post
 httpx.AsyncClient.get = _fake_get
 
 failures = 0
+total_checks = 0
 
 
 def check(name, cond, detail=""):
-    global failures
+    global failures, total_checks
+    total_checks += 1
     if not cond:
         failures += 1
     print(f"{'✅' if cond else '❌'} {name}" + (f"  ->  {detail}" if detail and not cond else ""))
@@ -916,6 +918,25 @@ def main():
           r_nokey.get("ai_status") == "skipped" and r_nokey.get("needs_review") == 1 and "ข้ามการเรียก AI" in r_nokey.get("review_reasons", ""),
           f"{r_nokey.get('ai_status')} / {r_nokey.get('review_reasons')}")
 
+    # --- ตารางชนิด Log Source: จับคู่ชื่อ (ไม่สนตัวพิมพ์/คำนำหน้า DTGO_) และส่งเข้า prompt ของ AI ---
+    from backend.log_source_ref import log_source_type as _lst
+    check("Log Source: จับคู่ชนิดได้ (DTGO_Microsoft_AD -> Windows, huawei_fiwall_traffic -> Firewall, O365_Exchange -> Cloud Audit) และชื่อที่ไม่รู้จัก = None",
+          (_lst("DTGO_Microsoft_AD") or ("", ""))[1] == "Microsoft Windows" and (_lst("huawei_fiwall_traffic") or ("", ""))[1] == "Firewall"
+          and (_lst("O365_Exchange") or ("", ""))[1] == "Cloud Application Audit" and _lst("DTGO_Unknown_Thing") is None and _lst("") is None)
+    _sent_prompts = []
+    async def _capture(self, url, **kw):
+        _sent_prompts.append(json.dumps(kw.get("json", {}), ensure_ascii=False))
+        raise httpx.ConnectError("test")
+    try:
+        _lpm.OPENROUTER_API_KEY = "test-key"
+        asyncio.sleep = _no_sleep
+        httpx.AsyncClient.post = _capture
+        loop.run_until_complete(_lpm.generate_ai_analysis(dict(_ai_payload, log_source="DTGO_Huawei_FW")))
+    finally:
+        _lpm.OPENROUTER_API_KEY = _saved_ai_key
+        httpx.AsyncClient.post, asyncio.sleep = _post_before, _sleep_before
+    check("Log Source: ชื่อและชนิดถูกใส่ใน prompt ที่ส่งให้ AI", bool(_sent_prompts) and "DTGO_Huawei_FW" in _sent_prompts[0] and "Firewall" in _sent_prompts[0])
+
     # --- ต้นทุน AI: ขอ usage จาก OpenRouter, เก็บต้นทุน/token/โมเดล, ล้ม/ข้าม = 0, วิเคราะห์ซ้ำสะสมในแถวเดียว ---
     check("AI cost: คำขอ OpenRouter ขอ usage (ต้นทุนจริง) กลับมาด้วย",
           ((_LAST_POST.get("json") or {}).get("usage") or {}).get("include") is True, str(_LAST_POST.get("json", {}).get("usage")))
@@ -1410,7 +1431,7 @@ def main():
     else:
         print("ℹ️ ข้ามการตรวจค่า git (ไม่พบโฟลเดอร์ .git)")
 
-    print("\n" + ("🎉 ผ่านทุกข้อ ชุดไฟล์เข้ากันครบ" if failures == 0 else f"⚠️ ไม่ผ่าน {failures} ข้อ"))
+    print("\n" + (f"🎉 ผ่านทุกข้อ ({total_checks}/{total_checks}) ชุดไฟล์เข้ากันครบ" if failures == 0 else f"⚠️ ไม่ผ่าน {failures} จาก {total_checks} ข้อ"))
     sys.exit(1 if failures else 0)
 
 
