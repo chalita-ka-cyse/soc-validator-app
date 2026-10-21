@@ -107,7 +107,7 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
 
     # --- ยังไม่ล็อกอิน: ทุก endpoint ที่แตะข้อมูลต้องตอบ 401 ---
     anon = TestClient(app_main.app)
-    probes = [("get", "/incidents"), ("get", "/incidents/DTGO-INC-900001"), ("put", "/case-status"), ("put", "/case-status/bulk"),
+    probes = [("get", "/incidents"), ("get", "/incidents/DTGO-INC-900001"), ("put", "/case-status"), ("put", "/case-status/bulk"), ("put", "/review-clear/bulk"),
               ("put", "/override-verdict"), ("put", "/incidents/DTGO-INC-900001/details"), ("post", "/parse-and-validate"),
               ("post", "/upload-file"), ("post", "/export/incidents"), ("post", "/ip-check"), ("get", "/system-status"),
               ("get", "/dashboard-notes"), ("put", "/dashboard-notes"), ("get", "/executive-notes/2026-09"),
@@ -519,6 +519,22 @@ def main():
           f"{j.status_code} {j.text[:100]}")
     check("bulk: รายการว่าง -> 400", bulk([], "closed").status_code == 400)
     check("bulk: สถานะแปลก -> 400", bulk([a], "done").status_code == 400)
+
+    # --- ปลดธงรอตรวจสอบหลายเคส ---
+    _c = db.get_connection()
+    _c.execute("UPDATE vendor_incidents SET needs_review = 1, review_reasons = 'ทดสอบธง' WHERE incident_id IN (?, ?);", (a, b))
+    _c.commit(); _c.close()
+    j = client.put("/api/v1/review-clear/bulk", json={"incident_ids": [a, b, "DTGO-INC-NOPE"]})
+    jb = j.json() if j.status_code == 200 else {}
+    ra, rb = db.get_incident_by_id(a), db.get_incident_by_id(b)
+    check("review-clear/bulk: ปลดธงหลายเคส จดผู้ตรวจ+เวลา เก็บเหตุผลเดิม และรายงานเคสที่ไม่พบ",
+          j.status_code == 200 and len(jb.get("updated", [])) == 2 and jb.get("missing") == ["DTGO-INC-NOPE"]
+          and not ra["needs_review"] and not rb["needs_review"] and ra["reviewed_by"] and ra["reviewed_at"]
+          and ra["review_reasons"] == "ทดสอบธง", j.text[:150])
+    j2 = client.put("/api/v1/review-clear/bulk", json={"incident_ids": [a]})
+    check("review-clear/bulk: เคสที่ไม่ติดธงอยู่แล้วถูกข้าม (ไม่เขียนทับผู้ตรวจ)",
+          j2.status_code == 200 and j2.json().get("already") == [a] and j2.json().get("updated") == [])
+    check("review-clear/bulk: รายการว่าง -> 400", client.put("/api/v1/review-clear/bulk", json={"incident_ids": []}).status_code == 400)
 
     # --- Analyst แก้รายละเอียดเคส ---
     cid = "DTGO-INC-900002"
@@ -1143,8 +1159,8 @@ def main():
         # ตัวกรองประเภทธงรอตรวจสอบใน History: ตัวเลือกใน HTML ต้องมีตัวจัดการใน history.js ครบ
         hist_js = open(os.path.join(fe, "js", "history.js"), encoding="utf-8").read()
         _review_opts = re.findall(r'<option value="(REVIEW\w*)"', html)
-        check("History: ตัวกรองรอตรวจสอบแยกประเภท (ความเสี่ยง / ข้อมูลไม่ครบ / Excel) มีตัวเลือกใน HTML และมีโค้ดกรองใน history.js ครบ",
-              set(_review_opts) == {"REVIEW", "REVIEW_RISK", "REVIEW_DATA", "REVIEW_EXCEL"} and "function reviewKindOf" in hist_js
+        check("History: ตัวกรองรอตรวจสอบแยกประเภท (ความเสี่ยง / ข้อมูลไม่ครบ / Excel / AI ล้มเหลว) มีตัวเลือกใน HTML และมีโค้ดกรองใน history.js ครบ",
+              set(_review_opts) == {"REVIEW", "REVIEW_RISK", "REVIEW_DATA", "REVIEW_EXCEL", "REVIEW_AI"} and "function reviewKindOf" in hist_js
               and all(f"reviewVal === '{o}'" in hist_js for o in _review_opts) and all(f"{o}:" in hist_js for o in _review_opts),
               f"ตัวเลือก: {_review_opts}")
         # ลำดับโหลดสคริปต์/CSS ต้องตรงกับที่เขียนไว้ใน CLAUDE.md (ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน สลับลำดับแล้วโหลดไม่ขึ้น)

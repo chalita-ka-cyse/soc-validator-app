@@ -12,17 +12,20 @@ const selectedCaseIds = new Set(); // incident_id ที่ติ๊กเลื
 // แยกประเภทของ Ticket ที่ติดธงรอตรวจสอบ จากข้อความเหตุผล (review_reasons) เพื่อให้กรองดูเฉพาะที่ควรดูก่อนได้ (ไม่ต้องเปลี่ยนฐานข้อมูล ใช้ได้กับ Ticket เดิมทันที)
 //   risk  = ความเสี่ยง: IP อันตราย / เกิดบน Domain Controller / vendor ประเมินสูงแต่ระบบตัดสิน FP / AI เห็นว่าขัดกับผลตัดสิน (ควรดูก่อน)
 //   excel = นำเข้าจาก Excel ของ vendor (ไม่มี log ดิบ ตรวจรายละเอียดจากต้นฉบับไม่ได้)
-//   data  = ข้อมูลไม่ครบ/อ่านไม่ได้ เช่น ไม่พบชื่อเครื่อง, ไม่พบ Severity/เวลา, อ่านรูปผิดปกติ, Threat Intel/AI ทำงานไม่สำเร็จ
-// ลำดับ: ถ้ามีเหตุผลด้านความเสี่ยงให้นับเป็น risk ก่อน ไม่งั้นถ้ามาจาก Excel เป็น excel ที่เหลือเป็น data (เหตุผลใหม่ที่ไม่รู้จักจึงไม่หายไป)
+//   ai    = AI ทำงานไม่สำเร็จ/ถูกข้าม (ใช้ข้อความสำรองแทนคำวิเคราะห์ ควรวิเคราะห์ซ้ำเมื่อ AI กลับมาใช้ได้)
+//   data  = ข้อมูลไม่ครบ/อ่านไม่ได้ เช่น ไม่พบชื่อเครื่อง, ไม่พบ Severity/เวลา, อ่านรูปผิดปกติ, Threat Intel ทำงานไม่สำเร็จ
+// ลำดับ: ถ้ามีเหตุผลด้านความเสี่ยงให้นับเป็น risk ก่อน ไม่งั้นถ้ามาจาก Excel เป็น excel ไม่งั้นถ้า AI ล้มเหลวเป็น ai ที่เหลือเป็น data (เหตุผลใหม่ที่ไม่รู้จักจึงไม่หายไป)
 const REVIEW_RISK_PATTERNS = ['Threat Intel พบ IP', 'Domain Controller', 'Vendor ประเมิน', 'ขัดกับผลตัดสิน'];
+const REVIEW_AI_PATTERNS = ['AI วิเคราะห์ไม่สำเร็จ', 'ข้ามการเรียก AI'];
 function reviewKindOf(item) {
     if (!item || !item.needs_review) return '';
     const text = String(item.review_reasons || '');
     if (REVIEW_RISK_PATTERNS.some(p => text.includes(p))) return 'risk';
     if (text.includes('นำเข้าจาก Excel ของ vendor')) return 'excel';
+    if (REVIEW_AI_PATTERNS.some(p => text.includes(p))) return 'ai';
     return 'data';
 }
-const REVIEW_FILTER_TH = { REVIEW: 'เฉพาะ Ticket รอตรวจสอบ (ทุกประเภท)', REVIEW_RISK: 'เฉพาะ Ticket รอตรวจสอบ: ความเสี่ยง', REVIEW_DATA: 'เฉพาะ Ticket รอตรวจสอบ: ข้อมูลไม่ครบ', REVIEW_EXCEL: 'เฉพาะ Ticket รอตรวจสอบ: นำเข้าจาก Excel', OK: 'เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ' };
+const REVIEW_FILTER_TH = { REVIEW: 'เฉพาะ Ticket รอตรวจสอบ (ทุกประเภท)', REVIEW_RISK: 'เฉพาะ Ticket รอตรวจสอบ: ความเสี่ยง', REVIEW_DATA: 'เฉพาะ Ticket รอตรวจสอบ: ข้อมูลไม่ครบ', REVIEW_EXCEL: 'เฉพาะ Ticket รอตรวจสอบ: นำเข้าจาก Excel', REVIEW_AI: 'เฉพาะ Ticket รอตรวจสอบ: AI ล้มเหลว', OK: 'เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ' };
 
 function getNotionSeverityBadge(sev) {
     const s = (sev || 'low').toLowerCase();
@@ -267,6 +270,7 @@ function filterHistoryTable() {
         if (reviewVal === 'REVIEW_RISK' && reviewKindOf(item) !== 'risk') return false;
         if (reviewVal === 'REVIEW_DATA' && reviewKindOf(item) !== 'data') return false;
         if (reviewVal === 'REVIEW_EXCEL' && reviewKindOf(item) !== 'excel') return false;
+        if (reviewVal === 'REVIEW_AI' && reviewKindOf(item) !== 'ai') return false;
         if (reviewVal === 'OK' && item.needs_review) return false;
 
         // ทีมที่รับเคส (NONE = ยังไม่มีทีม)

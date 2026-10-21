@@ -12,7 +12,7 @@ const AUDIT_ACTION_TH = {
     login: 'ล็อกอิน', login_failed: 'ล็อกอินไม่สำเร็จ', login_locked: 'บัญชีถูกล็อก', login_blocked: 'ถูกปฏิเสธ (บัญชีล็อกอยู่)',
     logout: 'ออกจากระบบ', password_change: 'เปลี่ยนรหัสผ่าน', password_reset: 'Admin รีเซ็ตรหัสผ่าน', password_reset_cli: 'รีเซ็ตรหัสผ่านผ่านสคริปต์',
     user_create: 'สร้างบัญชี', user_update: 'แก้บัญชี', user_unlock: 'ปลดล็อกบัญชี',
-    analyze: 'วิเคราะห์ Log', override_verdict: 'เปลี่ยน Verdict', case_status: 'ตั้งสถานะ Ticket', case_status_bulk: 'ตั้งสถานะหลาย Ticket',
+    analyze: 'วิเคราะห์ Log', override_verdict: 'เปลี่ยน Verdict', case_status: 'ตั้งสถานะ Ticket', case_status_bulk: 'ตั้งสถานะหลาย Ticket', review_clear_bulk: 'ปลดธงรอตรวจสอบหลาย Ticket',
     edit_details: 'แก้รายละเอียด Ticket', export: 'Export Excel', ip_check: 'IP Check',
     dashboard_notes: 'แก้ข้อความ Dashboard', executive_notes: 'แก้ข้อความ Executive', policy_description: 'แก้คำอธิบายเหตุการณ์'
 };

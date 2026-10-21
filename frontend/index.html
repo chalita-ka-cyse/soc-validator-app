@@ -695,6 +695,7 @@
                         <option value="REVIEW_RISK">รอตรวจสอบ: ความเสี่ยง</option>
                         <option value="REVIEW_DATA">รอตรวจสอบ: ข้อมูลไม่ครบ</option>
                         <option value="REVIEW_EXCEL">รอตรวจสอบ: นำเข้าจาก Excel</option>
+                        <option value="REVIEW_AI">รอตรวจสอบ: AI ล้มเหลว</option>
                         <option value="OK">ตรวจแล้ว/ปกติ</option>
                     </select>
 
@@ -720,6 +721,8 @@
                     class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">ล้างการเลือก</button>
                 <button onclick="openBulkStatusModal()"
                     class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold"><i class="ic ic-pin"></i> ตั้งสถานะที่เลือก</button>
+                <button onclick="clearReviewSelected()"
+                    class="px-3 py-1 bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 rounded border border-emerald-700 font-bold">ยืนยันตรวจแล้ว (เอาธงออก)</button>
             </div>
 
             <div class="overflow-x-auto">

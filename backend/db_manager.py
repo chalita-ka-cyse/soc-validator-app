@@ -186,6 +186,8 @@ def init_db():
         "edited_fields TEXT",
         "edited_at TEXT",
         "original_values TEXT",
+        "reviewed_by TEXT",
+        "reviewed_at TEXT",
     ]:
         try:
             cursor.execute(f"ALTER TABLE vendor_incidents ADD COLUMN {col_def};")
@@ -525,6 +527,36 @@ def update_case_status_bulk(incident_ids, status: str, assigned_team: str = None
                 updated.append(result)
         conn.commit()
         return {"updated": updated, "missing": missing}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+def mark_reviewed_bulk(incident_ids, reviewer: str):
+    """
+    ปลดธงรอตรวจสอบหลายเคสพร้อมกัน แบบ "ทั้งหมดหรือไม่เลย" จดผู้ตรวจ/เวลา (reviewed_by / reviewed_at)
+    เก็บ review_reasons เดิมไว้เป็นหลักฐาน และตั้ง edited_at เหมือนการปลดธงทีละเคส ทำให้นำเข้า/วิเคราะห์ซ้ำไม่ติดธงกลับ
+    คืน {"updated": [...], "already": [รหัสที่ไม่ติดธงอยู่แล้ว], "missing": [...]}
+    """
+    ids = list(dict.fromkeys(incident_ids))
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_connection()
+    try:
+        updated, already, missing = [], [], []
+        for inc in ids:
+            row = conn.execute("SELECT needs_review FROM vendor_incidents WHERE incident_id = ?;", (inc,)).fetchone()
+            if row is None:
+                missing.append(inc)
+            elif not row["needs_review"]:
+                already.append(inc)
+            else:
+                conn.execute("UPDATE vendor_incidents SET needs_review = 0, reviewed_by = ?, reviewed_at = ?, edited_at = ? "
+                             "WHERE incident_id = ?;", (reviewer, now, now, inc))
+                updated.append({"incident_id": inc, "needs_review": 0, "reviewed_by": reviewer,
+                                "reviewed_at": now, "edited_at": now})
+        conn.commit()
+        return {"updated": updated, "already": already, "missing": missing}
     except Exception:
         conn.rollback()
         raise

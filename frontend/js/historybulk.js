@@ -107,3 +107,31 @@ async function submitBulkStatus() {
         msg.textContent = `บันทึกไม่สำเร็จ ไม่มี Ticket ใดถูกแก้: ${e.message}`;
     }
 }
+
+// ✅ ยืนยันว่าตรวจแล้ว: ปลดธงรอตรวจสอบหลาย Ticket (เก็บเหตุผลเดิม + จดผู้ตรวจ/เวลา)
+async function clearReviewSelected() {
+    const byId = new Map(rawIncidentsData.map(x => [String(x.incident_id), x]));
+    const ids = [...selectedCaseIds].filter(id => byId.get(id) && byId.get(id).needs_review);
+    if (selectedCaseIds.size === 0) return;
+    if (ids.length === 0) { alert('Ticket ที่เลือกไม่มีรายการที่ติดธงรอตรวจสอบ'); return; }
+    const riskCount = ids.filter(id => reviewKindOf(byId.get(id)) === 'risk').length;
+    let text = `ยืนยันว่าตรวจแล้ว และเอาธงรอตรวจสอบออกจาก ${ids.length} Ticket?`;
+    if (riskCount > 0) text += `
+
+⚠️ มี ${riskCount} Ticket เป็นประเภท "ความเสี่ยง" (IP อันตราย / Domain Controller / vendor ประเมินสูง ฯลฯ) กรุณาตรวจให้แน่ใจก่อน`;
+    if (!confirm(text)) return;
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/review-clear/bulk`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ incident_ids: ids })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        data.updated.forEach(u => { const item = byId.get(String(u.incident_id)); if (item) Object.assign(item, u); });
+        selectedCaseIds.clear();
+        renderPaginatedTable();
+    } catch (e) {
+        alert(`เอาธงออกไม่สำเร็จ ไม่มี Ticket ใดถูกแก้: ${e.message}`);
+    }
+}

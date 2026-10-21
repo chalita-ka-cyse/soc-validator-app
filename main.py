@@ -353,6 +353,24 @@ async def update_case_status_bulk(payload: BulkCaseStatusPayload, user: dict = D
                f"สถานะ={payload.status}; ทีม={'คงเดิม' if payload.keep_team else (payload.assigned_team or '-')}")
     return result
 
+class BulkReviewPayload(BaseModel):
+    incident_ids: List[str]
+
+@app.put("/api/v1/review-clear/bulk")
+async def clear_review_bulk(payload: BulkReviewPayload, user: dict = Depends(auth.require("edit_cases"))):
+    """ปลดธงรอตรวจสอบหลาย Ticket (ผู้ตรวจยืนยันแล้ว) จดชื่อผู้ตรวจ+เวลา เก็บเหตุผลเดิมไว้"""
+    if not payload.incident_ids:
+        raise HTTPException(status_code=400, detail="incident_ids is empty")
+    if len(payload.incident_ids) > 2000:
+        raise HTTPException(status_code=400, detail="too many incidents (max 2000 per request)")
+    try:
+        result = db_manager.mark_reviewed_bulk(payload.incident_ids, user.get("username") or "")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    auth.audit(user, "review_clear_bulk", f"{len(payload.incident_ids)} Ticket",
+               f"ปลดธง {len(result['updated'])}; ไม่ติดธงอยู่แล้ว {len(result['already'])}")
+    return result
+
 @app.get("/api/v1/incidents")
 async def get_all_incidents(response: Response, compact: bool = False,
                             limit: Optional[int] = Query(None, ge=1, le=5000), offset: int = Query(0, ge=0),
