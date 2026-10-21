@@ -140,6 +140,9 @@ def init_db():
         time_source TEXT,
         intel_status TEXT,
         ai_status TEXT,
+        ai_cost_usd REAL,        -- ต้นทุน AI สะสมของ Ticket นี้ (USD) NULL = ไม่มีบันทึก (Ticket เก่า / นำเข้าจาก Excel)
+        ai_tokens INTEGER,
+        ai_model TEXT,
         is_core_system INTEGER,
         is_business_disrupted INTEGER,
         severity_before_override TEXT,
@@ -169,6 +172,9 @@ def init_db():
         "time_source TEXT",
         "intel_status TEXT",
         "ai_status TEXT",
+        "ai_cost_usd REAL",
+        "ai_tokens INTEGER",
+        "ai_model TEXT",
         "is_core_system INTEGER",
         "is_business_disrupted INTEGER",
         "severity_before_override TEXT",
@@ -259,7 +265,7 @@ def save_incident(data: dict):
         vt_malicious_count, vt_suspicious_count, vt_total_engines, vt_risk_score,
         verdict, verdict_reason, risk_analysis, first_action, recommended_actions, created_at,
         mitre_tactic, mitre_technique,
-        needs_review, review_reasons, time_source, intel_status, ai_status, is_core_system, is_business_disrupted
+        needs_review, review_reasons, time_source, intel_status, ai_status, ai_cost_usd, ai_tokens, ai_model, is_core_system, is_business_disrupted
     ) VALUES (
         :incident_id, :event_id, :policy_name, :vendor_severity, :internal_severity,
         :event_timestamp, :vendor_notified_at, :internal_checked_at, :sla_vendor_minutes, :sla_status,
@@ -270,7 +276,7 @@ def save_incident(data: dict):
         :vt_malicious_count, :vt_suspicious_count, :vt_total_engines, :vt_risk_score,
         :verdict, :verdict_reason, :risk_analysis, :first_action, :recommended_actions, :created_at,
         :mitre_tactic, :mitre_technique,
-        :needs_review, :review_reasons, :time_source, :intel_status, :ai_status, :is_core_system, :is_business_disrupted
+        :needs_review, :review_reasons, :time_source, :intel_status, :ai_status, :ai_cost_usd, :ai_tokens, :ai_model, :is_core_system, :is_business_disrupted
     )
     ON CONFLICT(incident_id) DO UPDATE SET
         -- ฟิลด์ที่ Analyst แก้ได้ (ดู INCIDENT_EDITABLE_FIELDS) ถ้าแก้ไว้แล้วจะคงค่าที่แก้ ไม่ถูกวิเคราะห์ซ้ำทับ
@@ -303,6 +309,10 @@ def save_incident(data: dict):
         {_keep_if_edited("time_source", "event_timestamp")},
         intel_status = excluded.intel_status,
         ai_status = excluded.ai_status,
+        -- ต้นทุน AI เป็นยอดสะสมของทุกครั้งที่วิเคราะห์ (วิเคราะห์ซ้ำ = จ่ายเงินซ้ำจริง) ไม่ใช่ค่าทับ
+        ai_cost_usd = COALESCE(ai_cost_usd, 0) + COALESCE(excluded.ai_cost_usd, 0),
+        ai_tokens = COALESCE(ai_tokens, 0) + COALESCE(excluded.ai_tokens, 0),
+        ai_model = CASE WHEN COALESCE(excluded.ai_model, '') <> '' THEN excluded.ai_model ELSE ai_model END,
         {_keep_if_edited("is_core_system", "hostname")},
         is_business_disrupted = excluded.is_business_disrupted,
         updated_at = datetime('now', 'localtime');
@@ -355,6 +365,9 @@ def save_incident(data: dict):
         "time_source": data.get("time_source", "unknown"),
         "intel_status": data.get("intel_status", "unknown"),
         "ai_status": data.get("ai_status", "unknown"),
+        "ai_cost_usd": float(data.get("ai_cost_usd") or 0),
+        "ai_tokens": int(data.get("ai_tokens") or 0),
+        "ai_model": data.get("ai_model", "") or "",
         "is_core_system": int(bool(data.get("is_core_system", 0))),
         "is_business_disrupted": int(bool(data.get("is_business_disrupted", 0)))
     }

@@ -63,7 +63,7 @@ class _FakeResp:
             "analysis": "ข้อความทดสอบ", "recommendations": ["a", "b", "c"],
             "mitre_tactic": "X", "mitre_technique": "Y", "conflicts_with_verdict": False,
         }, ensure_ascii=False)
-        return {"choices": [{"message": {"content": content}}]}
+        return {"choices": [{"message": {"content": content}}], "usage": {"total_tokens": 1234, "cost": 0.0021}}
 
 
 _LAST_POST = {}
@@ -112,7 +112,7 @@ def main():
     cols = {r[1] for r in conn.execute("PRAGMA table_info(vendor_incidents)")}
     conn.close()
     need = {"service_impact", "needs_review", "review_reasons", "time_source", "intel_status",
-            "ai_status", "is_core_system", "severity_before_override", "override_verdict"}
+            "ai_status", "ai_cost_usd", "ai_tokens", "ai_model", "is_core_system", "severity_before_override", "override_verdict"}
     check("ตาราง vendor_incidents มีคอลัมน์ครบ", need <= cols, f"ขาด: {sorted(need - cols)}")
 
     # --- DB: โหมด WAL + สำรองรายวัน/ก่อนนำเข้า (ใช้โฟลเดอร์ชั่วคราว ไม่แตะ DB จริง) ---
@@ -668,6 +668,25 @@ def main():
     check("AI: ไม่มี key -> การวิเคราะห์ Ticket ยังสำเร็จ ติดธง needs_review พร้อมเหตุผล 'ข้ามการเรียก AI'",
           r_nokey.get("ai_status") == "skipped" and r_nokey.get("needs_review") == 1 and "ข้ามการเรียก AI" in r_nokey.get("review_reasons", ""),
           f"{r_nokey.get('ai_status')} / {r_nokey.get('review_reasons')}")
+
+    # --- ต้นทุน AI: ขอ usage จาก OpenRouter, เก็บต้นทุน/token/โมเดล, ล้ม/ข้าม = 0, วิเคราะห์ซ้ำสะสมในแถวเดียว ---
+    check("AI cost: คำขอ OpenRouter ขอ usage (ต้นทุนจริง) กลับมาด้วย",
+          ((_LAST_POST.get("json") or {}).get("usage") or {}).get("include") is True, str(_LAST_POST.get("json", {}).get("usage")))
+    check("AI cost: สำเร็จที่โมเดลสำรอง -> ได้ต้นทุน/token/ชื่อโมเดลที่ใช้จริง (ครั้งที่ 429 ไม่คิด)",
+          abs(ai_switched.get("ai_cost_usd", -1) - 0.0021) < 1e-9 and ai_switched.get("ai_tokens") == 1234
+          and ai_switched.get("ai_model") == "google/gemini-2.5-flash-lite",
+          f"{ai_switched.get('ai_cost_usd')} / {ai_switched.get('ai_tokens')} / {ai_switched.get('ai_model')}")
+    check("AI cost: ล้มทุกโมเดล / ไม่มี key -> ต้นทุน 0 และไม่มีชื่อโมเดล",
+          ai_down.get("ai_cost_usd") == 0 and ai_nokey.get("ai_cost_usd") == 0 and ai_down.get("ai_model") == "" and ai_nokey.get("ai_model") == "",
+          f"{ai_down.get('ai_cost_usd')} / {ai_nokey.get('ai_cost_usd')}")
+    loop.run_until_complete(analyze("DTGO-INC-900090", "Routine housekeeping", "Low", "pc-office-90"))
+    _c1 = next(x for x in db.get_all_incidents(compact=True) if x["incident_id"] == "DTGO-INC-900090")
+    loop.run_until_complete(analyze("DTGO-INC-900090", "Routine housekeeping", "Low", "pc-office-90"))
+    _c2 = next(x for x in db.get_all_incidents(compact=True) if x["incident_id"] == "DTGO-INC-900090")
+    check("AI cost: บันทึกลง DB (compact ก็มีคอลัมน์) และวิเคราะห์ซ้ำ = ต้นทุนสะสม ไม่ทับ",
+          abs((_c1.get("ai_cost_usd") or 0) - 0.0021) < 1e-9 and abs((_c2.get("ai_cost_usd") or 0) - 0.0042) < 1e-9
+          and _c2.get("ai_tokens") == 2468 and _c2.get("ai_model") == "deepseek/deepseek-chat",
+          f"{_c1.get('ai_cost_usd')} -> {_c2.get('ai_cost_usd')} / {_c2.get('ai_tokens')} / {_c2.get('ai_model')}")
 
     # --- parser: ค่าที่เป็น "ชื่อช่อง" (มีช่องว่าง/ตัวพิมพ์ใหญ่) ต้องไม่หลุดเป็น hostname/user ส่วนค่าจริงต้องยังอ่านได้ ---
     from backend.log_parser import extract_labeled

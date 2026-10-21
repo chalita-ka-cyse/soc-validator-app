@@ -56,7 +56,11 @@ async function loadInternalDashboardData() {
         const workDaysSaved = (hoursSaved / 8).toFixed(1); // คิดตามเวลาทำงานปกติวันละ 8 ชม.
 
         // 🎯 ส่งทั้ง hoursSaved และ workDaysSaved เข้าไป
-        updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved);
+        // ต้นทุน AI: นับเฉพาะ Ticket ที่มีบันทึก (ai_cost_usd ไม่ใช่ null) Ticket เก่า/นำเข้าจาก Excel ไม่มีข้อมูล
+        const aiTracked = items.filter(x => x.ai_cost_usd !== null && x.ai_cost_usd !== undefined);
+        const aiCostUsd = aiTracked.reduce((s, x) => s + (Number(x.ai_cost_usd) || 0), 0);
+
+        updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved, aiCostUsd, aiTracked.length);
 
         // คำนวณ % Severity
         const critPct = total > 0 ? ((criticalCnt / total) * 100).toFixed(1) : 0;
@@ -92,7 +96,7 @@ async function loadInternalDashboardData() {
     }
 }
 
-function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved) {
+function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved, aiCostUsd, aiTrackedCnt) {
     if (document.getElementById('kpiTotal')) document.getElementById('kpiTotal').innerText = total;
     if (document.getElementById('kpiTP')) document.getElementById('kpiTP').innerText = tp;
     if (document.getElementById('kpiFP')) document.getElementById('kpiFP').innerText = fp;
@@ -110,6 +114,17 @@ function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workD
     }
     if (document.getElementById('bigTxtWorkDays')) {
         document.getElementById('bigTxtWorkDays').innerText = `(${safeDays} work days saved)`;
+    }
+    // 💲 ต้นทุน AI (USD) พร้อมบอกว่านับจากกี่ Ticket เพื่อไม่ให้เข้าใจว่าเป็นยอดทั้งหมด
+    const aiCost = Number(aiCostUsd) || 0;
+    const aiCnt = Number(aiTrackedCnt) || 0;
+    if (document.getElementById('bigTxtAiCost')) {
+        document.getElementById('bigTxtAiCost').innerText = `$${aiCost.toFixed(4)}`;
+    }
+    if (document.getElementById('txtAiCostNote')) {
+        document.getElementById('txtAiCostNote').innerText = aiCnt > 0
+            ? `เฉลี่ย $${(aiCost / aiCnt).toFixed(4)} / Ticket (นับจาก ${aiCnt} จาก ${total || 0} Ticket ที่มีบันทึก)`
+            : 'ยังไม่มีบันทึกต้นทุน AI ในช่วงนี้';
     }
     if (document.getElementById('txtEffRate')) {
         document.getElementById('txtEffRate').innerText = `${fpPct}%`;

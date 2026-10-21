@@ -197,6 +197,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - IP ที่พบใน log: {_prompt_text(payload.get('ip_summary', 'N/A'), 800)}
 - คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
 </log_data>"""
+    spent = {"cost": 0.0, "tokens": 0}   # ต้นทุน AI สะสมทุกครั้งที่ OpenRouter ตอบ 200 (รวมครั้งที่คำตอบใช้ไม่ได้ ซึ่งคิดเงินแล้ว)
+
     def _fallback(status, err):
         return {
             "analysis": f"[AI ไม่พร้อมใช้งาน - ข้อความสำรอง] ตรวจพบเหตุการณ์ {payload['policy_name']} บนเครื่อง {payload['hostname']} ผลตัดสินเบื้องต้นตามกฎของระบบคือ {payload['verdict']} กรุณาให้ Analyst ตรวจสอบรายละเอียดด้วยตนเอง",
@@ -208,7 +210,10 @@ async def generate_ai_analysis(payload: dict) -> dict:
             "mitre_tactic": mapped_tactic,
             "mitre_technique": mapped_technique,
             "ai_status": status,
-            "ai_error": err
+            "ai_error": err,
+            "ai_cost_usd": round(spent["cost"], 6),
+            "ai_tokens": spent["tokens"],
+            "ai_model": ""
         }
 
     # ไม่มี OPENROUTER_API_KEY: ข้ามทันที (เดิมวนลอง 4 ครั้งและรอรวม ~15 วินาทีต่อ Ticket ได้ผลเท่ากันคือข้อความสำรอง)
@@ -231,15 +236,27 @@ async def generate_ai_analysis(payload: dict) -> dict:
                     json={
                         "model": attempt_models[attempt],
                         "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
-                        "response_format": {"type": "json_object"}
+                        "response_format": {"type": "json_object"},
+                        "usage": {"include": True}   # ให้ OpenRouter ส่งต้นทุนจริง (USD) และจำนวน token กลับมา
                     }
                 )
             if res.status_code != 200:
                 raise RuntimeError(f"HTTP {res.status_code} {res.text[:80]}")
-            content = res.json()["choices"][0]["message"]["content"]
+            res_json = res.json()
+            usage = res_json.get("usage") if isinstance(res_json, dict) else None
+            if isinstance(usage, dict):
+                try:
+                    spent["cost"] += max(0.0, float(usage.get("cost") or 0))
+                    spent["tokens"] += max(0, int(usage.get("total_tokens") or 0))
+                except (TypeError, ValueError):
+                    pass
+            content = res_json["choices"][0]["message"]["content"]
             clean_content = re.sub(r"^```(?:json)?\s*", "", content, flags=re.MULTILINE)
             clean_content = re.sub(r"\s*```$", "", clean_content, flags=re.MULTILINE).strip()
             parsed_json = sanitize_ai_result(json.loads(clean_content), mapped_tactic, mapped_technique)
+            parsed_json["ai_cost_usd"] = round(spent["cost"], 6)
+            parsed_json["ai_tokens"] = spent["tokens"]
+            parsed_json["ai_model"] = attempt_models[attempt]
             return parsed_json
         except Exception as e:
             last_err = f"{attempt_models[attempt]} {type(e).__name__}: {str(e)[:80]}"
@@ -575,6 +592,9 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "vt_total_engines": best_vt_total,
         "intel_status": intel_status,
         "ai_status": ai_status,
+        "ai_cost_usd": ai_result.get("ai_cost_usd", 0.0),
+        "ai_tokens": ai_result.get("ai_tokens", 0),
+        "ai_model": ai_result.get("ai_model", ""),
         "time_source": time_source,
         "is_core_system": int(is_core_system),
         "is_business_disrupted": 0,  # คอลัมน์เดิม ไม่ใช้แล้ว (ใช้ service_impact ที่ Analyst ยืนยันแทน)

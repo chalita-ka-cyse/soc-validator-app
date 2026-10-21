@@ -7,10 +7,10 @@
 // =========================================================
 
 const EXEC_SLIDES = [
-    { n: 1, name: 'ภาพรวมเดือน' },
-    { n: 2, name: 'แนวโน้มและการจัดการ' },
-    { n: 3, name: 'Top 5 ภาพรวม' },
-    { n: 4, name: 'เหตุการณ์ที่ต้องรู้' }
+    { n: 1, name: 'Monthly Overview' },
+    { n: 2, name: 'Trends & Handling' },
+    { n: 3, name: 'Top 5 Overview' },
+    { n: 4, name: 'Key Events' }
 ];
 
 let execPresentOn = false;
@@ -112,13 +112,13 @@ function execPresentFillEvents() {
 
     box.innerHTML = `
         <section class="cyber-panel p-5 rounded-xl border border-slate-700">
-            <h4 class="font-bold text-lg mb-1 text-sky-400"><i class="ic ic-target"></i> Top ${EXEC_TOP_N} เหตุการณ์ของเดือน</h4>
-            <p class="text-xs text-slate-400 mb-3 font-mono">${monthText} · รวมทุกระดับ เรียงตามจำนวนที่พบ (คลิกชื่อเหตุการณ์เพื่อดู Ticket)</p>
+            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-target"></i> Top ${EXEC_TOP_N} Events</span><span class="text-[10px] text-slate-500 font-normal normal-case">All Severities</span></h4>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${monthText} · รวมทุกระดับ เรียงตามจำนวนที่พบ (คลิกชื่อเหตุการณ์เพื่อดู Ticket)</p>
             ${topHtml}
         </section>
         <section class="cyber-panel p-5 rounded-xl border border-slate-700">
-            <h4 class="font-bold text-lg mb-1 text-yellow-400"><i class="ic ic-warn"></i> Ticket ระดับ Medium ขึ้นไป</h4>
-            <p class="text-xs text-slate-400 mb-3 font-mono">${monthText} · ตาม Vendor Severity · ${escapeHtml(sevCounts)}</p>
+            <h4 class="text-sm font-bold text-yellow-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-warn"></i> Medium &amp; Above</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Vendor Severity</span></h4>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${monthText} · Ticket ระดับ Medium ขึ้นไป ตาม Vendor Severity · ${escapeHtml(sevCounts)}</p>
             ${sevHtml}
         </section>`;
 }
