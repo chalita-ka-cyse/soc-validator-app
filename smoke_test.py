@@ -1118,6 +1118,7 @@ def main():
               and ".exec-present-only" in _style and 'id="execPresentEvents"' in open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read()
               and 'id="execPresentBtn"' in html and 'id="execPresentBar"' in html and "execPresentToggle()" in html
               and ".exec-present [data-slide]:not(.slide-on)" in _style
+              and "document.documentElement" in xp and "execPresentLeave" not in xp
               and "execPresentApply" in open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read(),
               f"สไลด์: {sorted(_slide_nums)} / ใช้จริง: {sorted(_used)}")
         check("Tab 4: มีมุมมองกราฟ (execcharts.js โหลดหลัง executive.js + ปุ่มส่งออก PDF + executive.js รวมกราฟและรายละเอียดเป็นหน้าเดียว ไม่มีปุ่มสลับมุมมอง)",

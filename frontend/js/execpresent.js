@@ -168,9 +168,10 @@ function execPresentStep(delta) {
     if (next >= 1 && next <= EXEC_SLIDES.length) execPresentGo(next);
 }
 
+// เต็มจอทั้งเอกสาร (ไม่ใช่เฉพาะหน้า Executive) เพื่อให้คลิกไปดู Ticket ใน History แล้วกดแท็บกลับมาได้โดยไม่หลุดเต็มจอ
+// ถ้าทำเต็มจอเฉพาะหน้า Executive พอหน้าถูกซ่อน หน้าอื่นจะไม่โผล่และกดแท็บไม่ได้
 function execPresentFullscreen() {
-    const root = document.getElementById('mainPage-executive');
-    if (!root) return;
+    const root = document.documentElement;
     try {
         if (document.fullscreenElement) document.exitFullscreen();
         else if (root.requestFullscreen) root.requestFullscreen().catch(() => { /* เบราว์เซอร์ไม่อนุญาตก็ใช้โหมดปกติต่อได้ */ });

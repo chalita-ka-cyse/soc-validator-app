@@ -116,4 +116,3 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .exec-present #execDetailView > :not([data-slide]) { display: none; }
 .exec-present #execPdfBtn { display: none; }
 #mainPage-executive:not(.exec-present) .exec-present-only { display: none; }
-#mainPage-executive:fullscreen { background-color: var(--page); overflow: auto; padding: 16px; }
