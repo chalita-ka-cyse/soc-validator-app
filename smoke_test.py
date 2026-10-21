@@ -157,6 +157,19 @@ def main():
     r = loop.run_until_complete(analyze("DTGO-INC-900003", "Routine housekeeping", "Critical", "pc-office-08"))
     check("FP + vendor Critical = Medium (พื้นขั้นต่ำ)", r["internal_severity"] == "Medium", r["internal_severity"])
 
+    # --- ธงรอตรวจสอบของเคสที่เคยแก้: นำเข้าซ้ำแล้วข้อมูลครบ -> ธงหาย / Analyst ปลดแล้ว -> ไม่ติดกลับ ---
+    def flag_of(inc):
+        return next(x for x in db.get_all_incidents() if x["incident_id"] == inc)["needs_review"]
+    loop.run_until_complete(analyze("DTGO-INC-900020", "Routine housekeeping", "Low", "UNKNOWN"))
+    flagged = flag_of("DTGO-INC-900020")
+    db.update_incident_details("DTGO-INC-900020", {"vendor_severity": "Medium"})   # เคยแก้ -> มี edited_at
+    loop.run_until_complete(analyze("DTGO-INC-900020", "Routine housekeeping", "Low", "pc-office-20"))
+    cleared = flag_of("DTGO-INC-900020")
+    db.update_incident_details("DTGO-INC-900020", {}, mark_reviewed=True)
+    loop.run_until_complete(analyze("DTGO-INC-900020", "Routine housekeeping", "Low", "UNKNOWN"))
+    check("ธงรอตรวจสอบของเคสที่เคยแก้: นำเข้าซ้ำแล้วข้อมูลครบธงหาย และไม่ติดกลับหลังปลดแล้ว",
+          flagged == 1 and cleared == 0 and flag_of("DTGO-INC-900020") == 0, f"{flagged}/{cleared}/{flag_of('DTGO-INC-900020')}")
+
     # --- API ---
     client = TestClient(app_main.app)
     res = client.post("/api/v1/parse-and-validate", json={

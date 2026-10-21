@@ -294,9 +294,12 @@ def save_incident(data: dict):
         src_country = excluded.src_country,
         vt_malicious_count = excluded.vt_malicious_count,
         vt_total_engines = excluded.vt_total_engines,
-        -- เคสที่ Analyst เคยแก้/ตรวจแล้ว: คงธงรอตรวจสอบตามที่ Analyst ตั้งไว้
-        needs_review = CASE WHEN edited_at IS NOT NULL THEN needs_review ELSE excluded.needs_review END,
-        review_reasons = CASE WHEN edited_at IS NOT NULL THEN review_reasons ELSE excluded.review_reasons END,
+        -- เคสที่เคยแก้/ตรวจแล้ว: ธงปลดได้อย่างเดียว (ข้อมูลใหม่ครบแล้วธงหาย) แต่ไม่ถูกติดกลับถ้า Analyst ปลดไปแล้ว
+        needs_review = CASE WHEN edited_at IS NOT NULL THEN (needs_review AND excluded.needs_review) ELSE excluded.needs_review END,
+        review_reasons = CASE WHEN edited_at IS NOT NULL THEN
+                                  CASE WHEN needs_review AND excluded.needs_review THEN excluded.review_reasons
+                                       WHEN needs_review THEN '' ELSE review_reasons END
+                              ELSE excluded.review_reasons END,
         {_keep_if_edited("time_source", "event_timestamp")},
         intel_status = excluded.intel_status,
         ai_status = excluded.ai_status,
