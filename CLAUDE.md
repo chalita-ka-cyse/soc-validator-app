@@ -6,7 +6,7 @@
 ## Stack และวิธีรัน
 - Backend: FastAPI + SQLite (`vendor_incidents.db`), OCR ด้วย EasyOCR, Threat Intel (AbuseIPDB / VirusTotal),
   AI เขียนคำวิเคราะห์ผ่าน OpenRouter (โมเดลหลัก `deepseek/deepseek-chat` ลอง 2 ครั้ง แล้วสลับไปโมเดลสำรอง `google/gemini-2.5-flash-lite` อีก 2 ครั้ง ตั้งใน `attempt_models` ของ `log_parser.py`), ส่งออก Excel ด้วย openpyxl
-- โมดูลใน `backend/`: `db_manager` (DB ทั้งหมด), `log_parser` (parser + verdict + AI), `internal_policy` (ตารางระเบียบ),
+- โมดูลใน `backend/`: `auth` (ล็อกอิน/สิทธิ์/audit) + `auth_api` (เส้นทาง `/auth/*` `/admin/*`), `db_manager` (DB ทั้งหมด), `log_parser` (parser + verdict + AI), `internal_policy` (ตารางระเบียบ),
   `threat_intel`, `ocr_service`, `ip_check` (Tab IP Quick Check), `export_xlsx` (ส่งออก Excel),
   `system_status` (ตรวจสถานะ db/intel/ai/ocr ให้ไอคอนมุมขวาบน เรียก `GET /api/v1/system-status` ตรวจเบา ไม่ยิง API ภายนอก ไม่ส่งค่า key; หน้าเว็บเรียกใน `ui.js` ทุก 2 นาที), `mitre_ref` (ตาราง MITRE ATT&CK ออฟไลน์ `backend/mitre_attack.json` แปลงชื่อ technique ของ vendor เป็นรหัส + ตรวจรหัสที่ AI ตอบ อัปเดตด้วย `python update_mitre_table.py` ถ้า build .exe ต้องรวมไฟล์นี้; MITRE ใช้ช่อง vendor ก่อน แล้วกฎคำค้นเฉพาะชื่อ policy), `policy_info` (คำอธิบายเหตุการณ์ภาษาไทย ค่าเริ่มต้นอยู่ใน `backend/policy_descriptions_th.json` ถ้า build เป็น .exe ต้องรวมไฟล์นี้ด้วย), `seed_data` / `clear_db` (ยังไม่เคยถูกทดสอบ)
 - Frontend: HTML + vanilla JS + Tailwind (CDN) + Chart.js ใน `frontend/`
@@ -191,7 +191,10 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 ธีม Dark/Light (พาเลตต์จริงใน `css/theme.css` + สีกราฟตามธีม), ปุ่ม Clear ล้างครบ, smoke test ครอบคลุมกว้าง,
 ตรวจโปรเจกต์ทั้งหมดและแก้ความปลอดภัยเบื้องต้น (9 ต.ค. 2026): หน้าเว็บเรียก API ด้วย path `/api/v1` (ไม่ฝัง `localhost`) และ **ปิด CORS** แล้ว
 (เดิมเปิด `*` ทำให้เว็บอื่นในเบราว์เซอร์อ่านข้อมูลเคสได้ อย่าเปิดกลับ), `save_incident` ส่ง error ต่อ (`/parse-and-validate` ตอบ 500 ถ้าบันทึกไม่สำเร็จ),
-เพิ่ม `requirements.txt`, ลบ `config.py` (ไม่มีใครใช้) และ import `pypdf` ที่ไม่ใช้, ติดตั้ง Node.js
+เพิ่ม `requirements.txt`, ลบ `config.py` (ไม่มีใครใช้) และ import `pypdf` ที่ไม่ใช้, ติดตั้ง Node.js,
+**ระบบล็อกอิน (21 ต.ค. 2026):** role Admin/Manager/Analyst/Viewer + `ROLE_PERMS`, ตรวจสิทธิ์ทุก endpoint, จัดการบัญชี, เปลี่ยน/รีเซ็ตรหัสผ่าน (รหัสชั่วคราว บังคับเปลี่ยน), ล็อกบัญชีเมื่อใส่รหัสผิด, session หมดอายุเมื่อไม่ใช้งาน,
+Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง host/port/cookie Secure ผ่าน `.env` เตรียมขึ้น server, smoke test เพิ่มเป็น 249 ข้อ;
+แก้เมนูผู้ใช้ถูกกล่องกระจกของเนื้อหาทับ (หัวเว็บ `.glass-shell` ใน theme.css ต้องมี `z-index: 40` เพราะ backdrop-filter ทำให้แต่ละกล่องเป็นชั้นของตัวเอง ห้ามเอาออก)
 
 ## งานค้าง (เรียงตามความสำคัญ ยังไม่ได้ตัดสินใจทำ)
 0. ให้ vendor ยืนยันคำอธิบายเหตุการณ์ 10 รายการที่ติดป้าย "คาดการณ์" (ไม่มีใน Rule Set: ESET x2, Multiple Lockouts, Multiple Accounts Locked Out, Scheduled Task with Password Content,
