@@ -124,6 +124,8 @@ body { background-image: var(--page-glow); background-attachment: fixed; backgro
     -webkit-backdrop-filter: blur(22px) saturate(170%);
     backdrop-filter: blur(22px) saturate(170%);
     padding: 18px 20px 14px;
+    position: relative;
+    z-index: 40;   /* ให้เมนูที่ยื่นลงมา (เมนูผู้ใช้) อยู่เหนือกล่องกระจกของเนื้อหาด้านล่าง ซึ่งมี backdrop-filter เป็นชั้นของตัวเองเหมือนกัน */
 }
 .glass-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
 .glass-logo {

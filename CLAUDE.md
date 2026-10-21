@@ -10,14 +10,14 @@
   `threat_intel`, `ocr_service`, `ip_check` (Tab IP Quick Check), `export_xlsx` (ส่งออก Excel),
   `system_status` (ตรวจสถานะ db/intel/ai/ocr ให้ไอคอนมุมขวาบน เรียก `GET /api/v1/system-status` ตรวจเบา ไม่ยิง API ภายนอก ไม่ส่งค่า key; หน้าเว็บเรียกใน `ui.js` ทุก 2 นาที), `mitre_ref` (ตาราง MITRE ATT&CK ออฟไลน์ `backend/mitre_attack.json` แปลงชื่อ technique ของ vendor เป็นรหัส + ตรวจรหัสที่ AI ตอบ อัปเดตด้วย `python update_mitre_table.py` ถ้า build .exe ต้องรวมไฟล์นี้; MITRE ใช้ช่อง vendor ก่อน แล้วกฎคำค้นเฉพาะชื่อ policy), `policy_info` (คำอธิบายเหตุการณ์ภาษาไทย ค่าเริ่มต้นอยู่ใน `backend/policy_descriptions_th.json` ถ้า build เป็น .exe ต้องรวมไฟล์นี้ด้วย), `seed_data` / `clear_db` (ยังไม่เคยถูกทดสอบ)
 - Frontend: HTML + vanilla JS + Tailwind (CDN) + Chart.js ใน `frontend/`
-  ลำดับโหลดสคริปต์: config → history → historycase → historybulk (ทั้ง 3 ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน แยกจาก history.js เดิม) → dashinsights → charts → dashnotes → executive → execcharts (กราฟของ Tab Executive) → execpresent (โหมดพรีเซนต์ แบ่ง Tab Executive เป็นสไลด์ 4 หน้า) → ipcheck → ui → app (ธีมสี Dark/Light: ตัวแปรสีและกฎสีทั้งแอปอยู่ใน `css/theme.css` โหลดหลัง `style.css`, ตัวสลับและสีกราฟอยู่ใน `config.js`)
+  ลำดับโหลดสคริปต์: config → auth (ล็อกอิน ครอบ fetch เด้งหน้าล็อกอินเมื่อ 401) → history → historycase → historybulk (ทั้ง 3 ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน แยกจาก history.js เดิม) → dashinsights → charts → dashnotes → executive → execcharts (กราฟของ Tab Executive) → execpresent (โหมดพรีเซนต์ แบ่ง Tab Executive เป็นสไลด์ 4 หน้า) → ipcheck → admin (หน้าต่างจัดการบัญชี + Audit Log) → ui → app (ธีมสี Dark/Light: ตัวแปรสีและกฎสีทั้งแอปอยู่ใน `css/theme.css` โหลดหลัง `style.css`, ตัวสลับและสีกราฟอยู่ใน `config.js`)
   ลำดับ CSS: style → theme → icons → typography (`css/icons.css` = ไอคอนเส้นแทน emoji ใช้เป็น `<i class="ic ic-ชื่อ"></i>`) smoke test เช็กลำดับ JS/CSS ทั้งหมดนี้ให้
   ทรัพยากรภายนอกที่หน้าเว็บโหลด (ต้องมีอินเทอร์เน็ต): Tailwind (cdn.tailwindcss.com), Chart.js (cdn.jsdelivr.net), html2pdf (cdnjs), ฟอนต์ Google Fonts (JetBrains Mono, Sarabun) smoke test อนุญาตเฉพาะโดเมนเหล่านี้ ถ้าจะเพิ่มโดเมนใหม่ต้องถามเจ้าของและแก้รายการใน smoke_test.py
 - รันจากโฟลเดอร์โปรเจกต์: `python main.py` (เปิดที่ http://127.0.0.1:8000 ควรเปิดผ่านที่อยู่นี้ ไม่ใช่ดับเบิลคลิกไฟล์ index.html)
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 213 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE และ `/system-status`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 249 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE และ `/system-status`)
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
   **ข้อจำกัด: เทสนี้รัน JavaScript ไม่ได้และไม่เปิดเบราว์เซอร์** (ผ่านทุกข้อ ไม่ได้แปลว่าหน้าเว็บแสดงผลถูก ต้องลองกดในหน้าเว็บเสมอ)
@@ -45,7 +45,31 @@
 - History: ค้นหา, กรอง (วันที่/Severity/สถานะ/ชื่อเหตุการณ์/ธงรอตรวจสอบแยกประเภท: ความเสี่ยง / ข้อมูลไม่ครบ / นำเข้าจาก Excel ตัดสินจากข้อความ `review_reasons` ด้วย `reviewKindOf` ใน history.js ไม่แก้ DB), มุมมอง Severity Internal/Vendor/เปรียบเทียบ, คลิก Incident ID = รายละเอียด + แก้ข้อมูล,
   ตั้งสถานะ/ทีม/เวลารับทราบ-ปิดงานแก้ได้ในหน้ารายละเอียดเคสโดยตรง (ฟอร์มเหนือชื่อเหตุการณ์ กด "บันทึกสถานะ") ไม่มีปุ่ม/หน้าต่างแยกและไม่มีคอลัมน์ท้ายตารางแล้วเพราะแถวยาวเกิน, ติ๊กหลายเคสตั้งสถานะพร้อมกัน, Export Excel (เฉพาะเคสที่กรองอยู่)
 - API หลัก (`/api/v1/...`): `parse-and-validate`, `upload-file`, `override-verdict`, `incidents` (รองรับ `?compact=1` ตัดข้อความยาว, `?limit=&offset=` แบ่งช่วง, header `X-Total-Count`), `incidents/{id}` (GET ข้อมูลเต็มเคสเดียว), `incidents/{id}/details`,
-  `case-status`, `case-status/bulk`, `executive-notes/{month}`, `dashboard-notes`, `policy-descriptions`, `ip-check`, `export/incidents`, `system-status` (GET)
+  `case-status`, `case-status/bulk`, `executive-notes/{month}`, `dashboard-notes`, `policy-descriptions`, `ip-check`, `export/incidents`, `system-status` (GET), `auth/login` `auth/logout` `auth/me` `auth/status` `auth/change-password`, `admin/users` (+ `/{id}`, `/{id}/reset-password`, `/{id}/unlock`), `admin/audit-log`
+
+## ระบบล็อกอินและสิทธิ์ (เพิ่ม 21 ต.ค. 2026, `backend/auth.py` + `backend/auth_api.py` + `frontend/js/auth.js` + `admin.js`)
+- ผู้ใช้จริง 2 คน: เจ้าของโปรเจกต์ = **Admin**, หัวหน้าทีม Cyber = **Manager** (ในโค้ดมี role `analyst` / `viewer` เผื่อไว้ด้วย)
+  สิทธิ์ทั้งหมดอยู่ที่ `ROLE_PERMS` ใน auth.py ที่เดียว: `view` / `analyze` (วิเคราะห์ Log + อัปโหลด + IP Check) / `edit_cases` (สถานะ-ทีม-แก้รายละเอียด Ticket) / `override` /
+  `edit_notes` (ข้อความ Dashboard-Executive-คำอธิบายเหตุการณ์ ต้อง Manager ขึ้นไป) / `export` / `manage_users` / `view_audit` (สองอันหลัง Admin เท่านั้น)
+  **ทุก endpoint ต้องมี `Depends(auth.require("สิทธิ์"))`** (smoke test ยิงทุกเส้นโดยไม่ล็อกอินต้องได้ 401) เพิ่ม endpoint ใหม่ต้องใส่เสมอ และถ้าแก้ข้อมูลให้ `auth.audit(user, "action", target, detail)` ด้วย
+  (ห้ามใส่รหัสผ่านหรือเนื้อหา log ลงช่อง detail; ถ้าเพิ่มชื่อ action ใหม่ ให้เพิ่มชื่อไทยใน `AUDIT_ACTION_TH` ของ admin.js)
+- รหัสผ่านเก็บเป็น scrypt (ไลบรารีมาตรฐาน ไม่ต้องติดตั้งเพิ่ม) ยาว >= 12 ตัวอักษร ห้ามมีชื่อผู้ใช้อยู่ในรหัส; session เก็บฝั่งเซิร์ฟเวอร์ (เก็บ hash ของ token) ส่งเป็น cookie `soc_session`
+  HttpOnly + SameSite=Strict; ไม่ใช้งานเกิน 30 นาทีต้องล็อกอินใหม่ (อายุรวมไม่เกิน 12 ชม.); ผิดติดกัน 5 ครั้งล็อกบัญชี 15 นาที (Admin ปลดล็อกได้)
+  `/system-status` ที่หน้าเว็บเรียกอัตโนมัติทุก 2 นาทีใช้ `quiet=True` (ไม่นับเป็นการใช้งาน ไม่งั้น session ไม่มีวันหมดเพราะไม่ใช้งาน)
+- Admin สร้างบัญชี/รีเซ็ตรหัส -> ระบบสุ่มรหัสชั่วคราวแสดงครั้งเดียว บัญชีนั้นต้องตั้งรหัสใหม่ตอนเข้าครั้งแรก (ก่อนเปลี่ยนจะได้ 403 ทุก endpoint ยกเว้น `/auth/*`)
+  กฎกันพลาด: แก้ role/ปิดบัญชีตัวเองไม่ได้, ต้องเหลือ Admin ที่ใช้งานได้ >= 1 คน, รีเซ็ตรหัสของตัวเองไม่ได้ (ใช้ปุ่มเปลี่ยนรหัสผ่าน), ปิดบัญชี/รีเซ็ต/เปลี่ยนรหัส = เตะ session เดิมทันที
+- Admin คนแรกสร้างด้วย `python create_admin.py` (ถามรหัสในเทอร์มินัล ไม่มีรหัสเริ่มต้นฝังในโค้ด); ลืมรหัส Admin และไม่มี Admin คนอื่นช่วย: `python create_admin.py --reset ชื่อผู้ใช้`
+  ทั้งสองแบบเขียน DB จริงตาม `SOC_DB_PATH` (ต้องรันจากโฟลเดอร์โปรเจกต์ให้อ่าน `.env` เจอ) **ผมยังไม่เคยรันกับ DB จริง** เจ้าของต้องรันเองครั้งแรก
+- หน้าเว็บ: `index.html` เสิร์ฟได้โดยไม่ล็อกอิน (ไม่มีข้อมูลลับ) แต่มีหน้าล็อกอิน (`loginOverlay`) คลุมทั้งหน้าจนกว่าจะรู้ว่ามี session; เมนูผู้ใช้มุมขวาบน (เปลี่ยนรหัสผ่าน / จัดการบัญชี & Audit Log เฉพาะ Admin / ออกจากระบบ)
+  ปุ่มแก้ไขต่าง ๆ **ยังไม่ซ่อนตาม role** (Admin/Manager ทำได้ทุกปุ่มอยู่แล้ว) ถ้าสร้างบัญชี Analyst/Viewer จะเห็นปุ่มแต่กดแล้วได้ข้อความ "คุณไม่มีสิทธิ์ทำรายการนี้" จาก backend; ถ้าจะใช้ role เหล่านี้จริงควรซ่อนปุ่มด้วย `hasPerm()`
+  หน้าล็อกอิน/เปลี่ยนรหัสผ่าน/จัดการบัญชี/Audit Log **ยังไม่เคยดูในเบราว์เซอร์จริง** (เทสรัน JS ไม่ได้) ต้องลองกดเอง
+- ความปลอดภัยเพิ่มใน `main.py`: ตรวจ Origin ของคำขอ POST/PUT/DELETE (กัน CSRF ซ้ำอีกชั้น; อยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์ให้ตั้ง `SOC_ALLOWED_ORIGINS`), header `X-Frame-Options: DENY`, `nosniff`, `Cache-Control: no-store` เฉพาะ `/api/`
+- ค่าใน `.env` (ไม่ตั้งก็ใช้ค่าเริ่มต้น): `SOC_SESSION_IDLE_MINUTES`=30, `SOC_SESSION_MAX_HOURS`=12, `SOC_MAX_FAILED_LOGINS`=5, `SOC_LOCK_MINUTES`=15,
+  `SOC_HOST`=127.0.0.1 / `SOC_PORT`=8000 (ตอนขึ้น server เปลี่ยน host), **`SOC_COOKIE_SECURE=1` เมื่อเปิดผ่าน HTTPS** (ต้องตั้งตอนขึ้น server), `SOC_TRUST_PROXY=1` ถ้าอยู่หลัง reverse proxy (จด IP จริงใน audit)
+- **ก่อนขึ้น server ต้องทำ:** ติดต่อ IT เรื่อง HTTPS/โดเมน, เครื่อง server ออกอินเทอร์เน็ตได้ไหม (OpenRouter / AbuseIPDB / VirusTotal / CDN), ที่เก็บ+สำรอง DB, และปิดช่องโหว่ `upload-file` (งานค้างข้อ 9.6 จ)
+  ตอนนี้ endpoint อัปโหลดอ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ (FastAPI อ่าน body ก่อนรัน dependency) จึงยังเป็นช่องให้คนที่ไม่ล็อกอินส่งไฟล์ใหญ่มากินเมมได้ ต้องจำกัดขนาดก่อนเปิดให้เครือข่ายเข้าถึง
+- Audit Log จดแล้ว: ล็อกอิน/ล็อกอินพลาด/ล็อกบัญชี/ออกจากระบบ, จัดการบัญชี, เปลี่ยน-รีเซ็ตรหัสผ่าน, วิเคราะห์ Log, Override, ตั้งสถานะ (ทีละหลาย Ticket จดเป็นจำนวน), แก้รายละเอียด Ticket (ชื่อฟิลด์ที่แก้),
+  Export, IP Check (จำนวน), แก้ข้อความ Dashboard/Executive/คำอธิบายเหตุการณ์ **ยังไม่ได้เพิ่มคอลัมน์ผู้แก้ในตาราง `vendor_incidents`** (ดูใครแก้อะไรได้จาก audit_log เท่านั้น และ Ticket เดิมก่อน 21 ต.ค. 2026 ไม่มีประวัติ)
 
 ## กฎสำคัญ (ห้ามเปลี่ยนโดยไม่ถาม)
 - **Verdict (TP/FP) มาจากกฎ keyword ใน `log_parser.py`** AI แค่เขียนเหตุผลรองรับ ไม่ใช่ผู้ตัดสิน
@@ -71,7 +95,7 @@
   DB เปิดโหมด WAL (มีไฟล์ `-wal`/`-shm` ข้างไฟล์ DB เป็นเรื่องปกติ ห้ามลบ/ย้ายไฟล์ .db ขณะแอปเปิดอยู่) และ timeout 30 วิ
   `backup_database()` สำรองวันละไฟล์ตอนเปิดแอป (โฟลเดอร์ `backups` ข้างไฟล์ DB หรือ env `SOC_BACKUP_DIR` เก็บ 14 ไฟล์ล่าสุด) และ `bulk_import_pdf.py` สำรองก่อนนำเข้า (tag `before_import`) ถ้าไม่ตั้ง `SOC_DB_PATH` ไฟล์สำรองจะไปอยู่โฟลเดอร์โปรเจกต์ (ใน OneDrive) ซึ่งไม่ควร
 - คอลัมน์ใหม่เพิ่มผ่านลูป ALTER ใน `init_db()` (แต่ละคอลัมน์แยก try) ตารางใหม่ใช้ `CREATE TABLE IF NOT EXISTS`
-- ตารางอื่นนอกจาก `vendor_incidents`: `exec_monthly_notes` (ข้อความรายเดือนของ Executive),
+- ตารางอื่นนอกจาก `vendor_incidents`: `users` / `sessions` / `audit_log` (ระบบล็อกอิน ดูหัวข้อ "ระบบล็อกอินและสิทธิ์"), `exec_monthly_notes` (ข้อความรายเดือนของ Executive),
   `policy_descriptions` (คำอธิบายเหตุการณ์ที่ Analyst แก้ ทับค่าเริ่มต้นในไฟล์ JSON จับคู่ด้วย `policy_info.normalize` ซึ่งต้องตรงกับ `execPolicyKey` ใน `executive.js` ทุกประการ), `dashboard_notes` (ข้อความ Dashboard ตามช่วงวันที่,
   คีย์ `"YYYY-MM-DD|YYYY-MM-DD"` ฝั่งที่ว่าง = ไม่จำกัด `NULL` = ใช้ข้อความอัตโนมัติ)
 - **ฟิลด์ที่ Analyst เขียนเอง ห้ามใส่ใน ON CONFLICT ของ `save_incident` (กันวิเคราะห์/นำเข้าซ้ำทับ) และเขียนได้เฉพาะฟังก์ชันของมัน:**
@@ -96,7 +120,7 @@
 ## ข้อห้ามและวิธีทำงาน (สำคัญ)
 - ข้อมูลจริงเป็นความลับของ SOC: **ห้ามอ่านหรือพิมพ์เนื้อหา `.env`, `vendor_incidents.db` หรือ PDF รายงานจริง** (สรุปเป็นจำนวน/ค่าเฉลี่ยได้ ห้ามแสดงแถวข้อมูลดิบ)
 - ห้ามฝัง API key ในโค้ด/สคริปต์/เอกสาร ใช้ `.env` เท่านั้น (IP Quick Check ใช้ `ABUSEIPDB_API_KEY` จาก `.env` ผ่าน `threat_intel.py`)
-- ห้ามรันสคริปต์ที่เขียน/ลบ DB จริง (`seed_data`, `clear_db`, `bulk_import_pdf` แบบไม่มี `--dry-run`) โดยไม่ถามก่อน
+- ห้ามรันสคริปต์ที่เขียน/ลบ DB จริง (`seed_data`, `clear_db`, `create_admin`, `bulk_import_pdf` แบบไม่มี `--dry-run`) โดยไม่ถามก่อน
   ถ้าต้องทดสอบ ให้ตั้ง `SOC_DB_PATH` ไปไฟล์ชั่วคราว ก่อนแก้/ลบ/นำเข้าข้อมูลจริงให้ copy `vendor_incidents.db` สำรองไว้ก่อนเสมอ
   (ไฟล์สำรองมีข้อมูลจริง ลบทิ้งเมื่อไม่ต้องใช้แล้ว ไม่ปล่อยทิ้งไว้ใน OneDrive นาน)
 - สคริปต์ชั่วคราว (ลองข้อมูล/แก้ข้อมูลครั้งเดียว) ให้เขียนในโฟลเดอร์ scratchpad ไม่ใส่ในโปรเจกต์ ใช้ `dry-run` ก่อนแก้จริงเสมอ
@@ -136,7 +160,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 213 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 249 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ
@@ -184,7 +208,7 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 5. Threat Intel ของการวิเคราะห์เคส: cache IP ซ้ำข้ามไฟล์ และหมุนใช้หลาย key (IP Quick Check มี cache ในหน่วยความจำ 1 ชม. แล้ว แต่ยังใช้ key แรกเท่านั้น)
 6. OCR: มี fallback สำหรับ PDF ภาพสแกนในโค้ด (ภาพ 200 DPI, โมเดลไทย+อังกฤษ) ทดสอบกับ PDF สแกนจำลองแล้วว่ายังทำงาน แต่ยังไม่เคยทดสอบกับ PDF สแกนจริงของ vendor (PDF ตัวอักษรปกติจะข้ามหน้าที่ตัวอักษรน้อย เพราะ OCR ช้า 15-40 วิ/ไฟล์ และทดสอบแล้วผลวิเคราะห์ไม่เปลี่ยน ค่าที่ OCR_SKIP_IF_DIGITAL_CHARS ใน ocr_service.py), ยังไม่เก็บ `ocr_confidence`, จุดใน hostname จากรูปหาย
 7. Analyst override rate และตาราง vendor vs internal แบบสรุป (ตอนนี้มีมุมมองเปรียบเทียบใน History แล้ว)
-8. audit trail: ตอนนี้มีเวลาแก้ล่าสุดและค่าเดิม แต่ยังไม่มี `verdict_history` และไม่รู้ว่าใครแก้ (ยังไม่มี login)
+8. audit trail: (ทำบางส่วนแล้ว 21 ต.ค. 2026: มี login + `audit_log` จดว่าใครทำอะไรเมื่อไร) ที่ยังเหลือ: ยังไม่มี `verdict_history` (ค่า Verdict เก่าก่อน Override ถูกเก็บแค่ `severity_before_override`) และยังไม่มีคอลัมน์ผู้แก้ในตาราง `vendor_incidents`
 9. (ปิด reload เมื่อรันแบบ frozen แล้ว แต่ยังไม่เคย build .exe จริง) ถ้า build ต้องรวม openpyxl, `backend/policy_descriptions_th.json`, โมเดล EasyOCR (โหลดเมื่อใช้งานครั้งแรก ต้องมีเน็ตหรือรวมไฟล์โมเดลไปด้วย)
 9.5 ผลตรวจโปรเจกต์ที่ยังไม่ได้แก้ (9 ต.ค. 2026): (ก) log ดิบถูกส่งไป OpenRouter/DeepSeek ทั้งก้อน (ฝ่ายความปลอดภัยของบริษัทอนุมัติแล้ว เจ้าของยืนยัน 9 ต.ค. 2026 ไม่ต้องเปลี่ยน; 14 ต.ค. 2026 เจ้าของยืนยันว่าการอนุมัติครอบคลุมทุกโมเดลบน OpenRouter เลือกโมเดลที่ถูกและประหยัดงบได้ เช่น Gemini สำรอง) แต่ยังเหลือ prompt injection จาก log
     (นำเข้าซ้ำ `--force` ให้รอหลังสิ้นเดือน ต.ค. 2026 ตามเดิม; ไฟล์ DB สำรองเก่า `backup_before_policy_names` ถูกลบแล้ว 12 ต.ค. 2026 ตามคำสั่งเจ้าของ จึงไม่มีสำเนาข้อมูลก่อนเปลี่ยนชื่อ policy อีก)

@@ -27,6 +27,7 @@
 
     <!-- JS MODULES -->
     <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
     <script src="js/history.js"></script>
     <script src="js/historycase.js"></script>
     <script src="js/historybulk.js"></script>
@@ -37,6 +38,7 @@
     <script src="js/execcharts.js"></script>
     <script src="js/execpresent.js"></script>
     <script src="js/ipcheck.js"></script>
+    <script src="js/admin.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/app.js"></script>
 </head>
@@ -87,6 +89,26 @@
                         class="glass-seg-btn">
                         <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
                     </button>
+                </div>
+                <!-- เมนูผู้ใช้: ชื่อ/role, เปลี่ยนรหัสผ่าน, จัดการบัญชี (เฉพาะ Admin), ออกจากระบบ (แสดงหลังล็อกอินสำเร็จ) -->
+                <div id="userMenuWrap" class="hidden relative">
+                    <div class="glass-seg">
+                        <button id="userMenuBtn" onclick="toggleUserMenu()" title="บัญชีผู้ใช้" aria-label="เมนูบัญชีผู้ใช้"
+                            class="glass-seg-btn" style="width:auto; padding:0 12px; grid-auto-flow:column; gap:8px;">
+                            <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"></path></svg>
+                            <span id="userMenuLabel" class="text-sm"></span>
+                        </button>
+                    </div>
+                    <div id="userMenuPanel"
+                        class="hidden absolute right-0 top-full mt-2 w-64 bg-[#0b0f19] border border-slate-700 rounded-xl shadow-2xl z-50 p-2 space-y-1">
+                        <div id="userMenuInfo" class="px-3 py-2 border-b border-slate-800"></div>
+                        <button onclick="openChangePassword(false)"
+                            class="w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg">เปลี่ยนรหัสผ่าน</button>
+                        <button id="userMenuAdmin" onclick="openAdminModal()"
+                            class="hidden w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg">จัดการบัญชี &amp; Audit Log</button>
+                        <button onclick="doLogout()"
+                            class="w-full text-left px-3 py-2 text-sm text-red-400 rounded-lg">ออกจากระบบ</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1001,6 +1023,160 @@
                 <button onclick="submitBulkStatus()"
                     class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">Apply</button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL เปลี่ยนรหัสผ่าน (z สูงกว่าหน้าล็อกอิน เพราะบัญชีที่ถูกบังคับเปลี่ยนรหัสต้องเห็นหน้าต่างนี้) -->
+    <div id="changePwModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> เปลี่ยนรหัสผ่าน</h3>
+                <button id="cpCloseBtn" onclick="closeChangePassword()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
+            </div>
+            <div id="cpForcedHint" class="hidden text-xs font-mono text-amber-300">บัญชีนี้ใช้รหัสผ่านชั่วคราว กรุณาตั้งรหัสผ่านใหม่ก่อนเริ่มใช้งาน</div>
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่านเดิม:</label>
+                <input type="password" id="cpCurrent" autocomplete="current-password"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่านใหม่ (ยาวอย่างน้อย 12 ตัวอักษร ไม่มีชื่อผู้ใช้อยู่ในนั้น):</label>
+                <input type="password" id="cpNew" autocomplete="new-password"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">พิมพ์รหัสผ่านใหม่อีกครั้ง:</label>
+                <input type="password" id="cpNew2" autocomplete="new-password" onkeydown="if (event.key === 'Enter') submitChangePassword()"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+            </div>
+            <div id="cpError" class="text-xs font-mono text-red-400"></div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button id="cpCancelBtn" onclick="closeChangePassword()"
+                    class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
+                <button id="cpSubmitBtn" onclick="submitChangePassword()"
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">บันทึกรหัสผ่านใหม่</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL จัดการบัญชี + Audit Log (เฉพาะ Admin) -->
+    <div id="adminModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl w-full max-w-5xl max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div class="sticky top-0 z-10 px-6 pt-6 bg-[#0b0f19] flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-users"></i> จัดการบัญชี &amp; Audit Log</h3>
+                <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
+            </div>
+            <div class="px-6 pt-4 pb-6 space-y-4">
+                <div class="flex gap-2">
+                    <button id="adminTabUsers" onclick="adminSwitchTab('users')"
+                        class="px-4 py-2 rounded-lg text-xs font-mono font-bold bg-sky-600 text-white">บัญชีผู้ใช้</button>
+                    <button id="adminTabAudit" onclick="adminSwitchTab('audit')"
+                        class="px-4 py-2 rounded-lg text-xs font-mono bg-slate-800 text-slate-300">Audit Log</button>
+                </div>
+
+                <div id="adminPageUsers" class="space-y-4">
+                    <div id="adminTempBox" class="hidden border border-slate-700 rounded-lg p-3"></div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs font-mono text-left">
+                            <thead>
+                                <tr class="border-b border-slate-700 text-slate-400">
+                                    <th class="py-2 pr-2">ชื่อผู้ใช้</th>
+                                    <th class="py-2 pr-2">ชื่อที่แสดง</th>
+                                    <th class="py-2 pr-2">Role</th>
+                                    <th class="py-2 pr-2">สถานะ</th>
+                                    <th class="py-2 pr-2">เข้าสู่ระบบล่าสุด</th>
+                                    <th class="py-2 text-right">การทำงาน</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminUsersBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="border-t border-slate-800 pt-4 space-y-3">
+                        <div class="text-sm font-bold text-slate-100"><i class="ic ic-plus"></i> เพิ่มบัญชีใหม่</div>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <input type="text" id="adminNewUsername" placeholder="ชื่อผู้ใช้ (a-z 0-9 . _ -)" autocomplete="off"
+                                class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                            <input type="text" id="adminNewDisplay" placeholder="ชื่อที่แสดง" autocomplete="off"
+                                class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                            <select id="adminNewRole"
+                                class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                                <option value="manager">Manager</option>
+                                <option value="analyst">Analyst</option>
+                                <option value="viewer">Viewer</option>
+                                <option value="admin">Admin</option>
+                            </select>
+                            <button onclick="adminCreateUser()"
+                                class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">สร้างบัญชี</button>
+                        </div>
+                        <div class="text-[11px] font-mono text-slate-400 leading-relaxed">
+                            Admin = ทุกอย่าง + จัดการบัญชี/Audit Log · Manager = ทุกอย่างของ Analyst + แก้ข้อความ Dashboard/Executive/คำอธิบายเหตุการณ์ ·
+                            Analyst = วิเคราะห์ Log, ตั้งสถานะ/แก้ Ticket, Override, IP Check, Export · Viewer = ดูอย่างเดียว.
+                            ระบบสุ่มรหัสผ่านชั่วคราวให้ (แสดงครั้งเดียว) และบังคับให้เจ้าของบัญชีตั้งรหัสใหม่ตอนเข้าครั้งแรก
+                        </div>
+                    </div>
+                </div>
+
+                <div id="adminPageAudit" class="hidden space-y-3">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <select id="adminAuditAction" onchange="adminAuditFilterChanged()"
+                            class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                            <option value="">ทุกการกระทำ</option>
+                        </select>
+                        <input type="text" id="adminAuditUser" placeholder="กรองตามชื่อผู้ใช้" oninput="adminAuditFilterChanged()" autocomplete="off"
+                            class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                        <button onclick="adminLoadAudit()" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono"><i class="ic ic-refresh"></i> รีเฟรช</button>
+                        <span id="adminAuditInfo" class="text-xs font-mono text-slate-400"></span>
+                        <div class="ml-auto flex gap-2">
+                            <button onclick="adminAuditPage(-1)" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ก่อนหน้า</button>
+                            <button onclick="adminAuditPage(1)" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ถัดไป</button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs font-mono text-left">
+                            <thead>
+                                <tr class="border-b border-slate-700 text-slate-400">
+                                    <th class="py-2 pr-2">เวลา</th>
+                                    <th class="py-2 pr-2">ผู้ใช้</th>
+                                    <th class="py-2 pr-2">การกระทำ</th>
+                                    <th class="py-2 pr-2">เป้าหมาย</th>
+                                    <th class="py-2 pr-2">รายละเอียด</th>
+                                    <th class="py-2">IP</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminAuditBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="adminMsg" class="text-xs font-mono"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- หน้าล็อกอิน: คลุมทั้งหน้าจนกว่าจะล็อกอินสำเร็จ (ซ่อนการ์ดไว้ก่อนจนรู้ผลตรวจ session กันหน้าล็อกอินกะพริบ) -->
+    <div id="loginOverlay" class="fixed inset-0 z-[100] flex items-center justify-center p-4" style="background: var(--page);">
+        <div id="loginCard" class="hidden bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-sm shadow-2xl space-y-4">
+            <div class="border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-user"></i> เข้าสู่ระบบ</h3>
+                <p class="text-xs font-mono text-slate-400 mt-1">Log Validation &amp; Summary (SOC ภายใน)</p>
+            </div>
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">ชื่อผู้ใช้:</label>
+                <input type="text" id="loginUsername" autocomplete="username" onkeydown="if (event.key === 'Enter') document.getElementById('loginPassword').focus()"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่าน:</label>
+                <input type="password" id="loginPassword" autocomplete="current-password" onkeydown="if (event.key === 'Enter') submitLogin()"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+            </div>
+            <div id="loginError" class="text-xs font-mono text-red-400 leading-relaxed"></div>
+            <button id="loginBtn" onclick="submitLogin()"
+                class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">เข้าสู่ระบบ</button>
+            <div class="text-[11px] font-mono text-slate-500">ลืมรหัสผ่านให้ติดต่อ Admin เพื่อรีเซ็ตให้</div>
         </div>
     </div>
 

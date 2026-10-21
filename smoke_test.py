@@ -91,6 +91,226 @@ def check(name, cond, detail=""):
     print(f"{'✅' if cond else '❌'} {name}" + (f"  ->  {detail}" if detail and not cond else ""))
 
 
+def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
+    """ระบบล็อกอิน / สิทธิ์ตาม role / จัดการบัญชี / audit log  (client = ล็อกอินเป็น Admin แล้ว)"""
+    import hashlib
+    NEWPW = "Xk9-correct-horse-battery"
+    api = "/api/v1"
+
+    def login_as(username, pw):
+        c = TestClient(app_main.app)
+        return c, c.post(f"{api}/auth/login", json={"username": username, "password": pw})
+
+    # --- ยังไม่ล็อกอิน: ทุก endpoint ที่แตะข้อมูลต้องตอบ 401 ---
+    anon = TestClient(app_main.app)
+    probes = [("get", "/incidents"), ("get", "/incidents/DTGO-INC-900001"), ("put", "/case-status"), ("put", "/case-status/bulk"),
+              ("put", "/override-verdict"), ("put", "/incidents/DTGO-INC-900001/details"), ("post", "/parse-and-validate"),
+              ("post", "/upload-file"), ("post", "/export/incidents"), ("post", "/ip-check"), ("get", "/system-status"),
+              ("get", "/dashboard-notes"), ("put", "/dashboard-notes"), ("get", "/executive-notes/2026-09"),
+              ("put", "/executive-notes/2026-09"), ("get", "/policy-descriptions"), ("put", "/policy-descriptions"),
+              ("get", "/admin/users"), ("get", "/admin/audit-log"), ("get", "/auth/me")]
+    not401 = [f"{m.upper()} {p}={getattr(anon, m)(api + p).status_code}" for m, p in probes
+              if getattr(anon, m)(api + p).status_code != 401]
+    check("ล็อกอิน: ยังไม่ล็อกอิน -> ทุก endpoint ข้อมูล/แก้ไข/จัดการบัญชีตอบ 401", not not401, "; ".join(not401))
+    check("ล็อกอิน: /auth/status เป็นสาธารณะและบอกว่ามีบัญชีแล้ว", anon.get(f"{api}/auth/status").json() == {"has_users": True})
+
+    # --- ล็อกอินผิด / ถูก + cookie ---
+    _, bad_pw = login_as("smoke_admin", "wrong-password-123")
+    _, bad_user = login_as("no_such_user", "wrong-password-123")
+    check("ล็อกอิน: รหัสผิดกับชื่อผู้ใช้ที่ไม่มี ตอบ 401 ข้อความเดียวกัน (ไม่บอกว่าผิดที่ไหน)",
+          bad_pw.status_code == 401 and bad_user.status_code == 401 and bad_pw.json() == bad_user.json())
+    ok_c, ok = login_as("SMOKE_ADMIN", admin_pw)   # ชื่อผู้ใช้ไม่สนตัวพิมพ์
+    cookie_hdr = ok.headers.get("set-cookie", "").lower()
+    check("ล็อกอิน: สำเร็จ ตั้ง cookie HttpOnly + SameSite=Strict และคำตอบไม่มี hash/รหัสผ่าน",
+          ok.status_code == 200 and "httponly" in cookie_hdr and "samesite=strict" in cookie_hdr
+          and "password_hash" not in ok.text and "scrypt" not in ok.text and ok.json()["user"]["role"] == "admin", cookie_hdr[:120])
+    me = client.get(f"{api}/auth/me").json()["user"]
+    check("ล็อกอิน: /auth/me บอก role + สิทธิ์ของ Admin", me["role"] == "admin" and "manage_users" in me["perms"] and "view_audit" in me["perms"])
+    h = client.get(f"{api}/auth/me").headers
+    check("ความปลอดภัย: API ไม่ให้แคช และมี X-Frame-Options / nosniff",
+          h.get("cache-control") == "no-store" and h.get("x-frame-options") == "DENY" and h.get("x-content-type-options") == "nosniff")
+
+    # --- CSRF: คำขอแก้ข้อมูลจาก Origin อื่นถูกปฏิเสธ ---
+    body = {"highlights": "a", "keynote": "b"}
+    evil = client.put(f"{api}/executive-notes/2030-01", json=body, headers={"Origin": "http://evil.example"})
+    good = client.put(f"{api}/executive-notes/2030-01", json=body, headers={"Origin": "http://testserver"})
+    check("ความปลอดภัย: คำขอเขียนข้อมูลจาก Origin อื่น = 403 ส่วน Origin ของเซิร์ฟเวอร์เองผ่าน", evil.status_code == 403 and good.status_code == 200,
+          f"{evil.status_code}/{good.status_code}")
+
+    # --- สร้างบัญชีผ่าน Admin: รหัสชั่วคราว -> ต้องเปลี่ยนก่อนใช้งาน ---
+    def make_user(name, role):
+        r = client.post(f"{api}/admin/users", json={"username": name, "display_name": name, "role": role})
+        temp = r.json().get("temp_password", "")
+        c, lr = login_as(name, temp)
+        before = c.get(f"{api}/incidents").status_code
+        me_flag = c.get(f"{api}/auth/me").json()["user"]["must_change_password"] if lr.status_code == 200 else None
+        cp = c.post(f"{api}/auth/change-password", json={"current_password": temp, "new_password": NEWPW})
+        after = c.get(f"{api}/incidents").status_code
+        return c, temp, (r.status_code, lr.status_code, before, me_flag, cp.status_code, after)
+
+    c_mgr, t_mgr, s_mgr = make_user("smoke_manager", "manager")
+    c_ana, t_ana, s_ana = make_user("smoke_analyst", "analyst")
+    c_vie, t_vie, s_vie = make_user("smoke_viewer", "viewer")
+    check("บัญชีใหม่: Admin สร้างได้ รหัสชั่วคราวใช้ล็อกอินได้ แต่ต้องเปลี่ยนรหัสก่อน (403) แล้วใช้งานได้ (200)",
+          s_mgr == s_ana == s_vie == (200, 200, 403, True, 200, 200), f"{s_mgr} {s_ana} {s_vie}")
+    check("บัญชีใหม่: รหัสชั่วคราวยาว >= 12 และผ่านกติการหัสผ่าน", len(t_mgr) >= 12 and auth_mod.check_password_policy(t_mgr, "smoke_manager") is None)
+    dup = client.post(f"{api}/admin/users", json={"username": "SMOKE_MANAGER", "role": "viewer"})
+    badname = client.post(f"{api}/admin/users", json={"username": "a b", "role": "viewer"})
+    badrole = client.post(f"{api}/admin/users", json={"username": "smoke_x", "role": "root"})
+    check("บัญชีใหม่: ชื่อซ้ำ (ไม่สนตัวพิมพ์) / ชื่อมีช่องว่าง / role แปลก -> 400", dup.status_code == badname.status_code == badrole.status_code == 400,
+          f"{dup.status_code}/{badname.status_code}/{badrole.status_code}")
+
+    # --- สิทธิ์ตาม role ---
+    notes_body = {"start": "2030-01-01", "end": "2030-01-31", "summary_text": "x"}
+    st = {"incident_id": "NOPE-1", "status": "pending"}
+    ip_body = {"ips": ["8.8.8.8"]}
+    viewer_res = {"อ่านได้": c_vie.get(f"{api}/incidents").status_code, "ตั้งสถานะ": c_vie.put(f"{api}/case-status", json=st).status_code,
+                  "ip": c_vie.post(f"{api}/ip-check", json=ip_body).status_code,
+                  "override": c_vie.put(f"{api}/override-verdict", json={"incident_id": "x", "new_verdict": "True Positive", "remark_category": "Other"}).status_code,
+                  "export": c_vie.post(f"{api}/export/incidents", json={"incident_ids": ["x"]}).status_code,
+                  "วิเคราะห์": c_vie.post(f"{api}/parse-and-validate", json={"raw_log": "x"}).status_code}
+    check("สิทธิ์ Viewer: ดูข้อมูลได้ แต่ตั้งสถานะ/IP Check/Override/Export/วิเคราะห์ ไม่ได้ (403)",
+          viewer_res == {"อ่านได้": 200, "ตั้งสถานะ": 403, "ip": 403, "override": 403, "export": 403, "วิเคราะห์": 403}, str(viewer_res))
+    ana_res = {"ตั้งสถานะ": c_ana.put(f"{api}/case-status", json=st).status_code,
+               "dash": c_ana.put(f"{api}/dashboard-notes", json=notes_body).status_code,
+               "exec": c_ana.put(f"{api}/executive-notes/2030-01", json=body).status_code,
+               "policy": c_ana.put(f"{api}/policy-descriptions", json={"policy_name": "x", "description": "y"}).status_code,
+               "users": c_ana.get(f"{api}/admin/users").status_code, "audit": c_ana.get(f"{api}/admin/audit-log").status_code}
+    check("สิทธิ์ Analyst: ตั้งสถานะได้ (ผ่านด่านสิทธิ์ ได้ 404 เพราะ Ticket สมมติ) แต่แก้ข้อความ Dashboard/Executive/คำอธิบาย และจัดการบัญชี/ดู Audit ไม่ได้",
+          ana_res == {"ตั้งสถานะ": 404, "dash": 403, "exec": 403, "policy": 403, "users": 403, "audit": 403}, str(ana_res))
+    mgr_res = {"ตั้งสถานะ": c_mgr.put(f"{api}/case-status", json=st).status_code,
+               "dash": c_mgr.put(f"{api}/dashboard-notes", json=notes_body).status_code,
+               "exec": c_mgr.put(f"{api}/executive-notes/2030-01", json=body).status_code,
+               "policy": c_mgr.put(f"{api}/policy-descriptions", json={"policy_name": "smoke policy", "description": "y"}).status_code,
+               "users": c_mgr.get(f"{api}/admin/users").status_code, "audit": c_mgr.get(f"{api}/admin/audit-log").status_code,
+               "create": c_mgr.post(f"{api}/admin/users", json={"username": "smoke_zz", "role": "viewer"}).status_code}
+    check("สิทธิ์ Manager: ตั้งสถานะ + แก้ข้อความ Dashboard/Executive/คำอธิบายได้ แต่จัดการบัญชี/ดู Audit ไม่ได้",
+          mgr_res == {"ตั้งสถานะ": 404, "dash": 200, "exec": 200, "policy": 200, "users": 403, "audit": 403, "create": 403}, str(mgr_res))
+    check("สิทธิ์ Admin: จัดการบัญชีและดู Audit ได้", client.get(f"{api}/admin/users").status_code == 200 and client.get(f"{api}/admin/audit-log").status_code == 200)
+    users_text = client.get(f"{api}/admin/users").text
+    check("รายชื่อบัญชีไม่มี password_hash", "password_hash" not in users_text and "scrypt" not in users_text)
+    check("กติกาสิทธิ์: Viewer ไม่มีสิทธิ์แก้อะไรเลย / Manager มีทุกอย่างที่ Analyst มี / มีแค่ Admin ที่จัดการบัญชีได้",
+          auth_mod.ROLE_PERMS["viewer"] == {"view"} and auth_mod.ROLE_PERMS["analyst"] <= auth_mod.ROLE_PERMS["manager"]
+          and [r for r, p in auth_mod.ROLE_PERMS.items() if "manage_users" in p] == ["admin"])
+
+    # --- ล็อกบัญชีเมื่อใส่รหัสผิดติดกัน + Admin ปลดล็อก ---
+    auth_mod.create_user("smoke_lock", "Lock", "viewer", "Lock-test-password-1", must_change=False)
+    for _ in range(auth_mod.MAX_FAILED_LOGINS):
+        login_as("smoke_lock", "wrong-password-123")
+    _, locked = login_as("smoke_lock", "Lock-test-password-1")
+    lock_id = next(u["id"] for u in auth_mod.list_users() if u["username"] == "smoke_lock")
+    unl = client.post(f"{api}/admin/users/{lock_id}/unlock")
+    _, after_unlock = login_as("smoke_lock", "Lock-test-password-1")
+    check("ล็อกอิน: ผิดติดกันครบกำหนดแล้วบัญชีถูกล็อก (429 แม้ใส่รหัสถูก) Admin ปลดล็อกแล้วเข้าได้",
+          locked.status_code == 429 and unl.status_code == 200 and after_unlock.status_code == 200, f"{locked.status_code}/{unl.status_code}/{after_unlock.status_code}")
+
+    # --- เปลี่ยนรหัสผ่าน ---
+    short = c_ana.post(f"{api}/auth/change-password", json={"current_password": NEWPW, "new_password": "short"})
+    wrong = c_ana.post(f"{api}/auth/change-password", json={"current_password": "not-my-password-1", "new_password": "Another-long-pass-77"})
+    same = c_ana.post(f"{api}/auth/change-password", json={"current_password": NEWPW, "new_password": NEWPW})
+    has_name = c_ana.post(f"{api}/auth/change-password", json={"current_password": NEWPW, "new_password": "my-smoke_analyst-pass-1"})
+    check("เปลี่ยนรหัสผ่าน: สั้นเกิน / รหัสเดิมผิด / ซ้ำรหัสเดิม / มีชื่อผู้ใช้ในรหัส -> 400 ทั้งหมด",
+          short.status_code == wrong.status_code == same.status_code == has_name.status_code == 400,
+          f"{short.status_code}/{wrong.status_code}/{same.status_code}/{has_name.status_code}")
+    other, _ = login_as("smoke_analyst", NEWPW)    # session ที่สอง
+    good_cp = c_ana.post(f"{api}/auth/change-password", json={"current_password": NEWPW, "new_password": "Another-long-pass-77"})
+    check("เปลี่ยนรหัสผ่าน: สำเร็จ แล้ว session อื่นของบัญชีนี้ถูกเตะออก (401) แต่ session ที่เปลี่ยนยังใช้ได้",
+          good_cp.status_code == 200 and other.get(f"{api}/incidents").status_code == 401 and c_ana.get(f"{api}/incidents").status_code == 200)
+    _, old_pw = login_as("smoke_analyst", NEWPW)
+    _, new_pw = login_as("smoke_analyst", "Another-long-pass-77")
+    check("เปลี่ยนรหัสผ่าน: รหัสเก่าใช้ไม่ได้ รหัสใหม่ใช้ได้", old_pw.status_code == 401 and new_pw.status_code == 200)
+
+    # --- Admin รีเซ็ตรหัสผ่านให้คนอื่น ---
+    ids = {u["username"]: u["id"] for u in auth_mod.list_users()}
+    rs = client.post(f"{api}/admin/users/{ids['smoke_viewer']}/reset-password")
+    temp2 = rs.json().get("temp_password", "")
+    _, with_old = login_as("smoke_viewer", NEWPW)
+    c_v2, with_temp = login_as("smoke_viewer", temp2)
+    self_rs = client.post(f"{api}/admin/users/{ids['smoke_admin']}/reset-password")
+    check("รีเซ็ตรหัสผ่าน: session เดิมของผู้ถูกรีเซ็ตถูกเตะ รหัสเก่าใช้ไม่ได้ รหัสชั่วคราวใช้ได้แต่ถูกบังคับเปลี่ยน / รีเซ็ตของตัวเองไม่ได้",
+          rs.status_code == 200 and c_vie.get(f"{api}/incidents").status_code == 401 and with_old.status_code == 401
+          and with_temp.status_code == 200 and with_temp.json()["user"]["must_change_password"] is True
+          and c_v2.get(f"{api}/incidents").status_code == 403 and self_rs.status_code == 400)
+
+    # --- แก้ role / ปิดบัญชี และกติกากันพลาด ---
+    me_id = ids["smoke_admin"]
+    self_role = client.put(f"{api}/admin/users/{me_id}", json={"role": "viewer"})
+    self_off = client.put(f"{api}/admin/users/{me_id}", json={"is_active": False})
+    chg = client.put(f"{api}/admin/users/{ids['smoke_analyst']}", json={"role": "viewer"})
+    ana_now = c_ana.put(f"{api}/case-status", json=st).status_code
+    off = client.put(f"{api}/admin/users/{ids['smoke_manager']}", json={"is_active": False})
+    _, off_login = login_as("smoke_manager", NEWPW)
+    on = client.put(f"{api}/admin/users/{ids['smoke_manager']}", json={"is_active": True})
+    _, on_login = login_as("smoke_manager", NEWPW)
+    nf = client.put(f"{api}/admin/users/99999", json={"role": "viewer"})
+    check("จัดการบัญชี: เปลี่ยน role มีผลทันที / ปิดบัญชีแล้วเข้าไม่ได้ (session เดิมถูกเตะ) เปิดแล้วเข้าได้ / แก้ role-ปิดบัญชีตัวเองไม่ได้ / ไม่พบบัญชี 404",
+          self_role.status_code == 400 and self_off.status_code == 400 and chg.status_code == 200 and ana_now == 403
+          and off.status_code == 200 and c_mgr.get(f"{api}/incidents").status_code == 401 and off_login.status_code == 401
+          and on.status_code == 200 and on_login.status_code == 200 and nf.status_code == 404)
+    try:
+        auth_mod.update_user({"id": 999999, "username": "ghost"}, me_id, role="viewer")
+        last_admin_ok = False
+    except ValueError:
+        last_admin_ok = True
+    try:
+        auth_mod.update_user({"id": 999999, "username": "ghost"}, me_id, is_active=False)
+        last_admin_ok2 = False
+    except ValueError:
+        last_admin_ok2 = True
+    check("จัดการบัญชี: ลดสิทธิ์/ปิด Admin คนสุดท้ายไม่ได้ (ต้องเหลือ Admin ที่ใช้งานได้ >= 1 คน)", last_admin_ok and last_admin_ok2)
+
+    # --- session หมดอายุเมื่อไม่ใช้งานนาน ---
+    c_idle, _ = login_as("smoke_admin", admin_pw)
+    th = hashlib.sha256(c_idle.cookies.get("soc_session").encode()).hexdigest()
+    conn = db.get_connection()
+    conn.execute("UPDATE sessions SET last_seen_epoch = last_seen_epoch - ? WHERE token_hash = ?", (auth_mod.SESSION_IDLE_MINUTES * 60 + 5, th))
+    conn.commit()
+    conn.close()
+    check("session: ไม่ใช้งานเกินเวลาที่กำหนดแล้วต้องล็อกอินใหม่ (401)", c_idle.get(f"{api}/incidents").status_code == 401)
+    # การเรียก /system-status อัตโนมัติของหน้าเว็บ (ทุก 2 นาที) ต้องไม่ต่ออายุ session ไม่งั้นไม่มีวันหมดเวลาเพราะไม่ใช้งาน
+    c_q, _ = login_as("smoke_admin", admin_pw)
+    th_q = hashlib.sha256(c_q.cookies.get("soc_session").encode()).hexdigest()
+    conn = db.get_connection()
+    conn.execute("UPDATE sessions SET last_seen_epoch = last_seen_epoch - 600 WHERE token_hash = ?", (th_q,))
+    conn.commit()
+    seen0 = conn.execute("SELECT last_seen_epoch FROM sessions WHERE token_hash = ?", (th_q,)).fetchone()[0]
+    quiet_status = c_q.get(f"{api}/system-status").status_code
+    seen1 = conn.execute("SELECT last_seen_epoch FROM sessions WHERE token_hash = ?", (th_q,)).fetchone()[0]
+    c_q.get(f"{api}/incidents")
+    seen2 = conn.execute("SELECT last_seen_epoch FROM sessions WHERE token_hash = ?", (th_q,)).fetchone()[0]
+    conn.close()
+    check("session: /system-status (เรียกอัตโนมัติ) ไม่ต่ออายุ session แต่การใช้งานจริงต่ออายุ",
+          quiet_status == 200 and seen1 == seen0 and seen2 > seen0, f"{quiet_status} {seen0} {seen1} {seen2}")
+
+    # --- ออกจากระบบ ---
+    out = client.post(f"{api}/auth/logout")
+    after_out = client.get(f"{api}/incidents").status_code
+    client.post(f"{api}/auth/login", json={"username": "smoke_admin", "password": admin_pw})   # กลับไปล็อกอินให้เทสถัดไป
+    check("ออกจากระบบ: session ถูกยกเลิก (401) แล้วล็อกอินใหม่ได้", out.status_code == 200 and after_out == 401 and client.get(f"{api}/incidents").status_code == 200)
+
+    # --- Audit log ---
+    log = client.get(f"{api}/admin/audit-log?limit=500").json()
+    acts = {r["action"] for r in log["items"]}
+    need_acts = {"login", "login_failed", "login_locked", "login_blocked", "logout", "user_create", "user_update", "user_unlock",
+                 "password_change", "password_reset", "policy_description", "executive_notes", "dashboard_notes"}
+    audit_text = json_dump = str(log["items"])
+    secrets_seen = [s for s in (admin_pw, NEWPW, t_mgr, t_ana, t_vie, temp2, "Another-long-pass-77", "Lock-test-password-1") if s in audit_text]
+    flt = client.get(f"{api}/admin/audit-log?action=login_failed").json()
+    check("Audit log: จดล็อกอิน/ล็อกอินพลาด/ล็อกบัญชี/จัดการบัญชี/เปลี่ยน-รีเซ็ตรหัสผ่าน/แก้ข้อความ ครบ และกรองตาม action ได้",
+          need_acts <= acts and flt["total"] >= 1 and all(r["action"] == "login_failed" for r in flt["items"]), f"ขาด: {sorted(need_acts - acts)}")
+    check("Audit log: ไม่มีรหัสผ่านใดๆ (ทั้งรหัสจริงและรหัสชั่วคราว) หลุดลงบันทึก", not secrets_seen, str(secrets_seen))
+
+    # --- สคริปต์ create_admin --reset (ผ่านฟังก์ชัน set_password_cli) ---
+    ok_reset = auth_mod.set_password_cli("smoke_lock", "Brand-new-secret-42")
+    _, relog = login_as("smoke_lock", "Brand-new-secret-42")
+    check("create_admin --reset: ตั้งรหัสใหม่ให้บัญชีที่มีอยู่ได้ / บัญชีที่ไม่มีคืน False",
+          ok_reset and relog.status_code == 200 and auth_mod.set_password_cli("nobody_here", "Brand-new-secret-42") is False)
+    check("รหัสผ่านเก็บเป็น scrypt hash ไม่เก็บรหัสจริง และ hash ซ้ำกันไม่ได้แม้รหัสเหมือนกัน (มี salt)",
+          auth_mod.hash_password("same-password-1") != auth_mod.hash_password("same-password-1")
+          and auth_mod.hash_password("x" * 12).startswith("scrypt$") and auth_mod.verify_password("same-password-1", auth_mod.hash_password("same-password-1"))
+          and not auth_mod.verify_password("same-password-2", auth_mod.hash_password("same-password-1")))
+
+
 def main():
     try:
         from fastapi.testclient import TestClient
@@ -171,7 +391,14 @@ def main():
           flagged == 1 and cleared == 0 and flag_of("DTGO-INC-900020") == 0, f"{flagged}/{cleared}/{flag_of('DTGO-INC-900020')}")
 
     # --- API ---
+    # ทุก endpoint ต้องล็อกอินก่อน: สร้าง Admin ชั่วคราว (อยู่ใน DB ชั่วคราว) แล้วให้ client ล็อกอินไว้ เทสที่เหลือใช้ client ตัวนี้
+    from backend import auth as auth_mod
+    admin_pw = "Smoke-admin-pass-123"
+    auth_mod.create_user("smoke_admin", "Smoke Admin", "admin", admin_pw, must_change=False)
     client = TestClient(app_main.app)
+    check("ล็อกอิน: Admin ชั่วคราวของเทสล็อกอินได้",
+          client.post("/api/v1/auth/login", json={"username": "smoke_admin", "password": admin_pw}).status_code == 200)
+    auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw)
     res = client.post("/api/v1/parse-and-validate", json={
         "raw_log": "Incident ID: DTGO-INC-900010\nPolicyname: Use of credential dumpers\nSeverity: High\n"
                    "Hostname: AD1.dtgsiam.local\nUsername: svc\nDetected Time: 2026-09-30 11:00:00"})
@@ -919,14 +1146,34 @@ def main():
         # ลำดับโหลดสคริปต์/CSS ต้องตรงกับที่เขียนไว้ใน CLAUDE.md (ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน สลับลำดับแล้วโหลดไม่ขึ้น)
         _js_order = re.findall(r'<script src="js/(\w+)\.js">', html)
         _css_order = re.findall(r'<link rel="stylesheet" href="css/(\w+)\.css">', html)
-        _js_expect = ["config", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
-                      "executive", "execcharts", "execpresent", "ipcheck", "ui", "app"]
+        _js_expect = ["config", "auth", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
+                      "executive", "execcharts", "execpresent", "ipcheck", "admin", "ui", "app"]
         _css_expect = ["style", "theme", "icons", "typography"]
         check("หน้าเว็บ: ลำดับโหลดสคริปต์ JS และ CSS ตรงกับ CLAUDE.md และไฟล์มีอยู่จริงทุกไฟล์",
               _js_order == _js_expect and _css_order == _css_expect
               and all(os.path.isfile(os.path.join(fe, "js", f"{n}.js")) for n in _js_order)
               and all(os.path.isfile(os.path.join(fe, "css", f"{n}.css")) for n in _css_order),
               f"JS: {_js_order} / CSS: {_css_order}")
+        # ระบบล็อกอินฝั่งหน้าเว็บ: หน้าล็อกอิน/เปลี่ยนรหัสผ่าน/จัดการบัญชี/เมนูผู้ใช้ ต่อกับ endpoint จริง
+        auth_js = open(os.path.join(fe, "js", "auth.js"), encoding="utf-8").read()
+        admin_js = open(os.path.join(fe, "js", "admin.js"), encoding="utf-8").read()
+        check("หน้าเว็บ: มีหน้าล็อกอิน (คลุมทั้งหน้า) + ช่องกรอก + ปุ่ม และ auth.js เรียก /auth/login /auth/me /auth/logout",
+              all(f'id="{i}"' in html for i in ("loginOverlay", "loginCard", "loginUsername", "loginPassword", "loginError", "loginBtn"))
+              and all(p in auth_js for p in ("/auth/login", "/auth/me", "/auth/logout", "/auth/status", "function submitLogin", "function doLogout"))
+              and 'id="loginOverlay" class="fixed inset-0' in html)
+        check("หน้าเว็บ: API ตอบ 401 (session หมดอายุ) -> เด้งหน้าล็อกอินทับ โดยครอบ fetch ไว้ที่เดียว และล็อกอินใหม่ด้วยคนเดิมไม่โหลดหน้าซ้ำ (งานที่พิมพ์ค้างไม่หาย)",
+              "window.fetch = async function" in auth_js and "res.status === 401" in auth_js and "showLoginOverlay(" in auth_js
+              and "wasSameUser" in auth_js)
+        check("หน้าเว็บ: เปลี่ยนรหัสผ่าน (changePwModal + บังคับเปลี่ยนเมื่อใช้รหัสชั่วคราว ปิดหน้าต่างไม่ได้) และเมนูผู้ใช้มีปุ่มออกจากระบบ",
+              all(f'id="{i}"' in html for i in ("changePwModal", "cpCurrent", "cpNew", "cpNew2", "cpError", "userMenuWrap", "userMenuPanel", "userMenuAdmin"))
+              and "/auth/change-password" in auth_js and "must_change_password" in auth_js and "window.cpForced" in auth_js
+              and "doLogout()" in html)
+        check("หน้าเว็บ: หน้าต่างจัดการบัญชี + Audit Log (เฉพาะ Admin) ต่อกับ /admin/users /admin/audit-log ข้อความจาก DB ผ่าน escapeHtml และเมนูซ่อนเมื่อไม่มีสิทธิ์ manage_users",
+              all(f'id="{i}"' in html for i in ("adminModal", "adminUsersBody", "adminAuditBody", "adminNewUsername", "adminNewRole", "adminTempBox"))
+              and all(p in admin_js for p in ("/admin/users", "/admin/audit-log", "reset-password", "unlock", "function adminCreateUser"))
+              and admin_js.count("escapeHtml(") >= 15 and "hasPerm('manage_users')" in admin_js + auth_js)
+        _role_opts = set(re.findall(r'<option value="(\w+)"', html.split('id="adminNewRole"')[1].split("</select>")[0]))
+        check("หน้าเว็บ: ตัวเลือก role ตอนสร้างบัญชีตรงกับ role ที่ backend มี", _role_opts == set(auth_mod.ROLES), f"{_role_opts}")
         # สคริปต์/สไตล์จากภายนอกอนุญาตเฉพาะ CDN ที่ใช้อยู่ (กันมีคนเพิ่มสคริปต์จากโดเมนแปลกปลอมเข้ามา)
         _cdn_ok = {"cdn.tailwindcss.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"}
         _ext = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(https?://[^"]+)"', html)

@@ -6,11 +6,15 @@ import webbrowser
 import threading
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException, File, UploadFile, Form, Response, Query
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, HTTPException, File, UploadFile, Form, Response, Query, Request, Depends
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
+from backend import auth
+from backend import auth_api
 from backend import db_manager
 from backend import ip_check as ip_check_service
 from backend import export_xlsx
@@ -32,10 +36,34 @@ frontend_path = get_frontend_path()
 # Init Database
 db_manager.init_db()
 db_manager.backup_database()   # สำรอง DB วันละครั้งตอนเปิดโปรแกรม (ไม่ล้มถ้าสำรองไม่ได้)
+auth.init_auth_tables()        # ตารางล็อกอิน (users / sessions / audit_log)
 
 app = FastAPI(title="Log Validation API")
 
 # ไม่เปิด CORS: หน้าเว็บกับ API อยู่เซิร์ฟเวอร์เดียวกัน (เว็บอื่นจึงอ่านข้อมูลผ่านเบราว์เซอร์ไม่ได้)
+
+# โฮสต์เพิ่มเติมที่ยอมรับเป็น Origin ของคำขอเขียนข้อมูล (คั่นด้วยจุลภาค) ปกติไม่ต้องตั้ง ใช้เมื่ออยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์
+ALLOWED_ORIGIN_HOSTS = {h.strip() for h in os.getenv("SOC_ALLOWED_ORIGINS", "").split(",") if h.strip()}
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    # กัน CSRF ซ้ำอีกชั้นนอกจาก cookie SameSite=Strict: คำขอที่แก้ข้อมูลต้องมาจากหน้าเว็บของเซิร์ฟเวอร์นี้เอง
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        origin = request.headers.get("origin")
+        if origin:
+            allowed = {request.headers.get("host", "")} | ALLOWED_ORIGIN_HOSTS
+            if auth.TRUST_PROXY:
+                allowed.add(request.headers.get("x-forwarded-host", ""))
+            if urlparse(origin).netloc not in allowed:
+                return JSONResponse({"detail": "Origin ไม่ได้รับอนุญาต"}, status_code=403)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"   # ข้อมูลเคส/บัญชีห้ามถูกแคชไว้ในเบราว์เซอร์
+    return response
+
+app.include_router(auth_api.router)
 
 # -----------------------------------------------
 # 🎨 Mount Frontend Routes & Static Files
@@ -69,7 +97,7 @@ class OverridePayload(BaseModel):
     service_impact: Optional[str] = None   # individual | degraded | partial_outage | total_outage
 
 @app.post("/api/v1/parse-and-validate")
-async def parse_and_validate(payload: LogPayload):
+async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.require("analyze"))):
     if not payload.raw_log.strip():
         raise HTTPException(status_code=400, detail="Log content is empty")
 
@@ -88,6 +116,7 @@ async def parse_and_validate(payload: LogPayload):
         db_manager.save_incident(result)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"บันทึกลง Database ไม่สำเร็จ: {e}")
+    auth.audit(user, "analyze", result["incident_id"], "วิเคราะห์ซ้ำ" if is_duplicate else "Ticket ใหม่")
 
     # เคสที่เคยถูก Analyst Override: แสดง severity ตามที่บันทึกจริงใน DB ไม่ใช่ค่าจากการวิเคราะห์รอบใหม่
     saved = db_manager.get_incident_by_id(result["incident_id"])
@@ -101,7 +130,8 @@ async def parse_and_validate(payload: LogPayload):
     return result
 
 @app.post("/api/v1/upload-file")
-async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None)):
+async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None),
+                      user: dict = Depends(auth.require("analyze"))):
     _t0 = time.perf_counter()
     contents = await file.read()
     extracted_text = await extract_text_from_file(contents, file.filename)
@@ -110,12 +140,12 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
     payload = LogPayload(raw_log=extracted_text, manual_incident_id=manual_incident_id, from_image=is_image)
     # 🎯 ใส่ await เพิ่มตรงนี้ครับ
     _t1 = time.perf_counter()
-    result = await parse_and_validate(payload)
+    result = await parse_and_validate(payload, user)
     print(f"[timing] {file.filename}: วิเคราะห์+บันทึกรวม {time.perf_counter() - _t1:.1f}s | ทั้งหมด {time.perf_counter() - _t0:.1f}s")
     return result
 
 @app.put("/api/v1/override-verdict")
-async def override_verdict(payload: OverridePayload):
+async def override_verdict(payload: OverridePayload, user: dict = Depends(auth.require("override"))):
     if payload.new_verdict not in ("True Positive", "False Positive"):
         raise HTTPException(status_code=400, detail="new_verdict must be 'True Positive' or 'False Positive'")
     if payload.service_impact and payload.service_impact not in ("individual", "degraded", "partial_outage", "total_outage"):
@@ -132,6 +162,8 @@ async def override_verdict(payload: OverridePayload):
         raise HTTPException(status_code=500, detail=str(e))
     if change is None:
         raise HTTPException(status_code=404, detail=f"Incident {payload.incident_id} not found")
+    auth.audit(user, "override_verdict", payload.incident_id,
+               f"{payload.new_verdict}; เหตุผล={payload.remark_category}; ผลกระทบ={payload.service_impact or '-'}")
     return {"status": "success", "message": "Verdict & Remark updated successfully", **change}
 
 class CaseStatusPayload(BaseModel):
@@ -142,7 +174,7 @@ class CaseStatusPayload(BaseModel):
     resolved_at: Optional[str] = None
 
 @app.put("/api/v1/case-status")
-async def update_case_status(payload: CaseStatusPayload):
+async def update_case_status(payload: CaseStatusPayload, user: dict = Depends(auth.require("edit_cases"))):
     try:
         result = db_manager.update_case_status(
             payload.incident_id, payload.status, payload.assigned_team,
@@ -153,6 +185,7 @@ async def update_case_status(payload: CaseStatusPayload):
         raise HTTPException(status_code=500, detail=str(e))
     if result is None:
         raise HTTPException(status_code=404, detail=f"Incident {payload.incident_id} not found")
+    auth.audit(user, "case_status", payload.incident_id, f"สถานะ={payload.status}; ทีม={payload.assigned_team or '-'}")
     return result
 
 class PolicyDescriptionPayload(BaseModel):
@@ -160,7 +193,7 @@ class PolicyDescriptionPayload(BaseModel):
     description: str = ""          # ว่าง = ลบค่าที่แก้ กลับเป็นค่าเริ่มต้น
 
 @app.get("/api/v1/policy-descriptions")
-async def get_policy_descriptions():
+async def get_policy_descriptions(user: dict = Depends(auth.require("view"))):
     """คำอธิบายเหตุการณ์ทั้งหมด (ค่าเริ่มต้น + ที่ Analyst แก้) คีย์ = ชื่อที่ normalize แล้ว"""
     try:
         return {"items": policy_info.get_all()}
@@ -168,18 +201,20 @@ async def get_policy_descriptions():
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.put("/api/v1/policy-descriptions")
-async def save_policy_description(payload: PolicyDescriptionPayload):
+async def save_policy_description(payload: PolicyDescriptionPayload, user: dict = Depends(auth.require("edit_notes"))):
     try:
-        return policy_info.save(payload.policy_name, payload.description)
+        saved = policy_info.save(payload.policy_name, payload.description)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    auth.audit(user, "policy_description", payload.policy_name[:120], "ล้างค่าที่แก้" if not payload.description.strip() else "แก้คำอธิบาย")
+    return saved
 
 class ExportIncidentsPayload(BaseModel):
     incident_ids: List[str]          # เคสที่ต้องการส่งออก (ตามลำดับในตาราง)
     filters_text: str = ""           # คำอธิบายตัวกรองที่ใช้ ใส่ในชีต Export Info
 
 @app.post("/api/v1/export/incidents")
-async def export_incidents_xlsx(payload: ExportIncidentsPayload):
+async def export_incidents_xlsx(payload: ExportIncidentsPayload, user: dict = Depends(auth.require("export"))):
     if not payload.incident_ids:
         raise HTTPException(status_code=400, detail="ไม่มีเคสให้ส่งออก")
     if len(payload.incident_ids) > 5000:
@@ -191,13 +226,14 @@ async def export_incidents_xlsx(payload: ExportIncidentsPayload):
         data = export_xlsx.build_incidents_workbook(rows, payload.filters_text[:500])
     except ImportError:
         raise HTTPException(status_code=501, detail="ยังไม่ได้ติดตั้ง openpyxl (pip install openpyxl)")
+    auth.audit(user, "export", "incident_history.xlsx", f"{len(rows)} Ticket")
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="incident_history.xlsx"'})
 
 @app.get("/api/v1/system-status")
-async def get_system_status():
+async def get_system_status(user: dict = Depends(auth.require("view", quiet=True))):
     # ไอคอนสถานะมุมขวาบน: ตรวจเบา ๆ ไม่ยิง API ภายนอก ไม่ส่งค่า key
     return system_status.get_system_status()
 
@@ -206,7 +242,7 @@ class IpCheckPayload(BaseModel):
     max_age_days: int = 90      # ช่วงย้อนหลังที่ AbuseIPDB นับรายงาน: 30 / 90 / 365
 
 @app.post("/api/v1/ip-check")
-async def quick_ip_check(payload: IpCheckPayload):
+async def quick_ip_check(payload: IpCheckPayload, user: dict = Depends(auth.require("analyze"))):
     if payload.max_age_days not in ip_check_service.ALLOWED_DAYS:
         raise HTTPException(status_code=400, detail="max_age_days must be 30, 90 or 365")
     if len(payload.ips) > 5000:
@@ -221,6 +257,7 @@ async def quick_ip_check(payload: IpCheckPayload):
         results, remaining = await ip_check_service.check_ips(valid, payload.max_age_days)
     except ip_check_service.NoApiKeyError:
         raise HTTPException(status_code=400, detail="ยังไม่ได้ตั้งค่า ABUSEIPDB_API_KEY ในไฟล์ .env")
+    auth.audit(user, "ip_check", "", f"{len(valid)} IP")
     return {
         "results": results,
         "invalid": invalid,
@@ -242,22 +279,25 @@ class DashboardNotesPayload(BaseModel):
     cards: Optional[List[DashCardPayload]] = None   # null = ใช้การ์ดอัตโนมัติ
 
 @app.get("/api/v1/dashboard-notes")
-async def get_dashboard_notes(start: Optional[str] = None, end: Optional[str] = None):
+async def get_dashboard_notes(start: Optional[str] = None, end: Optional[str] = None,
+                              user: dict = Depends(auth.require("view"))):
     try:
         return db_manager.get_dashboard_notes(start, end)
     except ValueError:
         raise HTTPException(status_code=400, detail="start/end must be YYYY-MM-DD")
 
 @app.put("/api/v1/dashboard-notes")
-async def save_dashboard_notes(payload: DashboardNotesPayload):
+async def save_dashboard_notes(payload: DashboardNotesPayload, user: dict = Depends(auth.require("edit_notes"))):
     cards = None if payload.cards is None else [
         {"title": c.title, "text": c.text, "color": c.color} for c in payload.cards]
     try:
-        return db_manager.save_dashboard_notes(payload.start, payload.end, payload.summary_text, cards)
+        saved = db_manager.save_dashboard_notes(payload.start, payload.end, payload.summary_text, cards)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    auth.audit(user, "dashboard_notes", f"{payload.start or '-'} ถึง {payload.end or '-'}")
+    return saved
 
 class IncidentDetailsPayload(BaseModel):
     policy_name: Optional[str] = None
@@ -271,7 +311,8 @@ class IncidentDetailsPayload(BaseModel):
     mark_reviewed: bool = False                # True = ปลดธงรอตรวจสอบ
 
 @app.put("/api/v1/incidents/{incident_id}/details")
-async def update_incident_details(incident_id: str, payload: IncidentDetailsPayload):
+async def update_incident_details(incident_id: str, payload: IncidentDetailsPayload,
+                                  user: dict = Depends(auth.require("edit_cases"))):
     changes = {k: getattr(payload, k) for k in db_manager.INCIDENT_EDITABLE_FIELDS}
     try:
         row = db_manager.update_incident_details(incident_id, changes, payload.mark_reviewed)
@@ -281,6 +322,9 @@ async def update_incident_details(incident_id: str, payload: IncidentDetailsPayl
         raise HTTPException(status_code=500, detail=str(e))
     if row is None:
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+    edited = [k for k, v in changes.items() if v is not None]
+    auth.audit(user, "edit_details", incident_id,
+               "แก้ฟิลด์: " + (", ".join(edited) or "-") + ("; ปลดธงรอตรวจสอบ" if payload.mark_reviewed else ""))
     return row
 
 class BulkCaseStatusPayload(BaseModel):
@@ -292,23 +336,27 @@ class BulkCaseStatusPayload(BaseModel):
     resolved_at: Optional[str] = None
 
 @app.put("/api/v1/case-status/bulk")
-async def update_case_status_bulk(payload: BulkCaseStatusPayload):
+async def update_case_status_bulk(payload: BulkCaseStatusPayload, user: dict = Depends(auth.require("edit_cases"))):
     if not payload.incident_ids:
         raise HTTPException(status_code=400, detail="incident_ids is empty")
     if len(payload.incident_ids) > 2000:
         raise HTTPException(status_code=400, detail="too many incidents (max 2000 per request)")
     try:
-        return db_manager.update_case_status_bulk(
+        result = db_manager.update_case_status_bulk(
             payload.incident_ids, payload.status, payload.assigned_team, payload.keep_team,
             payload.acknowledged_at, payload.resolved_at)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    auth.audit(user, "case_status_bulk", f"{len(payload.incident_ids)} Ticket",
+               f"สถานะ={payload.status}; ทีม={'คงเดิม' if payload.keep_team else (payload.assigned_team or '-')}")
+    return result
 
 @app.get("/api/v1/incidents")
 async def get_all_incidents(response: Response, compact: bool = False,
-                            limit: Optional[int] = Query(None, ge=1, le=5000), offset: int = Query(0, ge=0)):
+                            limit: Optional[int] = Query(None, ge=1, le=5000), offset: int = Query(0, ge=0),
+                            user: dict = Depends(auth.require("view"))):
     """รายการเคส  compact=1 ตัดข้อความยาว (บทวิเคราะห์ ฯลฯ)  limit/offset = ดึงเป็นช่วง  จำนวนเคสทั้งหมดอยู่ใน header X-Total-Count"""
     try:
         incidents = db_manager.get_all_incidents(compact=compact, limit=limit, offset=offset)
@@ -318,7 +366,7 @@ async def get_all_incidents(response: Response, compact: bool = False,
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/v1/incidents/{incident_id}")
-async def get_incident(incident_id: str):
+async def get_incident(incident_id: str, user: dict = Depends(auth.require("view"))):
     """ข้อมูลเต็มของเคสเดียว (รวมบทวิเคราะห์) ใช้ตอนเปิดหน้ารายละเอียดเคส"""
     row = db_manager.get_incident_by_id(incident_id)
     if not row:
@@ -334,30 +382,39 @@ def _check_month(month: str):
         raise HTTPException(status_code=400, detail="month must be YYYY-MM")
 
 @app.get("/api/v1/executive-notes/{month}")
-async def get_executive_notes(month: str):
+async def get_executive_notes(month: str, user: dict = Depends(auth.require("view"))):
     _check_month(month)
     return db_manager.get_exec_notes(month)
 
 @app.put("/api/v1/executive-notes/{month}")
-async def save_executive_notes(month: str, payload: ExecNotesPayload):
+async def save_executive_notes(month: str, payload: ExecNotesPayload, user: dict = Depends(auth.require("edit_notes"))):
     _check_month(month)
     if len(payload.highlights) > 5000 or len(payload.keynote) > 5000:
         raise HTTPException(status_code=400, detail="text too long (max 5000 characters)")
-    return db_manager.save_exec_notes(month, payload.highlights.strip(), payload.keynote.strip())
+    saved = db_manager.save_exec_notes(month, payload.highlights.strip(), payload.keynote.strip())
+    auth.audit(user, "executive_notes", month)
+    return saved
 
 # -----------------------------------------------
 # 🎨 Run Server & Auto-open Browser
 # -----------------------------------------------
+# ค่าเริ่มต้นผูกเฉพาะเครื่องนี้ (127.0.0.1) ตอนขึ้น server ค่อยตั้ง SOC_HOST ใน .env (เช่น 0.0.0.0 หรือ IP ของ server) และควรมี HTTPS + SOC_COOKIE_SECURE=1
+APP_HOST = os.getenv("SOC_HOST", "127.0.0.1")
+try:
+    APP_PORT = int(os.getenv("SOC_PORT", "8000") or 8000)
+except ValueError:
+    APP_PORT = 8000
+
 def open_browser():
-    webbrowser.open("http://127.0.0.1:8000")
+    webbrowser.open(f"http://127.0.0.1:{APP_PORT}")
 
 if __name__ == "__main__":
     import uvicorn
-    
-    # สั่งเปิดเบราว์เซอร์เฉพาะตอนไม่ได้ใช้ --reload (เช่น รันผ่าน .exe หรือ python main.py ตรงๆ)
-    if "--reload" not in sys.argv:
+
+    # สั่งเปิดเบราว์เซอร์เฉพาะตอนไม่ได้ใช้ --reload (เช่น รันผ่าน .exe หรือ python main.py ตรงๆ) และเฉพาะตอนผูกกับเครื่องนี้
+    if "--reload" not in sys.argv and APP_HOST in ("127.0.0.1", "localhost"):
         threading.Timer(1.5, open_browser).start()
-        
+
     # .exe (PyInstaller) ใช้ reload ไม่ได้ และต้องส่งตัวแอปตรงๆ แทนชื่อ "main:app"
     frozen = getattr(sys, "frozen", False)
-    uvicorn.run(app if frozen else "main:app", host="127.0.0.1", port=8000, reload=not frozen)
+    uvicorn.run(app if frozen else "main:app", host=APP_HOST, port=APP_PORT, reload=not frozen)
