@@ -242,7 +242,7 @@ async function renderExecutiveReport() {
     }).join('');
 
     const detailHtml = `<div id="execDetailView" class="space-y-6">`
-        + `<div class="pt-2"><h3 class="text-base font-bold text-sky-400 font-mono"><i class="ic ic-clipboard"></i> รายละเอียดแยกตาม Severity</h3><p class="text-xs text-slate-400 font-mono mt-1">Top ${EXEC_TOP_N} เหตุการณ์ของแต่ละระดับ พร้อมระบบ เครื่อง ทีม และสถานะ</p></div>`
+        + `<div class="cyber-panel p-5 rounded-xl"><h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-clipboard"></i> Severity Breakdown</span><span class="text-[10px] text-slate-500 font-normal normal-case">Top  Events per Level</span></h4><p class="text-xs text-slate-400 font-mono mt-1">Top ${EXEC_TOP_N} เหตุการณ์ของแต่ละระดับ พร้อมระบบ เครื่อง ทีม และสถานะ</p></div>`
         + (sections || '<div class="cyber-panel p-5 rounded-xl text-center text-slate-500 font-mono text-sm">ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้</div>')
         + '<section id="execGlossary" class="cyber-panel p-5 rounded-xl"></section></div>';
     await execRenderChartsView(ym, items, buckets, unknownSev, detailHtml);   // วาดกราฟ + ใส่ส่วนรายละเอียด + โหลดกล่อง "ผลเดือน"
