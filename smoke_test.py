@@ -8,10 +8,13 @@
 ครอบคลุม (เรียงตามลำดับในไฟล์):
   1. นโยบาย Internal Severity และ API วิเคราะห์ / Override (service_impact)
   2. สถานะเคส (ทีละเคสและทีละหลายเคส) และการแก้รายละเอียดเคสโดย Analyst (ฟิลด์ที่แก้ไม่ถูกวิเคราะห์ซ้ำทับ)
-  3. Quick IP Check (Tab 5), ส่งออก Excel, ข้อความ Dashboard (Tab 2) และข้อความรายเดือน (Tab 4)
+  3. Quick IP Check (แท็บ ipcheck), ส่งออก Excel, ข้อความ Dashboard (แท็บ dashboard) และข้อความรายเดือน (แท็บ executive)
   4. parser: ช่องว่างของ vendor, ข้อความ NUL, ชื่อ policy ถูกตัดบรรทัด, ID อัตโนมัติ, ข้อความจาก OCR รูป
+     + การป้องกัน prompt injection, ตารางและการจับคู่ MITRE ATT&CK ในเครื่อง, ธง needs_review (IP อันตราย / DC / FP ที่ vendor ประเมิน Medium ขึ้นไป)
+     + การสลับโมเดล AI สำรอง (โมเดลหลักล้ม -> gemini), ข้อความสำรองเมื่อ AI ล้มทุกโมเดล และข้ามการเรียก AI ทันทีเมื่อไม่มี key (ai_status=skipped)
   5. ฟังก์ชันของ bulk_import_pdf (เลือกไฟล์ -v2, หา Incident ID)
-  6. frontend: มีองค์ประกอบ/ฟังก์ชันครบ, ไม่มีตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ไม่ซ้ำ,
+  6. frontend: มีองค์ประกอบ/ฟังก์ชันครบ, ไม่มีตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ไม่ซ้ำ, แท็บเรียกด้วยชื่อ (MAIN_TABS),
+     ไอคอนสถานะระบบ (/system-status), ลำดับโหลดสคริปต์/CSS ตรงกับ CLAUDE.md, สคริปต์ภายนอกมีแค่ CDN ที่อนุญาต
      และ node --check ถ้าเครื่องมี Node.js (ถ้าไม่มี จะข้ามและแจ้งไว้ เพราะเทสนี้รันโค้ด JS ไม่ได้)
   7. line ending ของไฟล์โปรเจกต์ไม่ปนกัน (CRLF + LF ในไฟล์เดียว)
   8. git: .gitignore กันไฟล์ลับ (.env, *.db, backups/, PDF) และ repo ตั้ง core.autocrlf=false
@@ -100,6 +103,9 @@ def main():
         sys.exit(1)
 
     check("ใช้ฐานข้อมูลชั่วคราว (ไม่ใช่ DB จริง)", db.DB_NAME.startswith(_TMP), db.DB_NAME)
+    # ตั้ง key จำลองไว้ ไม่งั้นเครื่องที่ไม่มี .env จะข้ามการเรียก AI และเทสที่ดักคำขอ AI ล้มทั้งชุด (การเรียกจริงถูกดักด้วย _fake_post อยู่แล้ว)
+    import backend.log_parser as _lp_key
+    _lp_key.OPENROUTER_API_KEY = "smoke-test-key"
 
     # --- schema ---
     conn = db.get_connection()
@@ -589,6 +595,87 @@ def main():
             rejected += 1
     check("คำตอบ AI โครงสร้างผิด (ไม่มี analysis / recommendations ไม่ใช่ลิสต์ ฯลฯ) ถูกปฏิเสธ -> ไปใช้ข้อความสำรอง", rejected == len(bad_shapes), f"ปฏิเสธ {rejected}/{len(bad_shapes)}")
 
+    # --- สลับโมเดล AI: โมเดลหลักล้ม 2 ครั้ง -> โมเดลสำรอง / ล้มทุกโมเดล -> ข้อความสำรอง (ไม่รอจริง ไม่เรียกเครือข่าย) ---
+    import backend.log_parser as _lpm
+    _models_tried = []
+
+    async def _primary_down(self, url, **kw):
+        _models_tried.append((kw.get("json") or {}).get("model", ""))
+        if len(_models_tried) <= 2:   # 2 ครั้งแรก = โมเดลหลัก ล้มด้วย HTTP 429
+            r = _FakeResp()
+            r.status_code, r.text = 429, "rate limited"
+            return r
+        return await _fake_post(self, url, **kw)
+
+    async def _all_down(self, url, **kw):
+        _models_tried.append((kw.get("json") or {}).get("model", ""))
+        r = _FakeResp()
+        r.status_code, r.text = 500, "down"
+        return r
+
+    async def _no_sleep(*_a, **_k):
+        return None
+
+    _ai_payload = {"incident_id": "DTGO-INC-990001", "policy_name": "Routine test", "hostname": "pc1", "username": "u",
+                   "verdict": "False Positive", "vendor_severity": "Low", "internal_severity": "Low", "raw_log": ""}
+    _post_before, _sleep_before = httpx.AsyncClient.post, asyncio.sleep
+    try:
+        asyncio.sleep = _no_sleep
+        httpx.AsyncClient.post = _primary_down
+        ai_switched = loop.run_until_complete(_lpm.generate_ai_analysis(dict(_ai_payload)))
+        tried_switched = list(_models_tried)
+        _models_tried.clear()
+        httpx.AsyncClient.post = _all_down
+        ai_down = loop.run_until_complete(_lpm.generate_ai_analysis(dict(_ai_payload)))
+        tried_down = list(_models_tried)
+    finally:
+        httpx.AsyncClient.post, asyncio.sleep = _post_before, _sleep_before
+    check("AI: โมเดลหลักล้ม 2 ครั้ง -> สลับไปโมเดลสำรองแล้วสำเร็จ (ai_status ok)",
+          ai_switched.get("ai_status") == "ok" and len(tried_switched) == 3
+          and tried_switched[0] == tried_switched[1] != tried_switched[2], str(tried_switched))
+    check("AI: ล้มทุกโมเดล (4 ครั้ง) -> ใช้ข้อความสำรอง ai_status=fallback ไม่ทำให้การวิเคราะห์ล้ม",
+          ai_down.get("ai_status") == "fallback" and len(tried_down) == 4 and "AI ไม่พร้อมใช้งาน" in ai_down.get("analysis", ""),
+          f"{ai_down.get('ai_status')} / {tried_down}")
+
+    # --- ไม่มี OPENROUTER_API_KEY: ข้ามการเรียก AI ทันที (ไม่ยิงคำขอ ไม่รอ) ตั้ง ai_status=skipped และติดธงให้ตรวจ ---
+    _models_tried.clear()
+    _saved_ai_key = _lpm.OPENROUTER_API_KEY
+    try:
+        _lpm.OPENROUTER_API_KEY = ""
+        httpx.AsyncClient.post = _all_down   # ถ้าโค้ดยังเรียก AI อยู่ จะถูกนับใน _models_tried
+        ai_nokey = loop.run_until_complete(_lpm.generate_ai_analysis(dict(_ai_payload)))
+        r_nokey = loop.run_until_complete(process_log_analysis(
+            "Policy Name Routine nokey test\nSeverity Low\nDevice Hostname pc-nokey-01\nEvent ID 4624"))
+    finally:
+        _lpm.OPENROUTER_API_KEY = _saved_ai_key
+        httpx.AsyncClient.post = _post_before
+    check("AI: ไม่มี OPENROUTER_API_KEY -> ข้ามทันที ไม่ส่งคำขอเลย ai_status=skipped และมีข้อความสำรอง",
+          ai_nokey.get("ai_status") == "skipped" and not _models_tried and "AI ไม่พร้อมใช้งาน" in ai_nokey.get("analysis", ""),
+          f"{ai_nokey.get('ai_status')} / เรียก {len(_models_tried)} ครั้ง")
+    check("AI: ไม่มี key -> การวิเคราะห์ Ticket ยังสำเร็จ ติดธง needs_review พร้อมเหตุผล 'ข้ามการเรียก AI'",
+          r_nokey.get("ai_status") == "skipped" and r_nokey.get("needs_review") == 1 and "ข้ามการเรียก AI" in r_nokey.get("review_reasons", ""),
+          f"{r_nokey.get('ai_status')} / {r_nokey.get('review_reasons')}")
+
+    # --- parser: ค่าที่เป็น "ชื่อช่อง" (มีช่องว่าง/ตัวพิมพ์ใหญ่) ต้องไม่หลุดเป็น hostname/user ส่วนค่าจริงต้องยังอ่านได้ ---
+    from backend.log_parser import extract_labeled
+    _leaks = [t for t in ("Hostname: Device Hostname", "Hostname  Violator ID", "Hostname: Process", "User: Sourceusername",
+                          "Hostname: DeviceHostname", "Hostname: Device_Hostname") if extract_labeled("Hostname|User", t)]
+    _real = [extract_labeled("Hostname", f"Hostname: {v}") for v in ("svr-dc-01", "AD2.dtgsiam.local", "PC-OFFICE-08", "UAT-SOC")]
+    check("parser: ชื่อช่องที่หลุดมาเป็นค่า (Device Hostname / Violator ID / Process / Sourceusername) ถูกทิ้ง ไม่กลายเป็น hostname/user",
+          not _leaks, f"ยังหลุด: {_leaks}")
+    check("parser: ชื่อเครื่องจริง (มีขีด/จุด/ตัวเลข) ยังอ่านได้ ไม่ถูกตัดทิ้งเพราะเข้าใจผิดว่าเป็นชื่อช่อง",
+          _real == ["svr-dc-01", "AD2.dtgsiam.local", "PC-OFFICE-08", "UAT-SOC"], str(_real))
+
+    # --- ตาราง MITRE ในเครื่องและสคริปต์อัปเดต ---
+    _mitre_path = os.path.join(BASE, "backend", "mitre_attack.json")
+    _mitre = json.load(open(_mitre_path, encoding="utf-8")) if os.path.isfile(_mitre_path) else {}
+    check("MITRE: backend/mitre_attack.json มีเวอร์ชันและ technique ครบพอ (>= 400 รายการ, ทุกรายการมีชื่อและ tactic)",
+          bool(_mitre.get("attack_version")) and len(_mitre.get("techniques", {})) >= 400
+          and all(v.get("name") and v.get("tactics") for v in _mitre.get("techniques", {}).values()))
+    _upd = open(os.path.join(BASE, "update_mitre_table.py"), encoding="utf-8").read()
+    check("MITRE: update_mitre_table.py รันเฉพาะตอนสั่งตรง (__main__) ไม่ฝัง key และไม่เขียนทับไฟล์ถ้าข้อมูลผิดปกติ",
+          'if __name__ == "__main__"' in _upd and "API_KEY" not in _upd.upper() and "SystemExit" in _upd)
+
     import backend.log_parser as _lp
     _orig_abuse, _orig_vt = _lp.check_abuseipdb, _lp.check_virustotal
 
@@ -778,6 +865,32 @@ def main():
         check("Tab IP Quick Check (html + ipcheck.js + switchMainTab รู้จักแท็บ ipcheck)",
               'id="mainPage-ipcheck"' in html and 'id="mainTab-ipcheck"' in html and "js/ipcheck.js" in html
               and "/ip-check" in ipj and "ipcheck:" in ui_js)
+        # ตัวกรองประเภทธงรอตรวจสอบใน History: ตัวเลือกใน HTML ต้องมีตัวจัดการใน history.js ครบ
+        hist_js = open(os.path.join(fe, "js", "history.js"), encoding="utf-8").read()
+        _review_opts = re.findall(r'<option value="(REVIEW\w*)"', html)
+        check("History: ตัวกรองรอตรวจสอบแยกประเภท (ความเสี่ยง / ข้อมูลไม่ครบ / Excel) มีตัวเลือกใน HTML และมีโค้ดกรองใน history.js ครบ",
+              set(_review_opts) == {"REVIEW", "REVIEW_RISK", "REVIEW_DATA", "REVIEW_EXCEL"} and "function reviewKindOf" in hist_js
+              and all(f"reviewVal === '{o}'" in hist_js for o in _review_opts) and all(f"{o}:" in hist_js for o in _review_opts),
+              f"ตัวเลือก: {_review_opts}")
+        # ลำดับโหลดสคริปต์/CSS ต้องตรงกับที่เขียนไว้ใน CLAUDE.md (ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน สลับลำดับแล้วโหลดไม่ขึ้น)
+        _js_order = re.findall(r'<script src="js/(\w+)\.js">', html)
+        _css_order = re.findall(r'<link rel="stylesheet" href="css/(\w+)\.css">', html)
+        _js_expect = ["config", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
+                      "executive", "execcharts", "ipcheck", "ui", "app"]
+        _css_expect = ["style", "theme", "icons", "typography"]
+        check("หน้าเว็บ: ลำดับโหลดสคริปต์ JS และ CSS ตรงกับ CLAUDE.md และไฟล์มีอยู่จริงทุกไฟล์",
+              _js_order == _js_expect and _css_order == _css_expect
+              and all(os.path.isfile(os.path.join(fe, "js", f"{n}.js")) for n in _js_order)
+              and all(os.path.isfile(os.path.join(fe, "css", f"{n}.css")) for n in _css_order),
+              f"JS: {_js_order} / CSS: {_css_order}")
+        # สคริปต์/สไตล์จากภายนอกอนุญาตเฉพาะ CDN ที่ใช้อยู่ (กันมีคนเพิ่มสคริปต์จากโดเมนแปลกปลอมเข้ามา)
+        _cdn_ok = {"cdn.tailwindcss.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"}
+        _ext = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(https?://[^"]+)"', html)
+        _bad_hosts = sorted({re.match(r"https?://([^/]+)", u).group(1) for u in _ext} - _cdn_ok)
+        check("หน้าเว็บ: ทรัพยากรจากภายนอกมาจาก CDN ที่อนุญาตเท่านั้น (Tailwind / jsDelivr / cdnjs / Google Fonts)", not _bad_hosts, f"โดเมนนอกรายการ: {_bad_hosts}")
+        _unpinned = [u for u in _ext if "fonts.g" not in u and not re.search(r"[@/]v?\d+\.\d+", u)]
+        if _unpinned:
+            print(f"ℹ️ CDN ที่ยังไม่ล็อกเวอร์ชัน (เวอร์ชันอาจเปลี่ยนเองโดยไม่รู้ตัว): {', '.join(_unpinned)}")
         style_css = open(os.path.join(fe, "css", "style.css"), encoding="utf-8").read()
         theme_css = open(os.path.join(fe, "css", "theme.css"), encoding="utf-8").read()
         check("ธีม Dark/Light: มีปุ่มสลับ + theme.css + ฟังก์ชัน และค่าเริ่มต้นคือ Dark (ไม่มี class light ใน <html>)",

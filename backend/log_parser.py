@@ -34,7 +34,7 @@ def extract_field(patterns: list, text: str, default: str = "N/A") -> str:
 JUNK_VALUES = {
     "user", "logon", "security", "name", "type", "account", "domain", "host", "hostname",
     "source", "address", "destination", "event", "status", "category", "outcome",
-    "-", "|", "n/a", "none", "null", "empty»", "soc"
+    "process", "-", "|", "n/a", "none", "null", "empty»", "soc"
 }
 
 # ค่าที่เป็นช่องว่างของ vendor: ขีด (- – —), จุด, หรือ template ที่ไม่ถูกแทนค่า เช่น {{cnvalue}}
@@ -42,6 +42,12 @@ PLACEHOLDER_RE = re.compile(r"^(?:[\-\u2013\u2014_.\s]+|\{\{.*\}\})$")
 
 # ค่าที่หน้าตาเป็น "ชื่อช่อง" (ตัวพิมพ์เล็กล้วน ลงท้ายด้วย name/id/path ฯลฯ เช่น devicehostname) แปลว่าช่องก่อนหน้าว่าง
 LABEL_LIKE_RE = re.compile(r"^[a-z]{8,}(?:name|id|path|type|domain|address|outcome|severity|guid|category)$")
+
+def looks_like_label(val: str) -> bool:
+    """ค่าที่หน้าตาเป็น "ชื่อช่อง" ไม่ใช่ค่าจริง: ไม่สนตัวพิมพ์ใหญ่/เล็กและช่องว่าง/ขีดล่าง (เช่น Device Hostname, Violator ID, Sourceusername)
+    ค่าจริงที่มีขีดกลาง/จุด/ตัวเลข (svr-dc-01, AD2.local) จะไม่ถูกจับ"""
+    squashed = re.sub(r"[\s_]+", "", val.lower())
+    return squashed in JUNK_VALUES or bool(LABEL_LIKE_RE.match(squashed))
 
 # คำในชื่อ policy ที่ทำให้ระบบตัดสินเป็น True Positive (กฎ keyword ตาม CLAUDE.md แก้เมื่อมีกฎใหม่เท่านั้น)
 VERDICT_POLICY_KEYWORDS = ("credential dumper", "failed ssh", "brute force", "vssadmin", "petitpotam", "ntlm relay")
@@ -57,7 +63,7 @@ def extract_labeled(labels: str, text: str, default=None, value_pattern: str = r
             # ข้อความจาก OCR คั่นแต่ละช่องในบรรทัดเดียวกันด้วยช่องว่างตั้งแต่ 2 ตัว: ตัดเอาเฉพาะค่าของช่องนี้
             # log ที่วางบรรทัดเดียวแบบ "key = value key = value" ให้ตัดที่ชื่อช่องถัดไปด้วย
             val = re.split(r"\s{2,}|\s+[A-Za-z][A-Za-z0-9_]*\s*=\s", m.group(1).strip())[0].strip()
-            if val and val.lower() not in JUNK_VALUES and not PLACEHOLDER_RE.match(val) and not LABEL_LIKE_RE.match(val):
+            if val and val.lower() not in JUNK_VALUES and not PLACEHOLDER_RE.match(val) and not looks_like_label(val):
                 return val
     return default
 
@@ -191,6 +197,24 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - IP ที่พบใน log: {_prompt_text(payload.get('ip_summary', 'N/A'), 800)}
 - คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
 </log_data>"""
+    def _fallback(status, err):
+        return {
+            "analysis": f"[AI ไม่พร้อมใช้งาน - ข้อความสำรอง] ตรวจพบเหตุการณ์ {payload['policy_name']} บนเครื่อง {payload['hostname']} ผลตัดสินเบื้องต้นตามกฎของระบบคือ {payload['verdict']} กรุณาให้ Analyst ตรวจสอบรายละเอียดด้วยตนเอง",
+            "recommendations": [
+                "(First Action) ตรวจสอบรายละเอียด Log ต้นฉบับด้วยตนเอง เนื่องจากระบบ AI ไม่พร้อมใช้งาน",
+                f"ตรวจสอบกิจกรรมที่เกี่ยวข้องบนเครื่อง {payload['hostname']} ตาม SLA ของระดับ {payload['internal_severity']}",
+                "ประเมินมาตรการป้องกันเพิ่มเติมหลังยืนยันประเภทภัยคุกคามแล้ว"
+            ],
+            "mitre_tactic": mapped_tactic,
+            "mitre_technique": mapped_technique,
+            "ai_status": status,
+            "ai_error": err
+        }
+
+    # ไม่มี OPENROUTER_API_KEY: ข้ามทันที (เดิมวนลอง 4 ครั้งและรอรวม ~15 วินาทีต่อ Ticket ได้ผลเท่ากันคือข้อความสำรอง)
+    if not (OPENROUTER_API_KEY or "").strip():
+        return _fallback("skipped", "ไม่ได้ตั้ง OPENROUTER_API_KEY ใน .env")
+
     last_err = ""
     # ลองโมเดลหลัก 2 ครั้ง แล้วสลับไปโมเดลสำรอง (ถูกกว่า) กัน HTTP 429 / timeout ชั่วคราวของ provider เดียว
     attempt_models = ("deepseek/deepseek-chat", "deepseek/deepseek-chat", "google/gemini-2.5-flash-lite", "google/gemini-2.5-flash-lite")
@@ -223,18 +247,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
             if attempt < len(retry_waits):
                 await asyncio.sleep(retry_waits[attempt])
 
-    return {
-        "analysis": f"[AI ไม่พร้อมใช้งาน - ข้อความสำรอง] ตรวจพบเหตุการณ์ {payload['policy_name']} บนเครื่อง {payload['hostname']} ผลตัดสินเบื้องต้นตามกฎของระบบคือ {payload['verdict']} กรุณาให้ Analyst ตรวจสอบรายละเอียดด้วยตนเอง",
-        "recommendations": [
-            "(First Action) ตรวจสอบรายละเอียด Log ต้นฉบับด้วยตนเอง เนื่องจากระบบ AI ไม่พร้อมใช้งาน",
-            f"ตรวจสอบกิจกรรมที่เกี่ยวข้องบนเครื่อง {payload['hostname']} ตาม SLA ของระดับ {payload['internal_severity']}",
-            "ประเมินมาตรการป้องกันเพิ่มเติมหลังยืนยันประเภทภัยคุกคามแล้ว"
-        ],
-        "mitre_tactic": mapped_tactic,
-        "mitre_technique": mapped_technique,
-        "ai_status": "fallback",
-        "ai_error": last_err
-    }
+    return _fallback("fallback", last_err)
         
 async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] = None, from_image: bool = False) -> Dict[str, Any]:
     # PDF ของ vendor บางไฟล์ให้ตัวอักษร NUL (\x00) แทนวรรณยุกต์ไทย: ตัดทิ้งก่อนวิเคราะห์/บันทึก
@@ -528,7 +541,10 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
 
     ai_status = ai_result.get("ai_status", "ok")
     if ai_status != "ok":
-        review_reasons.append(f"AI วิเคราะห์ไม่สำเร็จ ({ai_result.get('ai_error') or 'ไม่ทราบสาเหตุ'}) ใช้ข้อความสำรอง")
+        if ai_status == "skipped":
+            review_reasons.append(f"ข้ามการเรียก AI ({ai_result.get('ai_error')}) ใช้ข้อความสำรอง")
+        else:
+            review_reasons.append(f"AI วิเคราะห์ไม่สำเร็จ ({ai_result.get('ai_error') or 'ไม่ทราบสาเหตุ'}) ใช้ข้อความสำรอง")
     if ai_result.get("conflicts_with_verdict") is True:
         review_reasons.append("AI พบว่าคำอธิบายของ vendor ขัดกับผลตัดสินเบื้องต้นของระบบ")
 

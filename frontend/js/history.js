@@ -9,6 +9,21 @@ const rowsPerPage = 20;        // 🎯 กำหนดให้แสดง 20 �
 let historyPolicyFilter = '';   // กรองตามชื่อเหตุการณ์ (policy_name) แบบตรงตัว ตั้งจากการคลิกชื่อเหตุการณ์ใน Tab 4 ('' = ไม่กรอง)
 const selectedCaseIds = new Set(); // incident_id ที่ติ๊กเลือกไว้ (คงอยู่ข้ามหน้า/ตัวกรอง) สำหรับตั้งสถานะทีละหลาย Ticket
 
+// แยกประเภทของ Ticket ที่ติดธงรอตรวจสอบ จากข้อความเหตุผล (review_reasons) เพื่อให้กรองดูเฉพาะที่ควรดูก่อนได้ (ไม่ต้องเปลี่ยนฐานข้อมูล ใช้ได้กับ Ticket เดิมทันที)
+//   risk  = ความเสี่ยง: IP อันตราย / เกิดบน Domain Controller / vendor ประเมินสูงแต่ระบบตัดสิน FP / AI เห็นว่าขัดกับผลตัดสิน (ควรดูก่อน)
+//   excel = นำเข้าจาก Excel ของ vendor (ไม่มี log ดิบ ตรวจรายละเอียดจากต้นฉบับไม่ได้)
+//   data  = ข้อมูลไม่ครบ/อ่านไม่ได้ เช่น ไม่พบชื่อเครื่อง, ไม่พบ Severity/เวลา, อ่านรูปผิดปกติ, Threat Intel/AI ทำงานไม่สำเร็จ
+// ลำดับ: ถ้ามีเหตุผลด้านความเสี่ยงให้นับเป็น risk ก่อน ไม่งั้นถ้ามาจาก Excel เป็น excel ที่เหลือเป็น data (เหตุผลใหม่ที่ไม่รู้จักจึงไม่หายไป)
+const REVIEW_RISK_PATTERNS = ['Threat Intel พบ IP', 'Domain Controller', 'Vendor ประเมิน', 'ขัดกับผลตัดสิน'];
+function reviewKindOf(item) {
+    if (!item || !item.needs_review) return '';
+    const text = String(item.review_reasons || '');
+    if (REVIEW_RISK_PATTERNS.some(p => text.includes(p))) return 'risk';
+    if (text.includes('นำเข้าจาก Excel ของ vendor')) return 'excel';
+    return 'data';
+}
+const REVIEW_FILTER_TH = { REVIEW: 'เฉพาะ Ticket รอตรวจสอบ (ทุกประเภท)', REVIEW_RISK: 'เฉพาะ Ticket รอตรวจสอบ: ความเสี่ยง', REVIEW_DATA: 'เฉพาะ Ticket รอตรวจสอบ: ข้อมูลไม่ครบ', REVIEW_EXCEL: 'เฉพาะ Ticket รอตรวจสอบ: นำเข้าจาก Excel', OK: 'เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ' };
+
 function getNotionSeverityBadge(sev) {
     const s = (sev || 'low').toLowerCase();
     if (s === 'critical') {
@@ -63,7 +78,7 @@ function describeHistoryFilters() {
     if (val('verdictSelectFilter') && val('verdictSelectFilter') !== 'ALL') parts.push(`Verdict = ${val('verdictSelectFilter')}`);
     if (val('statusSelectFilter') && val('statusSelectFilter') !== 'ALL') parts.push(`สถานะ = ${(STATUS_LABELS[val('statusSelectFilter')] || {}).th || val('statusSelectFilter')}`);
     if (val('teamSelectFilter') && val('teamSelectFilter') !== 'ALL') parts.push(`ทีม = ${val('teamSelectFilter') === 'NONE' ? 'ยังไม่มีทีม' : val('teamSelectFilter')}`);
-    if (val('reviewSelectFilter') && val('reviewSelectFilter') !== 'ALL') parts.push(val('reviewSelectFilter') === 'REVIEW' ? 'เฉพาะ Ticket รอตรวจสอบ' : 'เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ');
+    if (val('reviewSelectFilter') && val('reviewSelectFilter') !== 'ALL') parts.push(REVIEW_FILTER_TH[val('reviewSelectFilter')] || val('reviewSelectFilter'));
     if (val('startDateFilter') || val('endDateFilter')) parts.push(`วันที่ ${val('startDateFilter') || 'เริ่มต้น'} ถึง ${val('endDateFilter') || 'ปัจจุบัน'}`);
     if (historyPolicyFilter) parts.push(`ชื่อเหตุการณ์ = ${historyPolicyFilter}`);
     if (val('historySearchInput').trim()) parts.push(`ค้นหา: ${val('historySearchInput').trim()}`);
@@ -249,6 +264,9 @@ function filterHistoryTable() {
 
         // ธงรอตรวจสอบ (needs_review)
         if (reviewVal === 'REVIEW' && !item.needs_review) return false;
+        if (reviewVal === 'REVIEW_RISK' && reviewKindOf(item) !== 'risk') return false;
+        if (reviewVal === 'REVIEW_DATA' && reviewKindOf(item) !== 'data') return false;
+        if (reviewVal === 'REVIEW_EXCEL' && reviewKindOf(item) !== 'excel') return false;
         if (reviewVal === 'OK' && item.needs_review) return false;
 
         // ทีมที่รับเคส (NONE = ยังไม่มีทีม)
