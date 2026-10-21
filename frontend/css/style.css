@@ -107,3 +107,13 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
    🌗 ธีมสี Dark / Light อยู่ใน css/theme.css (ตัวแปรสีและกฎสีทั้งหมด)
    ไฟล์นี้เก็บเฉพาะสไตล์พื้นฐานของส่วนประกอบ ค่าสีของธีมจะถูก theme.css ทับตามธีมที่เลือก
    ----------------------------------------------- */
+
+/* -----------------------------------------------
+   🎬 โหมดพรีเซนต์ของ Tab Executive (js/execpresent.js)
+   โชว์เฉพาะส่วนที่ data-slide ตรงกับสไลด์ปัจจุบัน (คลาส slide-on) ส่วนที่ไม่มี data-slide ถูกซ่อน
+   ----------------------------------------------- */
+.exec-present [data-slide]:not(.slide-on) { display: none; }
+.exec-present #execDetailView > :not([data-slide]) { display: none; }
+.exec-present #execPdfBtn { display: none; }
+#mainPage-executive:not(.exec-present) .exec-present-only { display: none; }
+#mainPage-executive:fullscreen { background-color: var(--page); overflow: auto; padding: 16px; }

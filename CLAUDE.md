@@ -10,14 +10,14 @@
   `threat_intel`, `ocr_service`, `ip_check` (Tab IP Quick Check), `export_xlsx` (ส่งออก Excel),
   `system_status` (ตรวจสถานะ db/intel/ai/ocr ให้ไอคอนมุมขวาบน เรียก `GET /api/v1/system-status` ตรวจเบา ไม่ยิง API ภายนอก ไม่ส่งค่า key; หน้าเว็บเรียกใน `ui.js` ทุก 2 นาที), `mitre_ref` (ตาราง MITRE ATT&CK ออฟไลน์ `backend/mitre_attack.json` แปลงชื่อ technique ของ vendor เป็นรหัส + ตรวจรหัสที่ AI ตอบ อัปเดตด้วย `python update_mitre_table.py` ถ้า build .exe ต้องรวมไฟล์นี้; MITRE ใช้ช่อง vendor ก่อน แล้วกฎคำค้นเฉพาะชื่อ policy), `policy_info` (คำอธิบายเหตุการณ์ภาษาไทย ค่าเริ่มต้นอยู่ใน `backend/policy_descriptions_th.json` ถ้า build เป็น .exe ต้องรวมไฟล์นี้ด้วย), `seed_data` / `clear_db` (ยังไม่เคยถูกทดสอบ)
 - Frontend: HTML + vanilla JS + Tailwind (CDN) + Chart.js ใน `frontend/`
-  ลำดับโหลดสคริปต์: config → history → historycase → historybulk (ทั้ง 3 ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน แยกจาก history.js เดิม) → dashinsights → charts → dashnotes → executive → execcharts (มุมมองกราฟของ Tab Executive) → ipcheck → ui → app (ธีมสี Dark/Light: ตัวแปรสีและกฎสีทั้งแอปอยู่ใน `css/theme.css` โหลดหลัง `style.css`, ตัวสลับและสีกราฟอยู่ใน `config.js`)
+  ลำดับโหลดสคริปต์: config → history → historycase → historybulk (ทั้ง 3 ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน แยกจาก history.js เดิม) → dashinsights → charts → dashnotes → executive → execcharts (กราฟของ Tab Executive) → execpresent (โหมดพรีเซนต์ แบ่ง Tab Executive เป็นสไลด์ 4 หน้า) → ipcheck → ui → app (ธีมสี Dark/Light: ตัวแปรสีและกฎสีทั้งแอปอยู่ใน `css/theme.css` โหลดหลัง `style.css`, ตัวสลับและสีกราฟอยู่ใน `config.js`)
   ลำดับ CSS: style → theme → icons → typography (`css/icons.css` = ไอคอนเส้นแทน emoji ใช้เป็น `<i class="ic ic-ชื่อ"></i>`) smoke test เช็กลำดับ JS/CSS ทั้งหมดนี้ให้
   ทรัพยากรภายนอกที่หน้าเว็บโหลด (ต้องมีอินเทอร์เน็ต): Tailwind (cdn.tailwindcss.com), Chart.js (cdn.jsdelivr.net), html2pdf (cdnjs), ฟอนต์ Google Fonts (JetBrains Mono, Sarabun) smoke test อนุญาตเฉพาะโดเมนเหล่านี้ ถ้าจะเพิ่มโดเมนใหม่ต้องถามเจ้าของและแก้รายการใน smoke_test.py
 - รันจากโฟลเดอร์โปรเจกต์: `python main.py` (เปิดที่ http://127.0.0.1:8000 ควรเปิดผ่านที่อยู่นี้ ไม่ใช่ดับเบิลคลิกไฟล์ index.html)
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 207 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE และ `/system-status`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 209 ข้อ ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE และ `/system-status`)
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
   **ข้อจำกัด: เทสนี้รัน JavaScript ไม่ได้และไม่เปิดเบราว์เซอร์** (ผ่านทุกข้อ ไม่ได้แปลว่าหน้าเว็บแสดงผลถูก ต้องลองกดในหน้าเว็บเสมอ)
@@ -32,6 +32,10 @@
   สีการ์ดอัตโนมัติ 5 สีตามลำดับความสำคัญ (แดง เหลือง ฟ้า ขาว เขียว ตั้งที่ `INSIGHT_RULES.cardColors`; ขาว = ดำในธีมสว่าง, `db_manager.DASH_CARD_COLORS` ต้องตรงกับ `DASH_COLORS` ใน dashnotes.js) การ์ดขึ้นเฉพาะที่เข้าเงื่อนไข: Case Backlog / Repeated Attack / Core Asset / Detection Tuning / Verdict Rule Review / Visibility & Data Quality ไม่ใช้ AI)
   กฎกลุ่มบัญชี/สิทธิ์ห้ามแนะนำ Whitelist ทั้งกฎ และการ์ด Detection Tuning ขึ้นเฉพาะกฎที่ไม่มี TP เลยในช่วงนั้น
   (เคยทำปุ่ม "✨ ให้ AI เรียบเรียง" แต่ลบทิ้งแล้ว เพราะล้มบ่อย ใช้ยุ่งยาก ไม่คุ้มกับประโยชน์ ร่างจากกฎอ่านเข้าใจอยู่แล้ว ถ้าจะทำใหม่ ให้ผ่อนตัวตรวจเป็น "ห้ามมีตัวเลขที่ไม่มีในร่าง" แทน "ต้องครบทุกตัว")
+- **โหมดพรีเซนต์ของ Tab Executive (เพิ่ม 21 ต.ค. 2026, `execpresent.js`, ปุ่ม "โหมดพรีเซนต์" บนหัวแท็บ):** แบ่งหน้าเป็นสไลด์ 4 หน้า (1 ภาพรวมเดือน / 2 แนวโน้มและการจัดการ: Severity + รายวัน + เทียบรายเดือน + สถานะ / 3 Top 5 ภาพรวม: Events + Systems + Users + Hosts / 4 เหตุการณ์ที่ต้องรู้: ตาราง Top 5 รวมพร้อมคำอธิบาย + Ticket ระดับ Medium ขึ้นไป สร้างโดย `execPresentFillEvents` ใน execpresent.js) ใช้ลูกศรซ้าย/ขวาเปลี่ยนหน้า Esc ออก มีโหมดเต็มจอ
+  ทำงานโดยโชว์/ซ่อนส่วนเดิมตามแอตทริบิวต์ `data-slide="เลขหน้า"` (ใส่ใน `execcharts.js` / `executive.js`) ไม่สร้างกราฟซ้ำ กฎ CSS อยู่ท้าย `style.css` ส่วนที่ไม่มี data-slide (ตาราง Top 5 แยก Severity) ถูกซ่อนเฉพาะในโหมดนี้ ปุ่มส่งออก PDF ถูกซ่อนในโหมดนี้
+  **ยังไม่เคยทดสอบในเบราว์เซอร์จริง** ป้าย "คาดการณ์"/"แก้ไขโดย Analyst" ไม่แสดงในโหมดนี้ (ยังเห็นในหน้าปกติ) ส่วนที่ติด class `exec-present-only` โชว์เฉพาะในโหมดนี้ (เจ้าของสั่งไม่ทำช่องสคริปต์พูด/ข้อเสนอแนะต่อหน้า 21 ต.ค. 2026 เพราะจะจำสคริปต์เอง)
+  **หมายเหตุแก้คำเดิม:** ปัจจุบันกราฟกับรายละเอียดรวมเป็นหน้าเดียวเลื่อนลง (ไม่มีปุ่มสลับ 2 มุมมองแล้ว smoke test เช็กว่าไม่มี `execView`) ข้อความ "2 มุมมอง" ในบรรทัดถัดไปจึงเป็นของเก่า
 - Executive Report มี 2 มุมมอง สลับด้วยปุ่มบนหัวแท็บ (`execView` ใน executive.js): **📊 ภาพรวมผู้บริหาร (ค่าเริ่มต้น, `execcharts.js`)** = การ์ดตัวเลข 4 ใบเทียบเดือนก่อน + กราฟ 6 อัน
   (สัดส่วน Severity, แนวโน้มรายวัน, Top 5 เหตุการณ์, สถานะเทียบรายเดือน, เทียบย้อนหลังตาม Severity, Top 5 ระบบ/Log Source; ตัวเลือก "เปรียบเทียบ" 2/3/6/12 เดือน (นับรวมเดือนที่เลือก 12 = ถอยไปอีก 11 เดือน) ค่าเริ่มต้น 2 ใช้กับ 2 กราฟหลัง; สถานะของเดือนเก่าคือสถานะปัจจุบันของเคส ไม่ใช่ภาพ ณ สิ้นเดือนนั้น) คลิกกราฟไปดูเคสใน History ได้, ปุ่ม 🔢 แสดงตัวเลข (เปิดเป็นค่าเริ่มต้น จำค่าใน localStorage `soc_exec_values`; ตัวเลขบนกราฟวาดด้วยปลั๊กอิน `execValueLabelsPlugin` ของเราเอง ไม่ใช้ไลบรารีเพิ่ม; PDF แสดงตัวเลขเสมอ), ปุ่ม 📄 ส่งออก PDF (A4 แนวนอน ผ่าน html2pdf, สลับเป็นธีมสว่างชั่วคราวตอนพิมพ์; ยังไม่เคยทดสอบในเบราว์เซอร์จริง)
   และ **📋 รายละเอียด** = หน้าเดิมทั้งหมดด้านล่าง (ไม่ถูกแก้) กล่อง "ผลเดือน" ใช้ร่วมกัน (อยู่ตำแหน่งบนสุดของมุมมองกราฟ)
@@ -129,7 +133,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 207 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 209 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ

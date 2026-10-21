@@ -477,14 +477,14 @@
    "names": [
     "Multiple Lockouts - SIEM"
    ],
-   "th": "บัญชีผู้ใช้ถูกล็อกซ้ำหลายครั้ง อาจเกิดจากการเดารหัสผ่านหรือผู้ใช้ลืมรหัสผ่าน",
+   "th": "บัญชีผู้ใช้ถูกล็อกซ้ำหลายครั้ง อาจเกิดจากการเดารหัสผ่านหรือผู้ใช้ลืมรหัสผ่าน (อ้างอิง MITRE T1110 Brute Force)",
    "source": "inferred"
   },
   {
    "names": [
     "Multiple Accounts Locked Out"
    ],
-   "th": "หลายบัญชีถูกล็อกในเวลาใกล้กัน อาจเป็นการเดารหัสผ่านแบบหว่านหลายบัญชี",
+   "th": "หลายบัญชีถูกล็อกในเวลาใกล้กัน เข้าข่ายการเดารหัสผ่านแบบหว่านหลายบัญชี (อ้างอิง MITRE T1110.003 Password Spraying)",
    "source": "inferred"
   },
   {
@@ -498,49 +498,49 @@
    "names": [
     "ESET Inspect Alert with Severity Score"
    ],
-   "th": "การแจ้งเตือนจากระบบ ESET Inspect (ตรวจจับภัยที่เครื่องผู้ใช้) พร้อมคะแนนความรุนแรง",
+   "th": "การแจ้งเตือนจาก ESET Inspect (ระบบตรวจจับภัยที่เครื่องผู้ใช้) พร้อมคะแนนความรุนแรง",
    "source": "inferred"
   },
   {
    "names": [
     "Scheduled Task with Password Content"
    ],
-   "th": "พบงานตั้งเวลา (Scheduled Task) ที่มีรหัสผ่านอยู่ในคำสั่ง เสี่ยงรหัสผ่านรั่วไหล",
+   "th": "พบงานตั้งเวลา (Scheduled Task) ที่มีรหัสผ่านอยู่ในคำสั่ง เสี่ยงรหัสผ่านรั่วไหล (อ้างอิง MITRE T1053.005 Scheduled Task)",
    "source": "inferred"
   },
   {
    "names": [
     "MS Exchange unified messaging service spawning potentially suspicious child process - Microsoft Windows"
    ],
-   "th": "บริการ Exchange (Unified Messaging) เปิดโปรแกรมย่อยที่น่าสงสัย อาจเป็นสัญญาณถูกเจาะช่องโหว่ของ Exchange",
+   "th": "บริการ Exchange (Unified Messaging) เปิดโปรแกรมย่อยที่น่าสงสัย เข้าข่ายการโจมตีช่องโหว่ของ Exchange (อ้างอิง MITRE T1190 Exploit Public-Facing Application)",
    "source": "inferred"
   },
   {
    "names": [
     "User Account Deleted - Microsoft Windows"
    ],
-   "th": "มีการลบบัญชีผู้ใช้ในระบบ Windows",
+   "th": "มีการลบบัญชีผู้ใช้ในระบบ Windows (ปกติเป็นงานของผู้ดูแลระบบ ควรตรวจว่าตรงกับงานที่ขอหรือไม่)",
    "source": "inferred"
   },
   {
    "names": [
     "Brute Force Attempt - Multiple Logon Failures - Microsoft Windows"
    ],
-   "th": "มีการล็อกอินล้มเหลวหลายครั้งติดกัน อาจเป็นการเดารหัสผ่าน (Brute Force)",
+   "th": "มีการล็อกอินล้มเหลวหลายครั้งติดกัน เข้าข่ายการเดารหัสผ่าน (อ้างอิง MITRE T1110 Brute Force)",
    "source": "inferred"
   },
   {
    "names": [
     "Spike in number of password resets"
    ],
-   "th": "จำนวนการรีเซ็ตรหัสผ่านพุ่งสูงขึ้นผิดปกติ",
+   "th": "จำนวนการรีเซ็ตรหัสผ่านพุ่งสูงผิดปกติ",
    "source": "inferred"
   },
   {
    "names": [
     "Activity towards a rare hostname never connected before-UNX"
    ],
-   "th": "เครื่อง Unix/Linux เชื่อมต่อไปยังเครื่องปลายทางที่ไม่เคยติดต่อมาก่อน",
+   "th": "เครื่อง Unix/Linux เชื่อมต่อไปยังปลายทางที่ไม่เคยติดต่อมาก่อน",
    "source": "inferred"
   }
  ]

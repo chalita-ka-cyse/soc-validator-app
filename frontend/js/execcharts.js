@@ -582,24 +582,36 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     execDestroyCharts();
     content.innerHTML = `
         <div id="execChartsView" class="space-y-6">
-            ${kpis}
-            ${verdictKpis}
-            ${unknownNote}
-            <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
+            <div data-slide="1" class="space-y-6">
+                ${kpis}
+                ${verdictKpis}
+                ${unknownNote}
+                <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
+            </div>
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div data-slide="2" class="contents">
                 ${execSeverityPanel('lg:col-span-4', EXEC_SEVERITIES.map(s => st.buckets[s.key].length), countedTotal > 0)}
                 ${execChartPanel('lg:col-span-8', '<i class="ic ic-trend"></i> Daily Trend', 'Tickets per Day', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
+                </div>
+                <div data-slide="3" class="contents">
                 ${execChartPanel('lg:col-span-6', `<i class="ic ic-target"></i> Top ${EXEC_TOP_N} Events`, 'By Severity', 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
+                </div>
+                <div data-slide="3" class="contents">
                 ${execChartPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Systems`, 'By Log Source', `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
                 ${execAssetPanel('lg:col-span-6', `<i class="ic ic-user"></i> Top ${EXEC_TOP_N} Targeted Users`, 'By Account', execGroupBySeverity(buckets, it => execAssetName(it.account_name || it.username)), 'text-sky-400', 'ไม่มีข้อมูล User')}
                 ${execAssetPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Targeted Hosts`, 'By Hostname', execGroupBySeverity(buckets, it => execAssetName(it.hostname)), 'text-sky-400', 'ไม่มีข้อมูล Host')}
+                </div>
+                <div data-slide="2" class="contents">
                 ${execChartPanel('lg:col-span-6', '<i class="ic ic-chart"></i> Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
                 ${execChartPanel('lg:col-span-6', '<i class="ic ic-checkc"></i> Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
+                </div>
             </div>
+            <div id="execPresentEvents" data-slide="4" class="exec-present-only space-y-6"></div>
         </div>
         ${detailHtml || ''}`;
     execDrawAllCharts();
     execRenderGlossary();
+    if (typeof execPresentApply === 'function') execPresentApply();   // โหมดพรีเซนต์ (execpresent.js): ใช้สถานะสไลด์กับหน้าที่เพิ่งวาดใหม่
 
     // ข้อความสรุปรายเดือน (พิมพ์เอง เก็บใน DB)
     const monthNotes = await execLoadNotes(ym);

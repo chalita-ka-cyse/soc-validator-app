@@ -821,6 +821,18 @@ def main():
               "execRenderGlossary" in exe and 'id="execGlossary"' in exe and "/policy-descriptions" in exe and "execSavePolicyDesc" in exe
               and r"/\[dtgo\]/g" in exe and "sandbox" in exe and "[^a-z0-9]+" in exe and "execLoadPolicyDescriptions" in exe)
         xc = open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read()
+        # โหมดพรีเซนต์ (execpresent.js): ทุกหน้าสไลด์ต้องมีส่วนที่ติด data-slide อย่างน้อยหนึ่งส่วน และไม่มี data-slide เลขที่ไม่มีในรายการสไลด์
+        xp = open(os.path.join(fe, "js", "execpresent.js"), encoding="utf-8").read()
+        _slide_nums = {int(n) for n in re.findall(r"\{ n: (\d+), name:", xp)}
+        _used = {int(n) for n in re.findall(r'data-slide="(\d+)"', exe + open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read())}
+        _style = open(os.path.join(fe, "css", "style.css"), encoding="utf-8").read()
+        check("Tab 4: โหมดพรีเซนต์ ทุกสไลด์มีส่วนที่ติด data-slide, เลขสไลด์ที่ใช้มีในรายการ, มีปุ่ม/แถบสไลด์/กฎ CSS, และเรียก execPresentApply หลังวาดหน้า",
+              _slide_nums == {1, 2, 3, 4} and _used == _slide_nums and "function execPresentFillEvents" in xp
+              and ".exec-present-only" in _style and 'id="execPresentEvents"' in open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read()
+              and 'id="execPresentBtn"' in html and 'id="execPresentBar"' in html and "execPresentToggle()" in html
+              and ".exec-present [data-slide]:not(.slide-on)" in _style
+              and "execPresentApply" in open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read(),
+              f"สไลด์: {sorted(_slide_nums)} / ใช้จริง: {sorted(_used)}")
         check("Tab 4: มีมุมมองกราฟ (execcharts.js โหลดหลัง executive.js + ปุ่มส่งออก PDF + executive.js รวมกราฟและรายละเอียดเป็นหน้าเดียว ไม่มีปุ่มสลับมุมมอง)",
               "js/execcharts.js" in html and html.index("js/executive.js") < html.index("js/execcharts.js")
               and 'id="execPdfBtn"' in html and "execViewBtnCharts" not in html
@@ -889,7 +901,7 @@ def main():
         _js_order = re.findall(r'<script src="js/(\w+)\.js">', html)
         _css_order = re.findall(r'<link rel="stylesheet" href="css/(\w+)\.css">', html)
         _js_expect = ["config", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
-                      "executive", "execcharts", "ipcheck", "ui", "app"]
+                      "executive", "execcharts", "execpresent", "ipcheck", "ui", "app"]
         _css_expect = ["style", "theme", "icons", "typography"]
         check("หน้าเว็บ: ลำดับโหลดสคริปต์ JS และ CSS ตรงกับ CLAUDE.md และไฟล์มีอยู่จริงทุกไฟล์",
               _js_order == _js_expect and _css_order == _css_expect
