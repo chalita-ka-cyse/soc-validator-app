@@ -55,8 +55,13 @@ async function processValidation() {
         }
 
         if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.detail || 'เกิดข้อผิดพลาดในการประมวลผลระบบ Backend');
+            // เซิร์ฟเวอร์ล้มแบบไม่คาดคิดจะตอบเป็นข้อความธรรมดา (ไม่ใช่ JSON) ต้องอ่านแบบไม่พังเพื่อให้เห็นข้อความที่เป็นประโยชน์
+            let errMsg = '';
+            try {
+                const errorData = await response.json();
+                errMsg = typeof errorData.detail === 'string' ? errorData.detail : '';
+            } catch (_) { /* ตัวตอบไม่ใช่ JSON */ }
+            throw new Error(errMsg || `เซิร์ฟเวอร์ตอบผิดพลาด (HTTP ${response.status}) ดูรายละเอียดในหน้าต่างเทอร์มินัลที่รัน python main.py`);
         }
 
         const data = await response.json();

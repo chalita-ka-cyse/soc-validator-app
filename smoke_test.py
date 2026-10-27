@@ -47,11 +47,21 @@ os.environ["SOC_DB_PATH"] = os.path.join(_TMP, "smoke.db")
 _fake_ocr = types.ModuleType("backend.ocr_service")
 
 
+class _FakePdfPasswordError(ValueError):
+    pass
+
+
 async def _fake_extract(file_bytes, filename):
+    # ตัวบอกพิเศษไว้เทส /upload-file: PDF มีรหัสผ่าน (ต้องตอบ 400) และไฟล์ที่อ่านแล้วล้มแบบไม่คาดคิด (ต้องตอบ 500 เป็น JSON)
+    if file_bytes.startswith(b"%SMOKE-ENCRYPTED"):
+        raise _FakePdfPasswordError("PDF ไฟล์นี้ถูกป้องกันด้วยรหัสผ่าน (จำลอง)")
+    if file_bytes.startswith(b"%SMOKE-BROKEN"):
+        raise RuntimeError("จำลองไฟล์เสีย")
     return file_bytes.decode("utf-8", errors="ignore")
 
 
 _fake_ocr.extract_text_from_file = _fake_extract
+_fake_ocr.PdfPasswordError = _FakePdfPasswordError
 sys.modules["backend.ocr_service"] = _fake_ocr
 
 # 3) กันเรียกเครือข่ายจริง
@@ -411,6 +421,24 @@ def main():
     check("POST /parse-and-validate ตอบ 200", res.status_code == 200, res.text[:120])
     body = res.json() if res.status_code == 200 else {}
     check("ผลลัพธ์มี internal_severity / needs_review", "internal_severity" in body and "needs_review" in body)
+
+    # --- อัปโหลดไฟล์: error ต้องเป็น JSON ที่หน้าเว็บอ่านได้เสมอ (เดิม 500 เป็นข้อความธรรมดา หน้าเว็บขึ้น "Unexpected token") ---
+    up_enc = client.post("/api/v1/upload-file", files={"file": ("locked.pdf", b"%SMOKE-ENCRYPTED", "application/pdf")})
+    check("upload-file: PDF มีรหัสผ่าน -> 400 + ข้อความไทยที่เป็น JSON (ไม่ใช่ 500)",
+          up_enc.status_code == 400 and "รหัสผ่าน" in (up_enc.json().get("detail") or ""), f"{up_enc.status_code} {up_enc.text[:80]}")
+    up_bad = client.post("/api/v1/upload-file", files={"file": ("broken.pdf", b"%SMOKE-BROKEN", "application/pdf")})
+    check("upload-file: อ่านไฟล์ล้มแบบไม่คาดคิด -> 500 แต่ตอบเป็น JSON มี detail 'อ่านไฟล์ไม่สำเร็จ'",
+          up_bad.status_code == 500 and "อ่านไฟล์ไม่สำเร็จ" in (up_bad.json().get("detail") or ""), f"{up_bad.status_code} {up_bad.text[:80]}")
+    _orig_pl = app_main.process_log_analysis
+    async def _boom(*a, **k):
+        raise RuntimeError("จำลองวิเคราะห์ล้ม")
+    app_main.process_log_analysis = _boom
+    try:
+        pv_bad = client.post("/api/v1/parse-and-validate", json={"raw_log": "Incident ID: DTGO-INC-900099\nPolicyname: x"})
+    finally:
+        app_main.process_log_analysis = _orig_pl
+    check("parse-and-validate: วิเคราะห์ล้มแบบไม่คาดคิด -> 500 แต่ตอบเป็น JSON มี detail 'วิเคราะห์ Log ไม่สำเร็จ'",
+          pv_bad.status_code == 500 and "วิเคราะห์ Log ไม่สำเร็จ" in (pv_bad.json().get("detail") or ""), f"{pv_bad.status_code} {pv_bad.text[:80]}")
 
     # --- รายการเคสแบบ compact / แบ่งช่วง / ดึงเคสเดียวแบบเต็ม ---
     full_list = client.get("/api/v1/incidents").json()
@@ -1096,6 +1124,28 @@ def main():
         ocr_src = open(os.path.join(os.path.dirname(fe), "backend", "ocr_service.py"), encoding="utf-8").read()
         check("OCR: PDF ตัวอักษรปกติข้ามหน้าที่ตัวอักษรน้อย (OCR ช้า 15-40 วิ/ไฟล์) ทำ OCR เฉพาะภาพสแกน (OCR_SKIP_IF_DIGITAL_CHARS)",
               "OCR_SKIP_IF_DIGITAL_CHARS" in ocr_src and "digital_chars < OCR_SKIP_IF_DIGITAL_CHARS" in ocr_src)
+        app_js = open(os.path.join(fe, "js", "app.js"), encoding="utf-8").read()
+        check("หน้าเว็บ: อ่านข้อความ error จาก backend แบบไม่พังเมื่อตอบไม่ใช่ JSON (try ครอบ response.json + แสดง HTTP status)",
+              "try {" in app_js.split("if (!response.ok)")[1].split("const data = await response.json()")[0]
+              and "response.status" in app_js)
+        # OCR ตัวจริง (ในเทสถูกแทนด้วยตัวปลอมกัน EasyOCR) : PDF มีรหัสผ่านเปิดอ่านต้อง raise PdfPasswordError, PDF ที่ล็อกแค่เจ้าของต้องยังอ่านได้
+        import importlib.util
+        import fitz as _fitz
+        _spec = importlib.util.spec_from_file_location("real_ocr_for_smoke", os.path.join(os.path.dirname(fe), "backend", "ocr_service.py"))
+        _real_ocr = importlib.util.module_from_spec(_spec)
+        _spec.loader.exec_module(_real_ocr)
+        _d = _fitz.open()
+        _d.new_page().insert_text((50, 80), "Incident ID: DTGO-INC-900500 smoke test text " * 4)
+        _pdf_locked = _d.tobytes(encryption=_fitz.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="owner")
+        _pdf_owner = _d.tobytes(encryption=_fitz.PDF_ENCRYPT_AES_256, user_pw="", owner_pw="owner")
+        try:
+            loop.run_until_complete(_real_ocr.extract_text_from_file(_pdf_locked, "locked.pdf"))
+            _locked_ok = False
+        except _real_ocr.PdfPasswordError:
+            _locked_ok = True
+        _owner_text = loop.run_until_complete(_real_ocr.extract_text_from_file(_pdf_owner, "owner.pdf"))
+        check("OCR: PDF ที่ต้องใส่รหัสผ่าน -> PdfPasswordError ชัดเจน, PDF ที่ล็อกแค่เจ้าของ (เปิดอ่านได้) -> อ่านข้อความได้ตามปกติ",
+              _locked_ok and "DTGO-INC-900500" in _owner_text, f"locked_ok={_locked_ok} text={_owner_text[:30]!r}")
         theme_css = open(os.path.join(fe, "css", "theme.css"), encoding="utf-8").read()
         check("Dashboard: Summary เต็มความกว้างแล้ว Recommended ต่อด้านล่าง, การ์ด 5 สี (ขาว=ดำในธีมสว่าง), กล่องข้อความขยายตามเนื้อหา",
               html.count('lg:col-span-12 cyber-panel p-5 rounded-xl') >= 2 and "white:" in dn and "dash-card-white" in theme_css

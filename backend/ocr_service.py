@@ -103,6 +103,9 @@ def _pdf_table_text(page) -> str:
 # PDF ที่มีตัวอักษรดิจิทัลรวมตั้งแต่ค่านี้ขึ้นไป ถือว่าไม่ใช่ภาพสแกน: หน้าที่ตัวอักษรน้อยจะไม่ถูกส่งเข้า OCR (ประหยัดเวลา 15-20 วินาทีต่อหน้า)
 OCR_SKIP_IF_DIGITAL_CHARS = 200
 
+class PdfPasswordError(ValueError):
+    """PDF ถูกป้องกันด้วยรหัสผ่านที่ต้องใส่ก่อนเปิดอ่าน (อ่านข้อความไม่ได้ ต้องให้ผู้ส่งปลดรหัสก่อน)"""
+
 async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
     extracted_text = ""
     file_ext = filename.lower().split('.')[-1]
@@ -110,6 +113,10 @@ async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
 
     if file_ext == "pdf":
         doc = fitz.open(stream=file_bytes, filetype="pdf")
+        # PDF ที่ตั้งรหัสผ่านเปิดอ่าน: ลองรหัสว่างก่อน (บางไฟล์ล็อกแค่การแก้ไข/พิมพ์ เปิดอ่านได้) ถ้ายังเปิดไม่ได้ให้แจ้งชัดเจน
+        # (เดิมไม่ตรวจ ทำให้ page.get_text ล้มด้วย "document closed or encrypted" ซึ่งอ่านไม่รู้เรื่อง)
+        if doc.needs_pass and not doc.authenticate(""):
+            raise PdfPasswordError("PDF ไฟล์นี้ถูกป้องกันด้วยรหัสผ่าน อ่านข้อความไม่ได้ กรุณาปลดรหัส (หรือขอไฟล์ที่ไม่มีรหัสผ่าน) แล้วอัปโหลดใหม่")
         # 1. ดึงข้อความดิจิทัลของทุกหน้าก่อน (ถ้าเป็น PDF แบบพิมพ์ตัวอักษร) หน้าที่ตัวอักษรน้อย (ภาพ/แบนเนอร์) เก็บไว้ตัดสินใจทีหลัง
         parts = []          # ข้อความต่อหน้า (ตามลำดับหน้า) None = รอตัดสินใจเรื่อง OCR
         low_pages = []      # (ลำดับหน้า, หน้า) ที่ตัวอักษรน้อย

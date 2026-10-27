@@ -20,7 +20,7 @@ from backend import ip_check as ip_check_service
 from backend import export_xlsx
 from backend import policy_info
 from backend import system_status
-from backend.ocr_service import extract_text_from_file
+from backend.ocr_service import extract_text_from_file, PdfPasswordError
 from backend.log_parser import process_log_analysis
 
 # -----------------------------------------------
@@ -101,8 +101,14 @@ async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.requ
     if not payload.raw_log.strip():
         raise HTTPException(status_code=400, detail="Log content is empty")
 
-    result = await process_log_analysis(payload.raw_log, payload.manual_incident_id, from_image=payload.from_image)
-    
+    try:
+        result = await process_log_analysis(payload.raw_log, payload.manual_incident_id, from_image=payload.from_image)
+    except Exception as e:
+        # ปล่อยให้หลุดจะได้ 500 ข้อความธรรมดาที่หน้าเว็บอ่านไม่ได้ จึงพิมพ์ traceback ลงเทอร์มินัลและตอบเป็น JSON
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"วิเคราะห์ Log ไม่สำเร็จ: {type(e).__name__}: {str(e)[:150]}")
+
     existing_incident = db_manager.get_incident_by_id(result["incident_id"])
     
     is_duplicate = False
@@ -134,7 +140,14 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
                       user: dict = Depends(auth.require("analyze"))):
     _t0 = time.perf_counter()
     contents = await file.read()
-    extracted_text = await extract_text_from_file(contents, file.filename)
+    try:
+        extracted_text = await extract_text_from_file(contents, file.filename)
+    except PdfPasswordError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"อ่านไฟล์ไม่สำเร็จ: {type(e).__name__}: {str(e)[:150]}")
     print(f"[timing] {file.filename}: อ่านไฟล์/OCR {time.perf_counter() - _t0:.1f}s")
     is_image = file.filename.lower().rsplit(".", 1)[-1] in ("png", "jpg", "jpeg", "webp")
     payload = LogPayload(raw_log=extracted_text, manual_incident_id=manual_incident_id, from_image=is_image)
