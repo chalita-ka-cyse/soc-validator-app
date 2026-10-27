@@ -228,8 +228,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
         return _fallback("skipped", "ไม่ได้ตั้ง OPENROUTER_API_KEY ใน .env")
 
     last_err = ""
-    # ลองโมเดลหลัก 2 ครั้ง แล้วสลับไปโมเดลสำรอง (ถูกกว่า) กัน HTTP 429 / timeout ชั่วคราวของ provider เดียว
-    attempt_models = ("deepseek/deepseek-chat", "deepseek/deepseek-chat", "google/gemini-2.5-flash-lite", "google/gemini-2.5-flash-lite")
+    # ลองโมเดลหลัก 2 ครั้ง แล้วสลับไปโมเดลสำรองต่างค่าย กัน HTTP 429 / timeout ชั่วคราวของ provider เดียว
+    attempt_models = ("anthropic/claude-haiku-5.5", "anthropic/claude-haiku-5.5", "google/gemini-3.1-flash-lite", "google/gemini-3.1-flash-lite")
     retry_waits = (5, 2, 8)   # รอก่อนลองครั้งถัดไป (วินาที) สลับโมเดลแล้วรอสั้นลง
     for attempt in range(len(attempt_models)):
         try:

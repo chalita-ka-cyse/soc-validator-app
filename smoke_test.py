@@ -942,7 +942,7 @@ def main():
           ((_LAST_POST.get("json") or {}).get("usage") or {}).get("include") is True, str(_LAST_POST.get("json", {}).get("usage")))
     check("AI cost: สำเร็จที่โมเดลสำรอง -> ได้ต้นทุน/token/ชื่อโมเดลที่ใช้จริง (ครั้งที่ 429 ไม่คิด)",
           abs(ai_switched.get("ai_cost_usd", -1) - 0.0021) < 1e-9 and ai_switched.get("ai_tokens") == 1234
-          and ai_switched.get("ai_model") == "google/gemini-2.5-flash-lite",
+          and ai_switched.get("ai_model") == "google/gemini-3.1-flash-lite",
           f"{ai_switched.get('ai_cost_usd')} / {ai_switched.get('ai_tokens')} / {ai_switched.get('ai_model')}")
     check("AI cost: ล้มทุกโมเดล / ไม่มี key -> ต้นทุน 0 และไม่มีชื่อโมเดล",
           ai_down.get("ai_cost_usd") == 0 and ai_nokey.get("ai_cost_usd") == 0 and ai_down.get("ai_model") == "" and ai_nokey.get("ai_model") == "",
@@ -953,7 +953,7 @@ def main():
     _c2 = next(x for x in db.get_all_incidents(compact=True) if x["incident_id"] == "DTGO-INC-900090")
     check("AI cost: บันทึกลง DB (compact ก็มีคอลัมน์) และวิเคราะห์ซ้ำ = ต้นทุนสะสม ไม่ทับ",
           abs((_c1.get("ai_cost_usd") or 0) - 0.0021) < 1e-9 and abs((_c2.get("ai_cost_usd") or 0) - 0.0042) < 1e-9
-          and _c2.get("ai_tokens") == 2468 and _c2.get("ai_model") == "deepseek/deepseek-chat",
+          and _c2.get("ai_tokens") == 2468 and _c2.get("ai_model") == "anthropic/claude-haiku-5.5",
           f"{_c1.get('ai_cost_usd')} -> {_c2.get('ai_cost_usd')} / {_c2.get('ai_tokens')} / {_c2.get('ai_model')}")
 
     # --- parser: ค่าที่เป็น "ชื่อช่อง" (มีช่องว่าง/ตัวพิมพ์ใหญ่) ต้องไม่หลุดเป็น hostname/user ส่วนค่าจริงต้องยังอ่านได้ ---
