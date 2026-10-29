@@ -2,6 +2,7 @@
 // 📄 CASE STATUS & DETAIL MODALS (js/historycase.js) แยกจาก history.js — ต้องโหลดหลัง history.js
 // =========================================================
 
+// แปลงเวลาข้อความ YYYY-MM-DD HH:MM:SS เป็นรูปแบบของช่อง datetime-local
 function toDateTimeLocal(v, withSeconds) {
     // "2026-09-30 10:00:00" -> "2026-09-30T10:00" (รูปแบบของ input datetime-local) withSeconds = เก็บวินาทีด้วย
     return v ? String(v).replace(' ', 'T').slice(0, withSeconds ? 19 : 16) : '';
@@ -58,6 +59,7 @@ function onCaseStatusChange() {
     if (resolved) resolved.classList.toggle('hidden', s !== 'closed');
 }
 
+// บันทึกสถานะ/ทีม/เวลารับทราบ-ปิดงานของ Ticket ที่เปิดอยู่
 async function saveCaseStatus() {
     const item = findCase(caseDetailId);
     if (!item) return;
@@ -105,10 +107,12 @@ const CASE_EDIT_FIELDS = [
     { key: 'destination_address', label: 'Destination IP', type: 'text' }
 ];
 
+// หา Ticket ตามรหัสจากข้อมูลที่โหลดไว้แล้ว
 function findCase(id) {
     return rawIncidentsData.find(x => String(x.incident_id) === String(id));
 }
 
+// เปิดหน้าต่างรายละเอียด Ticket (โหลดข้อมูลเต็มจากเซิร์ฟเวอร์)
 async function openCaseDetail(id) {
     const item = findCase(id);
     if (!item) return;
@@ -129,6 +133,7 @@ async function openCaseDetail(id) {
     } catch (e) { /* ดึงเต็มไม่ได้ ก็ยังแสดงข้อมูลย่อได้ */ }
 }
 
+// ปิดหน้าต่างรายละเอียด Ticket
 function closeCaseDetail() {
     document.getElementById('caseDetailModal').classList.add('hidden');
     caseDetailId = null;
@@ -153,10 +158,12 @@ function closeCaseDetail() {
     });
 })();
 
+// อ่านค่าเดิมจาก PDF ที่เก็บไว้ก่อน Analyst แก้ไข
 function caseOriginalValues(item) {
     try { return JSON.parse(item.original_values || '{}'); } catch (e) { return {}; }
 }
 
+// วางเนื้อหารายละเอียด Ticket (โหมดดู/โหมดแก้) พร้อมฟอร์มสถานะ
 function renderCaseDetail(editing, msg) {
     const item = findCase(caseDetailId);
     const body = document.getElementById('caseDetailBody');
@@ -282,6 +289,7 @@ function parseRecommendations(raw) {
     return s.split(/\r?\n/).map(clean).filter(Boolean);
 }
 
+// บันทึกรายละเอียด Ticket ที่แก้ (ส่งเฉพาะฟิลด์ที่เปลี่ยน)
 async function saveCaseDetail() {
     const item = findCase(caseDetailId);
     if (!item) return;

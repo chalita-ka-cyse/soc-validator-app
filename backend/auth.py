@@ -15,28 +15,29 @@ SOC_REQUIRE_2FA (ค่าเริ่มต้น 1 = ทุกบัญชี�
 - กันใช้รหัสซ้ำ (totp_last_step) และนับรหัสผิดรวมกับรหัสผ่านผิด (ครบ 5 ครั้งล็อกบัญชี)
 - secret เก็บในตาราง users เป็นข้อความธรรมดา (ปกป้องด้วยสิทธิ์ไฟล์ DB เหมือนข้อมูลอื่น) รหัสสำรองเก็บเป็น hash
 """
-import os
-import re
-import time
-import hmac
-import base64
-import hashlib
-import secrets
-import sqlite3
-import struct
-import io
-from urllib.parse import quote
-from contextlib import contextmanager
-from datetime import datetime
-from typing import Optional
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
+import time  # เวลาและหน่วงเวลา
+import hmac  # เทียบค่าลับแบบปลอดภัยและคำนวณ HMAC
+import base64  # แปลงข้อมูลเป็น/จากข้อความ base64
+import hashlib  # คำนวณ hash (เช่น SHA)
+import secrets  # สุ่มค่าลับระดับความปลอดภัยสูง
+import sqlite3  # ฐานข้อมูล SQLite
+import struct  # แปลงตัวเลขเป็นไบต์
+import io  # จัดการข้อมูลในหน่วยความจำแบบไฟล์
+from urllib.parse import quote  # แยกส่วนประกอบของ URL
+from contextlib import contextmanager  # ตัวช่วยเขียน with-block
+from datetime import datetime  # วันที่และเวลา
+from typing import Optional  # ชนิดข้อมูลสำหรับ type hint
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request  # เฟรมเวิร์กสร้าง API
 
 from backend import db_manager
 
 SESSION_COOKIE = "soc_session"
 
 
+# อ่านตัวเลขจาก .env ถ้าไม่ตั้งหรือแปลงไม่ได้ใช้ค่าเริ่มต้น
 def _env_int(name: str, default: int) -> int:
     try:
         return int(os.getenv(name, "") or default)
@@ -76,6 +77,7 @@ ROLE_PERMS = {
 }
 
 
+# คืนรายการสิทธิ์ทั้งหมดของ role นั้น
 def perms_of(role: str) -> list:
     return sorted(ROLE_PERMS.get(role, ()))
 
@@ -96,10 +98,12 @@ def _db():
         conn.close()
 
 
+# เวลาปัจจุบันเป็นข้อความ YYYY-MM-DD HH:MM:SS
 def _now_text() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+# สร้างตารางของระบบล็อกอิน (users, sessions, audit_log ฯลฯ) ถ้ายังไม่มี
 def init_auth_tables():
     with _db() as conn:
         conn.execute("""
@@ -167,6 +171,7 @@ _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2 ** 15, 8, 1
 _SCRYPT_MAXMEM = 2 ** 26
 
 
+# เข้ารหัสรหัสผ่านแบบ scrypt พร้อม salt สุ่ม (เก็บ hash ไม่เก็บรหัสจริง)
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P,
@@ -175,6 +180,7 @@ def hash_password(password: str) -> str:
                                           base64.b64encode(salt).decode(), base64.b64encode(dk).decode())
 
 
+# ตรวจรหัสผ่านที่กรอกเทียบกับ hash ที่เก็บไว้
 def verify_password(password: str, stored: str) -> bool:
     try:
         scheme, n, r, p, salt_b64, hash_b64 = stored.split("$")
@@ -210,6 +216,7 @@ def check_password_policy(password: str, username: str = "") -> Optional[str]:
 _TEMP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"   # ตัดตัวที่อ่านสับสน (0 O 1 l I)
 
 
+# สุ่มรหัสผ่านชั่วคราวที่ผ่านเกณฑ์ความยาว
 def generate_temp_password() -> str:
     while True:
         pw = "".join(secrets.choice(_TEMP_ALPHABET) for _ in range(14))
@@ -230,6 +237,7 @@ def client_ip(request: Optional[Request]) -> str:
     return (request.client.host if request.client else "")[:64]
 
 
+# เขียน 1 แถวลง audit_log ด้วย connection ที่ส่งมา
 def _audit(conn, user: Optional[dict], action: str, target: str = "", detail: str = "", ip: str = "",
            username: str = ""):
     conn.execute(
@@ -247,6 +255,7 @@ def audit(user: Optional[dict], action: str, target: str = "", detail: str = "")
         print(f"⚠️ [Audit] จดไม่สำเร็จ: {type(e).__name__}: {e}")
 
 
+# ดึงรายการ Audit Log (กรองตาม action/ผู้ใช้ได้) พร้อมจำนวนรวม
 def list_audit(limit: int = 100, offset: int = 0, action: str = "", username: str = "") -> dict:
     where, params = [], []
     if action:
@@ -283,17 +292,20 @@ def _public_user(row) -> dict:
     }
 
 
+# เช็กว่ามีบัญชีผู้ใช้อย่างน้อย 1 บัญชีหรือยัง
 def has_any_user() -> bool:
     with _db() as conn:
         return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
 
 
+# รายชื่อบัญชีทั้งหมด (ไม่รวม hash รหัสผ่าน)
 def list_users() -> list:
     with _db() as conn:
         rows = conn.execute("SELECT * FROM users ORDER BY id").fetchall()
     return [_public_user(r) for r in rows]
 
 
+# ดึงบัญชีเดียวตามเลข id
 def get_user(user_id: int) -> Optional[dict]:
     with _db() as conn:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -326,6 +338,7 @@ def create_user(username: str, display_name: str, role: str, password: str, must
     return get_user(user_id)
 
 
+# ลบ session ของผู้ใช้ (เตะออกจากระบบ) เว้น session ที่ระบุได้
 def _delete_sessions(conn, user_id: int, except_hash: str = ""):
     if except_hash:
         conn.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", (user_id, except_hash))
@@ -333,6 +346,7 @@ def _delete_sessions(conn, user_id: int, except_hash: str = ""):
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
 
+# นับ Admin ที่ยังใช้งานได้ ใช้กันไม่ให้ระบบไม่เหลือ Admin
 def _active_admin_count(conn, excluding_id: int = 0) -> int:
     return conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?",
                         (excluding_id,)).fetchone()[0]
@@ -393,6 +407,7 @@ def reset_password(actor: dict, user_id: int) -> str:
     return temp
 
 
+# ปลดล็อกบัญชีที่ถูกล็อกจากใส่รหัสผิดหลายครั้ง
 def unlock_user(actor: dict, user_id: int) -> dict:
     with _db() as conn:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -516,6 +531,7 @@ def verify_totp(secret_b32: str, code: str, last_step: int = 0) -> Optional[int]
 _BACKUP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
+# hash รหัสสำรอง 2FA ก่อนเก็บลง DB
 def _backup_hash(code: str) -> str:
     return hashlib.sha256(("soc-backup:" + re.sub(r"[\s-]", "", code).upper()).encode("utf-8")).hexdigest()
 
@@ -636,6 +652,7 @@ def verify_second_factor(mfa_token: str, code: str, ip: str = "") -> tuple:
     return token, user
 
 
+# ล้าง secret และรหัสสำรอง 2FA ของผู้ใช้
 def _clear_2fa(conn, user_id: int):
     conn.execute("UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_last_step = 0 WHERE id = ?", (user_id,))
     conn.execute("DELETE FROM backup_codes WHERE user_id = ?", (user_id,))
@@ -669,6 +686,7 @@ def reset_2fa_cli(username: str) -> bool:
     return True
 
 
+# ลบ session ปัจจุบันและจดลง Audit Log
 def logout(token: Optional[str], ip: str = ""):
     if not token:
         return
@@ -749,6 +767,7 @@ def _ensure_ready(user: dict) -> dict:
     return user
 
 
+# ผู้ใช้ที่ล็อกอินและพร้อมใช้งานแล้ว ใช้เป็น dependency ของ endpoint ทั่วไป
 def current_user(request: Request) -> dict:
     return _ensure_ready(_authenticate(request))
 
@@ -763,6 +782,7 @@ def require(perm: str, quiet: bool = False):
     if not any(perm in p for p in ROLE_PERMS.values()):
         raise ValueError(f"ไม่มีสิทธิ์ชื่อ {perm}")
 
+    # ตัวตรวจจริงที่ FastAPI เรียก: ผู้ใช้ต้องมีสิทธิ์ที่ขอ ไม่งั้นตอบ 403
     def dependency(user: dict = Depends(current_user_quiet if quiet else current_user)) -> dict:
         if perm not in ROLE_PERMS.get(user["role"], ()):
             raise HTTPException(status_code=403, detail="คุณไม่มีสิทธิ์ทำรายการนี้")

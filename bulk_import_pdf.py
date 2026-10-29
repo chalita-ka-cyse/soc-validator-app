@@ -7,16 +7,16 @@
     python bulk_import_pdf.py --folder "D:\\Reports" --recursive
     python bulk_import_pdf.py --force               # วิเคราะห์ซ้ำและทับเคสที่เคยนำเข้าแล้ว
 """
-import os
-import re
-import sys
-import csv
-import asyncio
-import hashlib
-import argparse
-from collections import Counter
-from datetime import datetime
-from pathlib import Path
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
+import sys  # ข้อมูลระบบ/ตัวรันโปรแกรม (เช่น argv, exit)
+import csv  # อ่าน/เขียนไฟล์ CSV
+import asyncio  # งานแบบ async (ทำหลายอย่างพร้อมกัน)
+import hashlib  # คำนวณ hash (เช่น SHA)
+import argparse  # อ่านออปชันจากบรรทัดคำสั่ง
+from collections import Counter  # โครงสร้างข้อมูลช่วยนับ (เช่น Counter)
+from datetime import datetime  # วันที่และเวลา
+from pathlib import Path  # จัดการ path ไฟล์แบบวัตถุ
 
 # ให้ import backend ได้ ไม่ว่าจะสั่งรันจากโฟลเดอร์ไหน
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -93,6 +93,7 @@ def resolve_incident_id(filename: str, text: str):
     return f"DTGO-AUTO-{digest}", "content-hash", "ไม่พบ Incident ID ในไฟล์ (สร้าง ID จากเนื้อหา)"
 
 
+# อ่าน PDF ไฟล์เดียว วิเคราะห์ แล้วบันทึกลง DB (ข้ามถ้ามี Ticket แล้วและไม่ใช้ --force)
 async def process_single_pdf(filepath: Path, idx: int, total_files: int,
                              semaphore: asyncio.Semaphore, seen_ids: set,
                              force: bool, dry_run: bool) -> dict:
@@ -165,6 +166,7 @@ async def process_single_pdf(filepath: Path, idx: int, total_files: int,
             return row
 
 
+# วนนำเข้า PDF ทั้งโฟลเดอร์ทีละชุดแบบขนาน แล้วสรุปผลเป็น CSV
 async def process_batch_pdfs(folder: str, recursive: bool, force: bool, dry_run: bool, concurrency: int):
     base = Path(folder)
     if not base.is_dir():

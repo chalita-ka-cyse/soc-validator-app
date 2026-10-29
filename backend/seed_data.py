@@ -2,8 +2,8 @@
 
 รันจากโฟลเดอร์โปรเจกต์: python -m backend.seed_data
 """
-import random
-from datetime import datetime, timedelta
+import random  # สุ่มค่า
+from datetime import datetime, timedelta  # วันที่และเวลา
 
 from backend.db_manager import DB_NAME, init_db, get_connection
 from backend.internal_policy import determine_internal_severity, is_core_asset
@@ -60,6 +60,7 @@ INSERT INTO vendor_incidents (
 );
 """
 
+# สร้าง Ticket ตัวอย่างสุ่มลง DB (ใช้ทดลอง ห้ามรันกับ DB จริง)
 def generate_mock_incidents(count=150):
     init_db()  # กันกรณีไฟล์ DB ยังไม่มีตาราง / ยังไม่มีคอลัมน์ใหม่
     conn = get_connection()

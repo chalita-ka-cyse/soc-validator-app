@@ -2,6 +2,7 @@
 // 🚀 APP LOGIC & API CALLS (js/app.js)
 // ==========================================
 
+// กดปุ่มวิเคราะห์: ส่ง log (ข้อความหรือไฟล์) ไปเซิร์ฟเวอร์ แล้วแสดงผลลัพธ์ในหน้า Analyzer
 async function processValidation() {
     const rawLog = document.getElementById('rawLogInput')?.value.trim();
     const customIncId = document.getElementById('customIncId')?.value.trim();

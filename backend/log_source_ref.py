@@ -1,7 +1,7 @@
 """ตารางชนิดของ Device / Log Source ที่ vendor ส่ง log เข้ามา (ให้ AI ใช้เป็นบริบทตอนวิเคราะห์)
 ชื่อใน log จริงมักมีคำนำหน้า DTGO_ (เช่น DTGO_Microsoft_AD) จึงเทียบโดยไม่สนตัวพิมพ์/ขีดล่าง/คำนำหน้า DTGO
 ชื่อ huawei_fiwall_traffic สะกดตามที่ vendor ใช้จริง ไม่ใช่พิมพ์ผิด"""
-import re
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
 
 LOG_SOURCE_TYPES = {
     "Microsoft_AD": "Microsoft Windows",
@@ -18,6 +18,7 @@ LOG_SOURCE_TYPES = {
 }
 
 
+# ทำชื่อให้เทียบกันได้ (ตัวพิมพ์เล็ก ตัดสัญลักษณ์ และคำนำหน้า DTGO)
 def _norm(name: str) -> str:
     s = re.sub(r"[^a-z0-9]", "", str(name or "").lower())
     return s[4:] if s.startswith("dtgo") and len(s) > 4 else s

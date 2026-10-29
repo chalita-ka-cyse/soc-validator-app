@@ -25,12 +25,16 @@ const INSIGHT_RULES = {
 // กฎกลุ่มบัญชี/สิทธิ์/การเข้าระบบ: ไม่แนะนำ Whitelist ทั้งกฎ (อาจบังตาทีม SOC เอง)
 const INSIGHT_SENSITIVE_RE = /password|credential|logon|login|account|privileg|admin|domain|kerberos|ntlm|brute|lockout|group|ssh/i;
 
+// Verdict สุดท้ายของ Ticket (Override ถ้ามี ไม่งั้นใช้ของระบบ)
 function insVerdict(x) { return x.override_verdict || x.verdict; }
+// Ticket นี้เป็น True Positive (หลังพิจารณา Override) หรือไม่
 function insIsTP(x) { return insVerdict(x) === 'True Positive'; }
+// ค่าว่าง/UNKNOWN/N/A ถือว่าข้อมูลไม่ครบ
 function insBadValue(v) {
     const s = String(v || '').trim().toUpperCase();
     return !s || s === 'UNKNOWN' || s === 'N/A';
 }
+// คำนวณเปอร์เซ็นต์ a ต่อ b เป็นข้อความทศนิยม 1 ตำแหน่ง (b เป็น 0 ได้ 0.0)
 function insPct(a, b) { return b > 0 ? (a / b * 100).toFixed(1) : '0.0'; }
 
 // นับตามคีย์ (ข้ามค่าว่าง/UNKNOWN/N/A) คืน [[ชื่อ, จำนวน], ...] เรียงมากไปน้อย
@@ -72,6 +76,7 @@ function insPreviousRange(start, end) {
     return { start: f(t(start) - days * 86400000), end: f(t(start) - 86400000), days };
 }
 
+// คัด Ticket ที่เหตุการณ์อยู่ในช่วงวันที่ที่ให้
 function insItemsInRange(allItems, range) {
     if (!range) return [];
     return allItems.filter(x => {

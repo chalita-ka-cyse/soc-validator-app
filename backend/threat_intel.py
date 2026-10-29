@@ -1,10 +1,10 @@
-import os
-import httpx
-import ipaddress
-import pycountry
-from datetime import datetime
-import zoneinfo
-from dotenv import load_dotenv
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import httpx  # ยิง HTTP request แบบ async
+import ipaddress  # ตรวจและแยกประเภท IP
+import pycountry  # แปลงรหัสประเทศเป็นชื่อประเทศ
+from datetime import datetime  # วันที่และเวลา
+import zoneinfo  # โซนเวลา (เช่น Asia/Bangkok)
+from dotenv import load_dotenv  # โหลดค่าจากไฟล์ .env
 
 # โหลดค่าจากไฟล์ .env
 load_dotenv()
@@ -160,6 +160,7 @@ async def check_abuseipdb(ip: str) -> dict:
     return default_res
 
 
+# ดึงผลตรวจ IP จาก VirusTotal (จำนวน engine ที่มองว่าอันตราย) ถ้าไม่ใช่ IP สาธารณะคืนค่าเริ่มต้น
 async def check_virustotal(ip: str) -> dict:
     default_res = {"is_malicious": False, "vt_malicious_count": 0, "vt_suspicious_count": 0, "vt_total_engines": 0, "country": None, "status": "unavailable"}
     

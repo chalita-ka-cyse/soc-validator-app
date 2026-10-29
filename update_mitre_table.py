@@ -1,13 +1,14 @@
 """สร้าง/อัปเดต backend/mitre_attack.json จากข้อมูล MITRE ATT&CK ล่าสุด (ต้องมีอินเทอร์เน็ตเฉพาะตอนรันสคริปต์นี้)
 รัน: python update_mitre_table.py   (ไม่แตะ DB ไม่ใช้ API key; ควรทำปีละไม่กี่ครั้งเมื่อ MITRE ออกเวอร์ชันใหม่)"""
-import json
-import os
-import urllib.request
+import json  # อ่าน/เขียนข้อมูล JSON
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import urllib.request  # ดาวน์โหลดไฟล์ผ่าน HTTP
 
 URL = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backend", "mitre_attack.json")
 
 
+# ดาวน์โหลดตาราง MITRE ATT&CK ล่าสุดแล้วแปลงเป็น backend/mitre_attack.json
 def main():
     with urllib.request.urlopen(URL, timeout=120) as r:
         data = json.load(r)

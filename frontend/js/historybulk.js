@@ -16,11 +16,13 @@ function updateBulkBar(pageItems) {
     }
 }
 
+// ติ๊ก/เลิกติ๊กเลือก Ticket 1 รายการ
 function toggleSelectCase(id, on) {
     if (on) selectedCaseIds.add(String(id)); else selectedCaseIds.delete(String(id));
     renderPaginatedTable();
 }
 
+// ติ๊กทั้งหน้าที่แสดงอยู่ หรือเลิกติ๊กทั้งหน้า
 function togglePageSelection(on) {
     const start = (currentPage - 1) * rowsPerPage;
     filteredIncidentsData.slice(start, start + rowsPerPage).forEach(x => {
@@ -29,16 +31,19 @@ function togglePageSelection(on) {
     renderPaginatedTable();
 }
 
+// เลือก Ticket ทั้งหมดที่ตรงตัวกรอง (ข้ามหลายหน้า)
 function selectAllFiltered() {
     filteredIncidentsData.forEach(x => selectedCaseIds.add(String(x.incident_id)));
     renderPaginatedTable();
 }
 
+// ล้างการเลือกทั้งหมด
 function clearSelection() {
     selectedCaseIds.clear();
     renderPaginatedTable();
 }
 
+// เปิดหน้าต่างตั้งสถานะให้ Ticket ที่เลือกพร้อมกัน
 function openBulkStatusModal() {
     if (selectedCaseIds.size === 0) return;
     document.getElementById('bulkStatusSummary').textContent = `จะตั้งสถานะให้ ${selectedCaseIds.size} Ticket ที่เลือก`;
@@ -51,16 +56,19 @@ function openBulkStatusModal() {
     document.getElementById('bulkStatusModal').classList.remove('hidden');
 }
 
+// ปิดหน้าต่างตั้งสถานะหลาย Ticket
 function closeBulkStatusModal() {
     document.getElementById('bulkStatusModal').classList.add('hidden');
 }
 
+// เมื่อเปลี่ยนสถานะในหน้าต่าง ปรับช่องทีม/เวลาให้เหมาะกับสถานะนั้น
 function onBulkStatusChange() {
     const s = document.getElementById('bulkStatusSelect').value;
     document.getElementById('bulkTimesBox').classList.toggle('hidden', s === 'pending' || s === 'keep');
     document.getElementById('bulkResolvedBox').classList.toggle('hidden', s !== 'closed');
 }
 
+// ส่งการตั้งสถานะหลาย Ticket ไปเซิร์ฟเวอร์ (ทั้งหมดหรือไม่เลย)
 async function submitBulkStatus() {
     const ids = [...selectedCaseIds];
     if (ids.length === 0) return;

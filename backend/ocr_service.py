@@ -1,9 +1,9 @@
-import io
-import asyncio
-from concurrent.futures import ThreadPoolExecutor
+import io  # จัดการข้อมูลในหน่วยความจำแบบไฟล์
+import asyncio  # งานแบบ async (ทำหลายอย่างพร้อมกัน)
+from concurrent.futures import ThreadPoolExecutor  # รันงานหนักใน thread แยก
 import fitz  # PyMuPDF สำหรับอ่าน PDF
-from PIL import Image, ImageEnhance
-import threading
+from PIL import Image, ImageEnhance  # ประมวลผลภาพ (Pillow)
+import threading  # รันงานเบื้องหลังด้วย thread
 
 # โหลดโมเดล EasyOCR เมื่อมีงาน OCR ครั้งแรกเท่านั้น (เดิมโหลดตอนเปิดโปรแกรม ช้าและกินแรมแม้ไม่ได้ใช้ OCR)
 # การ import easyocr เองก็หนัก (ดึง torch) จึง import ตอนโหลดโมเดลเช่นกัน
@@ -106,6 +106,7 @@ OCR_SKIP_IF_DIGITAL_CHARS = 200
 class PdfPasswordError(ValueError):
     """PDF ถูกป้องกันด้วยรหัสผ่านที่ต้องใส่ก่อนเปิดอ่าน (อ่านข้อความไม่ได้ ต้องให้ผู้ส่งปลดรหัสก่อน)"""
 
+# ดึงข้อความจาก PDF (ข้อความจริงก่อน ถ้าเป็นภาพสแกนค่อยใช้ OCR) หรือรูป ด้วย EasyOCR
 async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
     extracted_text = ""
     file_ext = filename.lower().split('.')[-1]

@@ -1,45 +1,52 @@
 """เส้นทาง API ของระบบล็อกอินและจัดการบัญชี (ตัวตรวจสิทธิ์อยู่ใน backend/auth.py)"""
-from typing import Optional
+from typing import Optional  # ชนิดข้อมูลสำหรับ type hint
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query  # เฟรมเวิร์กสร้าง API
+from pydantic import BaseModel  # ตรวจรูปแบบข้อมูลที่ส่งเข้า API
 
 from backend import auth
 
 router = APIRouter(prefix="/api/v1")
 
 
+# รูปแบบข้อมูลล็อกอินขั้นแรก (ชื่อผู้ใช้ + รหัสผ่าน)
 class LoginPayload(BaseModel):
     username: str
     password: str
 
 
+# รูปแบบข้อมูลล็อกอินขั้นที่สอง (mfa_token + รหัส 6 หลักหรือรหัสสำรอง)
 class Login2faPayload(BaseModel):
     mfa_token: str
     code: str
 
 
+# รูปแบบข้อมูลยืนยันการตั้งค่า 2FA (รหัส 6 หลักจากแอป)
 class Confirm2faPayload(BaseModel):
     code: str
 
 
+# รูปแบบข้อมูลเปลี่ยนรหัสผ่าน (รหัสเดิม + รหัสใหม่)
 class ChangePasswordPayload(BaseModel):
     current_password: str
     new_password: str
 
 
+# รูปแบบข้อมูลที่ Admin ใช้สร้างบัญชีใหม่
 class CreateUserPayload(BaseModel):
     username: str
     display_name: str = ""
     role: str
 
 
+# รูปแบบข้อมูลที่ Admin ใช้แก้ role/เปิด-ปิดบัญชี
 class UpdateUserPayload(BaseModel):
     role: Optional[str] = None
     is_active: Optional[bool] = None
     display_name: Optional[str] = None
 
 
+# ตัดข้อมูลลับออก เหลือเฉพาะที่ส่งให้หน้าเว็บได้
 def _public(user: dict) -> dict:
     return {k: v for k, v in user.items() if k not in ("token_hash", "ip")}
 
@@ -51,6 +58,7 @@ def auth_status():
     return {"has_users": auth.has_any_user()}
 
 
+# ตั้ง cookie session แบบ HttpOnly + SameSite=Strict
 def _set_session_cookie(response: Response, token: str):
     response.set_cookie(auth.SESSION_COOKIE, token, httponly=True, samesite="strict",
                         secure=auth.COOKIE_SECURE, path="/")
@@ -74,6 +82,7 @@ def login_2fa(payload: Login2faPayload, request: Request, response: Response):
     return {"user": _public(user)}
 
 
+# ออกจากระบบและลบ cookie
 @router.post("/auth/logout")
 def logout(request: Request, response: Response):
     auth.logout(request.cookies.get(auth.SESSION_COOKIE), auth.client_ip(request))
@@ -81,11 +90,13 @@ def logout(request: Request, response: Response):
     return {"status": "success"}
 
 
+# คืนข้อมูลผู้ใช้ที่ล็อกอินอยู่ (หน้าเว็บใช้เช็กว่ามี session ไหม)
 @router.get("/auth/me")
 def me(user: dict = Depends(auth.current_user_allow_pending)):
     return {"user": _public(user)}
 
 
+# ผู้ใช้เปลี่ยนรหัสผ่านของตัวเอง (ต้องใส่รหัสเดิม)
 @router.post("/auth/change-password")
 def change_password(payload: ChangePasswordPayload, user: dict = Depends(auth.current_user_allow_pending)):
     try:
@@ -139,6 +150,7 @@ def admin_create_user(payload: CreateUserPayload, user: dict = Depends(auth.requ
     return {"user": created, "temp_password": temp}
 
 
+# Admin เปลี่ยน role หรือเปิด/ปิดบัญชี (แก้ของตัวเองไม่ได้)
 @router.put("/admin/users/{user_id}")
 def admin_update_user(user_id: int, payload: UpdateUserPayload, user: dict = Depends(auth.require("manage_users"))):
     try:
@@ -149,6 +161,7 @@ def admin_update_user(user_id: int, payload: UpdateUserPayload, user: dict = Dep
         raise HTTPException(status_code=400, detail=str(e))
 
 
+# Admin รีเซ็ตรหัสผ่านให้ผู้อื่น ระบบสุ่มรหัสชั่วคราวให้ครั้งเดียว
 @router.post("/admin/users/{user_id}/reset-password")
 def admin_reset_password(user_id: int, user: dict = Depends(auth.require("manage_users"))):
     try:
@@ -171,6 +184,7 @@ def admin_reset_2fa(user_id: int, user: dict = Depends(auth.require("manage_user
         raise HTTPException(status_code=400, detail=str(e))
 
 
+# Admin ปลดล็อกบัญชีที่ถูกล็อก
 @router.post("/admin/users/{user_id}/unlock")
 def admin_unlock_user(user_id: int, user: dict = Depends(auth.require("manage_users"))):
     try:
@@ -179,6 +193,7 @@ def admin_unlock_user(user_id: int, user: dict = Depends(auth.require("manage_us
         raise HTTPException(status_code=404, detail=str(e))
 
 
+# Admin ดู Audit Log (แบ่งหน้า กรองได้)
 @router.get("/admin/audit-log")
 def admin_audit_log(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
                     action: str = "", username: str = "",

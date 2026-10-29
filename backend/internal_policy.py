@@ -1,4 +1,4 @@
-import re
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
 
 SEVERITY_POLICY = {
     "Critical": {

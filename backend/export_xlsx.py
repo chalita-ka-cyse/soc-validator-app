@@ -3,8 +3,8 @@
 - ใช้ openpyxl (import ตอนเรียกใช้ ถ้ายังไม่ได้ติดตั้งแอปส่วนอื่นยังทำงานได้)
 - ข้อความจาก log/vendor เขียนเป็นสตริงล้วน กัน Excel ตีความข้อความที่ขึ้นต้นด้วย = เป็นสูตร
 """
-import io
-from datetime import datetime
+import io  # จัดการข้อมูลในหน่วยความจำแบบไฟล์
+from datetime import datetime  # วันที่และเวลา
 
 STATUS_TH = {"pending": "รอดำเนินการ", "in_progress": "กำลังดำเนินการ", "closed": "ปิดแล้ว"}
 MAX_CELL_CHARS = 32000   # Excel รับข้อความได้ไม่เกิน 32,767 ตัวอักษรต่อเซลล์

@@ -5,12 +5,12 @@ Quick IP Check: ตรวจหลาย IP กับ AbuseIPDB แบบด่�
 - โควตาหมด (HTTP 429): ลองซ้ำ 2 ครั้งแล้วหยุดเรียก API ที่เหลือทั้งหมด (สคริปต์เดิมวนซ้ำไม่จบ)
 - เก็บผลไว้ในหน่วยความจำ CACHE_TTL_SECONDS กันตรวจ IP เดิมซ้ำเปลืองโควตา
 """
-import asyncio
-import ipaddress
-import time
-from datetime import datetime, timedelta, timezone
+import asyncio  # งานแบบ async (ทำหลายอย่างพร้อมกัน)
+import ipaddress  # ตรวจและแยกประเภท IP
+import time  # เวลาและหน่วงเวลา
+from datetime import datetime, timedelta, timezone  # วันที่และเวลา
 
-import httpx
+import httpx  # ยิง HTTP request แบบ async
 
 from backend import threat_intel as ti
 
@@ -70,12 +70,14 @@ def to_bangkok(raw_utc):
         return str(raw_utc)
 
 
+# โครงผลลัพธ์ว่างของ IP หนึ่งตัว (ค่าเริ่มต้นของทุกช่อง)
 def _blank(ip):
     return {"ip": ip, "status": "ok", "note": "", "country_code": "", "country": "", "score": None,
             "total_reports": None, "categories": "", "isp": "", "domain": "", "usage_type": "",
             "is_whitelisted": None, "last_reported": "", "cached": False}
 
 
+# ตรวจ IP เดียวกับ AbuseIPDB (ใช้ cache 1 ชม. ก่อน) และจัดผลลัพธ์เป็นรูปแบบเดียวกัน
 async def _check_one(client, sem, ip, days, state):
     hit = _cache.get((ip, days))
     if hit and time.time() - hit[0] < CACHE_TTL_SECONDS:

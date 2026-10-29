@@ -1,17 +1,17 @@
-import os
-import re
-import sys
-import time
-import webbrowser
-import threading
-from typing import List, Optional
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
+import sys  # ข้อมูลระบบ/ตัวรันโปรแกรม (เช่น argv, exit)
+import time  # เวลาและหน่วงเวลา
+import webbrowser  # สั่งเปิดเบราว์เซอร์
+import threading  # รันงานเบื้องหลังด้วย thread
+from typing import List, Optional  # ชนิดข้อมูลสำหรับ type hint
 
-from urllib.parse import urlparse
+from urllib.parse import urlparse  # แยกส่วนประกอบของ URL
 
-from fastapi import FastAPI, HTTPException, File, UploadFile, Form, Response, Query, Request, Depends
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, File, UploadFile, Form, Response, Query, Request, Depends  # เฟรมเวิร์กสร้าง API
+from fastapi.staticfiles import StaticFiles  # เสิร์ฟไฟล์หน้าเว็บ (static)
+from fastapi.responses import FileResponse, JSONResponse  # ชนิดคำตอบแบบต่าง ๆ ของ FastAPI
+from pydantic import BaseModel  # ตรวจรูปแบบข้อมูลที่ส่งเข้า API
 
 from backend import auth
 from backend import auth_api
@@ -45,6 +45,7 @@ app = FastAPI(title="Log Validation API")
 # โฮสต์เพิ่มเติมที่ยอมรับเป็น Origin ของคำขอเขียนข้อมูล (คั่นด้วยจุลภาค) ปกติไม่ต้องตั้ง ใช้เมื่ออยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์
 ALLOWED_ORIGIN_HOSTS = {h.strip() for h in os.getenv("SOC_ALLOWED_ORIGINS", "").split(",") if h.strip()}
 
+# ด่านตรวจทุกคำขอ: กัน CSRF ตรวจ Origin ของคำขอที่แก้ข้อมูล และใส่ security header ในคำตอบ
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
     # กัน CSRF ซ้ำอีกชั้นนอกจาก cookie SameSite=Strict: คำขอที่แก้ข้อมูลต้องมาจากหน้าเว็บของเซิร์ฟเวอร์นี้เอง
@@ -74,6 +75,7 @@ if os.path.exists(os.path.join(frontend_path, "js")):
 if os.path.exists(os.path.join(frontend_path, "css")):
     app.mount("/css", StaticFiles(directory=os.path.join(frontend_path, "css")), name="css")
 
+# ส่งหน้า index.html ให้เบราว์เซอร์
 @app.get("/")
 async def read_root():
     index_file = os.path.join(frontend_path, "index.html")
@@ -89,6 +91,7 @@ class LogPayload(BaseModel):
     manual_incident_id: Optional[str] = None
     from_image: bool = False   # True เมื่อข้อความมาจากการ OCR รูป (ใช้ติดธงให้ตรวจซ้ำ)
 
+# รูปแบบข้อมูลที่รับเมื่อ Analyst Override Verdict
 class OverridePayload(BaseModel):
     incident_id: str
     new_verdict: str
@@ -96,6 +99,7 @@ class OverridePayload(BaseModel):
     remark_detail: Optional[str] = ""
     service_impact: Optional[str] = None   # individual | degraded | partial_outage | total_outage
 
+# รับ log เป็นข้อความ วิเคราะห์ (Verdict/Severity/AI/Threat Intel) แล้วบันทึกลง DB
 @app.post("/api/v1/parse-and-validate")
 async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.require("analyze"))):
     if not payload.raw_log.strip():
@@ -135,6 +139,7 @@ async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.requ
     
     return result
 
+# รับไฟล์ PDF/รูป ดึงข้อความด้วย OCR แล้ววิเคราะห์ต่อเหมือน parse-and-validate
 @app.post("/api/v1/upload-file")
 async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None),
                       user: dict = Depends(auth.require("analyze"))):
@@ -157,6 +162,7 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
     print(f"[timing] {file.filename}: วิเคราะห์+บันทึกรวม {time.perf_counter() - _t1:.1f}s | ทั้งหมด {time.perf_counter() - _t0:.1f}s")
     return result
 
+# Analyst ยืนยัน/เปลี่ยน Verdict และผลกระทบต่อบริการ แล้วคำนวณ Internal Severity ใหม่
 @app.put("/api/v1/override-verdict")
 async def override_verdict(payload: OverridePayload, user: dict = Depends(auth.require("override"))):
     if payload.new_verdict not in ("True Positive", "False Positive"):
@@ -179,6 +185,7 @@ async def override_verdict(payload: OverridePayload, user: dict = Depends(auth.r
                f"{payload.new_verdict}; เหตุผล={payload.remark_category}; ผลกระทบ={payload.service_impact or '-'}")
     return {"status": "success", "message": "Verdict & Remark updated successfully", **change}
 
+# รูปแบบข้อมูลที่รับเมื่อตั้งสถานะ Ticket ทีละรายการ
 class CaseStatusPayload(BaseModel):
     incident_id: str
     status: str                                # pending | in_progress | closed
@@ -186,6 +193,7 @@ class CaseStatusPayload(BaseModel):
     acknowledged_at: Optional[str] = None      # YYYY-MM-DD HH:MM[:SS] (ว่าง = ใช้ค่าเดิมหรือเวลาปัจจุบัน)
     resolved_at: Optional[str] = None
 
+# ตั้งสถานะ/ทีม/เวลารับทราบ-ปิดงานของ Ticket เดียว
 @app.put("/api/v1/case-status")
 async def update_case_status(payload: CaseStatusPayload, user: dict = Depends(auth.require("edit_cases"))):
     try:
@@ -201,6 +209,7 @@ async def update_case_status(payload: CaseStatusPayload, user: dict = Depends(au
     auth.audit(user, "case_status", payload.incident_id, f"สถานะ={payload.status}; ทีม={payload.assigned_team or '-'}")
     return result
 
+# รูปแบบข้อมูลที่รับเมื่อแก้คำอธิบายเหตุการณ์
 class PolicyDescriptionPayload(BaseModel):
     policy_name: str
     description: str = ""          # ว่าง = ลบค่าที่แก้ กลับเป็นค่าเริ่มต้น
@@ -213,6 +222,7 @@ async def get_policy_descriptions(user: dict = Depends(auth.require("view"))):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+# บันทึกคำอธิบายเหตุการณ์ที่ Analyst แก้ (หรือลบเพื่อกลับไปใช้ค่าเริ่มต้น)
 @app.put("/api/v1/policy-descriptions")
 async def save_policy_description(payload: PolicyDescriptionPayload, user: dict = Depends(auth.require("edit_notes"))):
     try:
@@ -222,10 +232,12 @@ async def save_policy_description(payload: PolicyDescriptionPayload, user: dict 
     auth.audit(user, "policy_description", payload.policy_name[:120], "ล้างค่าที่แก้" if not payload.description.strip() else "แก้คำอธิบาย")
     return saved
 
+# รูปแบบข้อมูลที่รับเมื่อส่งออก Excel (รหัส Ticket ที่เลือก)
 class ExportIncidentsPayload(BaseModel):
     incident_ids: List[str]          # เคสที่ต้องการส่งออก (ตามลำดับในตาราง)
     filters_text: str = ""           # คำอธิบายตัวกรองที่ใช้ ใส่ในชีต Export Info
 
+# สร้างไฟล์ Excel จาก Ticket ที่ระบุแล้วส่งให้ดาวน์โหลด
 @app.post("/api/v1/export/incidents")
 async def export_incidents_xlsx(payload: ExportIncidentsPayload, user: dict = Depends(auth.require("export"))):
     if not payload.incident_ids:
@@ -245,15 +257,18 @@ async def export_incidents_xlsx(payload: ExportIncidentsPayload, user: dict = De
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="incident_history.xlsx"'})
 
+# คืนสถานะระบบ (DB/Threat Intel/AI/OCR) แบบตรวจเบา ไม่ยิง API ภายนอก
 @app.get("/api/v1/system-status")
 async def get_system_status(user: dict = Depends(auth.require("view", quiet=True))):
     # ไอคอนสถานะมุมขวาบน: ตรวจเบา ๆ ไม่ยิง API ภายนอก ไม่ส่งค่า key
     return system_status.get_system_status()
 
+# รูปแบบข้อมูลที่รับเมื่อตรวจ IP (รายการ IP และจำนวนวันย้อนหลัง)
 class IpCheckPayload(BaseModel):
     ips: List[str]
     max_age_days: int = 90      # ช่วงย้อนหลังที่ AbuseIPDB นับรายงาน: 30 / 90 / 365
 
+# ตรวจชื่อเสียงของรายการ IP ผ่าน AbuseIPDB (Tab IP Quick Check)
 @app.post("/api/v1/ip-check")
 async def quick_ip_check(payload: IpCheckPayload, user: dict = Depends(auth.require("analyze"))):
     if payload.max_age_days not in ip_check_service.ALLOWED_DAYS:
@@ -280,17 +295,20 @@ async def quick_ip_check(payload: IpCheckPayload, user: dict = Depends(auth.requ
         "rate_limited": any(r["status"] == "rate_limited" for r in results),
     }
 
+# รูปแบบข้อมูลของการ์ดข้อเสนอแนะ 1 ใบบน Dashboard
 class DashCardPayload(BaseModel):
     title: str
     text: str = ""
     color: str = "sky"                         # amber | red | sky | emerald
 
+# รูปแบบข้อมูลที่รับเมื่อบันทึกข้อความ Dashboard ของช่วงวันที่หนึ่ง
 class DashboardNotesPayload(BaseModel):
     start: Optional[str] = None                # YYYY-MM-DD (ว่าง = ไม่จำกัด)
     end: Optional[str] = None
     summary_text: Optional[str] = None         # ว่าง/null = ใช้ข้อความอัตโนมัติ
     cards: Optional[List[DashCardPayload]] = None   # null = ใช้การ์ดอัตโนมัติ
 
+# ดึงข้อความ Summary และการ์ดที่แก้ไว้ของช่วงวันที่ที่เลือก
 @app.get("/api/v1/dashboard-notes")
 async def get_dashboard_notes(start: Optional[str] = None, end: Optional[str] = None,
                               user: dict = Depends(auth.require("view"))):
@@ -299,6 +317,7 @@ async def get_dashboard_notes(start: Optional[str] = None, end: Optional[str] = 
     except ValueError:
         raise HTTPException(status_code=400, detail="start/end must be YYYY-MM-DD")
 
+# บันทึกข้อความ Summary และการ์ดของช่วงวันที่ที่เลือก
 @app.put("/api/v1/dashboard-notes")
 async def save_dashboard_notes(payload: DashboardNotesPayload, user: dict = Depends(auth.require("edit_notes"))):
     cards = None if payload.cards is None else [
@@ -312,6 +331,7 @@ async def save_dashboard_notes(payload: DashboardNotesPayload, user: dict = Depe
     auth.audit(user, "dashboard_notes", f"{payload.start or '-'} ถึง {payload.end or '-'}")
     return saved
 
+# รูปแบบข้อมูลที่รับเมื่อแก้รายละเอียด Ticket
 class IncidentDetailsPayload(BaseModel):
     policy_name: Optional[str] = None
     vendor_severity: Optional[str] = None
@@ -323,6 +343,7 @@ class IncidentDetailsPayload(BaseModel):
     destination_address: Optional[str] = None
     mark_reviewed: bool = False                # True = ปลดธงรอตรวจสอบ
 
+# Analyst แก้รายละเอียด Ticket (เช่น ชื่อเครื่อง, Vendor Severity) โดยเก็บค่าเดิมไว้
 @app.put("/api/v1/incidents/{incident_id}/details")
 async def update_incident_details(incident_id: str, payload: IncidentDetailsPayload,
                                   user: dict = Depends(auth.require("edit_cases"))):
@@ -340,6 +361,7 @@ async def update_incident_details(incident_id: str, payload: IncidentDetailsPayl
                "แก้ฟิลด์: " + (", ".join(edited) or "-") + ("; ปลดธงรอตรวจสอบ" if payload.mark_reviewed else ""))
     return row
 
+# รูปแบบข้อมูลที่รับเมื่อตั้งสถานะหลาย Ticket พร้อมกัน
 class BulkCaseStatusPayload(BaseModel):
     incident_ids: List[str]
     status: str
@@ -348,6 +370,7 @@ class BulkCaseStatusPayload(BaseModel):
     acknowledged_at: Optional[str] = None
     resolved_at: Optional[str] = None
 
+# ตั้งสถานะ/ทีมให้หลาย Ticket พร้อมกัน แบบทั้งหมดหรือไม่เลย
 @app.put("/api/v1/case-status/bulk")
 async def update_case_status_bulk(payload: BulkCaseStatusPayload, user: dict = Depends(auth.require("edit_cases"))):
     if not payload.incident_ids:
@@ -366,6 +389,7 @@ async def update_case_status_bulk(payload: BulkCaseStatusPayload, user: dict = D
                f"สถานะ={payload.status}; ทีม={'คงเดิม' if payload.keep_team else (payload.assigned_team or '-')}")
     return result
 
+# รูปแบบข้อมูลที่รับเมื่อปลดธงรอตรวจสอบหลาย Ticket
 class BulkReviewPayload(BaseModel):
     incident_ids: List[str]
 
@@ -404,19 +428,23 @@ async def get_incident(incident_id: str, user: dict = Depends(auth.require("view
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
     return row
 
+# รูปแบบข้อมูลข้อความ "ผลเดือน" ของ Executive Report
 class ExecNotesPayload(BaseModel):
     highlights: str = ""
     keynote: str = ""
 
+# ตรวจว่าเดือนอยู่ในรูป YYYY-MM ไม่งั้นตอบ 400
 def _check_month(month: str):
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
         raise HTTPException(status_code=400, detail="month must be YYYY-MM")
 
+# ดึงข้อความ "ผลเดือน" ของ Executive Report
 @app.get("/api/v1/executive-notes/{month}")
 async def get_executive_notes(month: str, user: dict = Depends(auth.require("view"))):
     _check_month(month)
     return db_manager.get_exec_notes(month)
 
+# บันทึกข้อความ "ผลเดือน" ของ Executive Report
 @app.put("/api/v1/executive-notes/{month}")
 async def save_executive_notes(month: str, payload: ExecNotesPayload, user: dict = Depends(auth.require("edit_notes"))):
     _check_month(month)
@@ -436,6 +464,7 @@ try:
 except ValueError:
     APP_PORT = 8000
 
+# หน่วงเล็กน้อยแล้วเปิดหน้าเว็บของแอปในเบราว์เซอร์อัตโนมัติ
 def open_browser():
     webbrowser.open(f"http://127.0.0.1:{APP_PORT}")
 

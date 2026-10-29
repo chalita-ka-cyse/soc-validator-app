@@ -8,12 +8,13 @@
 รหัสผ่านพิมพ์ในหน้าต่างนี้ (ไม่แสดงตัวอักษรที่พิมพ์) ไม่มีรหัสผ่านเริ่มต้นฝังในโค้ด
 สคริปต์นี้เขียน DB จริง (ตาม SOC_DB_PATH) รันเมื่อตั้งใจเท่านั้น
 """
-import sys
-import getpass
+import sys  # ข้อมูลระบบ/ตัวรันโปรแกรม (เช่น argv, exit)
+import getpass  # รับรหัสผ่านโดยไม่แสดงบนจอ
 
 from backend import auth, db_manager
 
 
+# ถามรหัสผ่านสองรอบในเทอร์มินัลและตรวจตามเกณฑ์
 def ask_password(username: str) -> str:
     while True:
         pw1 = getpass.getpass("รหัสผ่าน (อย่างน้อย %d ตัวอักษร): " % auth.MIN_PASSWORD_LEN)
@@ -27,6 +28,7 @@ def ask_password(username: str) -> str:
         return pw1
 
 
+# สร้าง Admin คนแรก หรือรีเซ็ตรหัสผ่าน/2FA ตามออปชัน (เขียน DB จริง)
 def main():
     db_manager.init_db()
     auth.init_auth_tables()

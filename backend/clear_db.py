@@ -5,6 +5,7 @@
 from backend.db_manager import DB_NAME, init_db, get_connection
 
 
+# ลบทุกแถวในตาราง vendor_incidents (ต้องสำรอง DB ก่อนรัน)
 def clear_all():
     init_db()  # กันกรณีไฟล์ DB ยังไม่มีตาราง
     conn = get_connection()

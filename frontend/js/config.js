@@ -29,10 +29,12 @@ function formatDateTime(v) {
 // class "light" ที่ <html> ถูกใส่ตั้งแต่ก่อนหน้าแสดงผลโดยสคริปต์ใน <head> ของ index.html กันหน้ากะพริบ
 const THEME_KEY = 'soc_theme';
 
+// อ่านธีมที่เคยเลือกไว้ (Dark/Light) จาก localStorage
 function getSavedTheme() {
     try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; }
 }
 
+// ปรับหน้าตาปุ่มสลับธีมให้ตรงกับธีมปัจจุบัน
 function updateThemeButtons(theme) {
     const dark = document.getElementById('themeBtnDark');
     const light = document.getElementById('themeBtnLight');
@@ -40,6 +42,7 @@ function updateThemeButtons(theme) {
     if (light) light.className = theme === 'light' ? 'glass-seg-btn is-on' : 'glass-seg-btn';
 }
 
+// สลับธีม Dark/Light แล้วจำค่าไว้และวาดกราฟใหม่ด้วยสีของธีมนั้น
 function setTheme(theme) {
     const isLight = theme === 'light';
     document.documentElement.classList.toggle('light', isLight);

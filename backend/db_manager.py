@@ -1,8 +1,8 @@
-import os
-import sys
-import json
-import sqlite3
-from datetime import datetime
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import sys  # ข้อมูลระบบ/ตัวรันโปรแกรม (เช่น argv, exit)
+import json  # อ่าน/เขียนข้อมูล JSON
+import sqlite3  # ฐานข้อมูล SQLite
+from datetime import datetime  # วันที่และเวลา
 
 from backend.internal_policy import determine_internal_severity, is_core_asset
 
@@ -15,7 +15,7 @@ def _base_dir() -> str:
 # ตำแหน่งไฟล์ DB ตายตัว ไม่ขึ้นกับว่ารันคำสั่งจากโฟลเดอร์ไหน
 # (ถ้าอยากย้ายที่เก็บ ให้ตั้ง environment variable SOC_DB_PATH)
 #   (อ่าน .env ก่อน เพื่อให้ตั้ง SOC_DB_PATH ในไฟล์ .env ได้ ค่าที่ตั้งใน environment จริงมีความสำคัญกว่า)
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # โหลดค่าจากไฟล์ .env
 load_dotenv()
 
 DB_NAME = os.getenv("SOC_DB_PATH") or os.path.join(_base_dir(), "vendor_incidents.db")
@@ -24,6 +24,7 @@ try:
 except OSError:
     pass
 
+# เปิดการเชื่อมต่อ SQLite (WAL, รอล็อกได้ 30 วินาที, อ่านแถวเป็น dict ได้)
 def get_connection():
     # timeout 30 วินาที: ถ้า DB ถูกใช้อยู่ (เช่น นำเข้า PDF ขณะเปิดหน้าเว็บ) ให้รอแทนที่จะ error "database is locked" ทันที
     conn = sqlite3.connect(DB_NAME, timeout=30)
@@ -70,6 +71,7 @@ def backup_database(keep: int = BACKUP_KEEP_DAYS, tag: str = ""):
         print(f"⚠️ [Backup] สำรอง DB ไม่สำเร็จ: {type(e).__name__}: {e}")
         return None
 
+# สร้างตารางและเพิ่มคอลัมน์ใหม่ให้ DB เก่าอัตโนมัติ (เรียกตอนเปิดแอป)
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
@@ -252,6 +254,7 @@ def _keep_if_edited(col: str, flag: str = None) -> str:
     return (f"{col} = CASE WHEN instr(',' || COALESCE(edited_fields, '') || ',', ',{flag},') > 0 "
             f"THEN {col} ELSE excluded.{col} END")
 
+# บันทึก/อัปเดต Ticket (UPSERT) โดยไม่ทับฟิลด์ที่ Analyst แก้หรือยืนยันไว้
 def save_incident(data: dict):
     conn = get_connection()
     cursor = conn.cursor()
@@ -657,6 +660,7 @@ def get_policy_descriptions() -> dict:
     finally:
         conn.close()
 
+# บันทึกคำอธิบายเหตุการณ์ที่ Analyst แก้ (ทับค่าเริ่มต้นจากไฟล์ JSON)
 def save_policy_description(policy_key: str, policy_name: str, description: str):
     conn = get_connection()
     try:
@@ -669,6 +673,7 @@ def save_policy_description(policy_key: str, policy_name: str, description: str)
     finally:
         conn.close()
 
+# ลบคำอธิบายที่แก้ไว้ เพื่อกลับไปใช้ค่าเริ่มต้น
 def delete_policy_description(policy_key: str):
     conn = get_connection()
     try:
@@ -689,6 +694,7 @@ def _dash_key(start, end) -> str:
         parts.append(v)
     return "|".join(parts)
 
+# ดึงข้อความ Dashboard ที่แก้ไว้ของช่วงวันที่นั้น
 def get_dashboard_notes(start=None, end=None) -> dict:
     key = _dash_key(start, end)
     conn = get_connection()
@@ -752,6 +758,7 @@ def save_dashboard_notes(start, end, summary_text, cards) -> dict:
         conn.close()
     return get_dashboard_notes(start, end)
 
+# ดึง Ticket เดียวตามรหัส (ไม่พบคืน None)
 def get_incident_by_id(incident_id: str):
     conn = get_connection()
     cursor = conn.cursor()
@@ -775,6 +782,7 @@ def get_incidents_by_ids(incident_ids):
         conn.close()
     return [found[i] for i in ids if i in found]
 
+# นับจำนวน Ticket ทั้งหมดใน DB
 def count_incidents() -> int:
     conn = get_connection()
     try:
@@ -823,6 +831,7 @@ def get_exec_notes(month: str) -> dict:
         return {k: (row[k] or "") for k in ("month", "highlights", "keynote", "updated_at")}
     return {"month": month, "highlights": "", "keynote": "", "updated_at": ""}
 
+# บันทึกข้อความ "ผลเดือน" ของ Executive Report
 def save_exec_notes(month: str, highlights: str, keynote: str) -> dict:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection()

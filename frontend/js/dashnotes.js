@@ -32,6 +32,7 @@ function dashAutoGrow(el) {
     el.style.height = (el.scrollHeight + 4) + 'px';
 }
 
+// ข้อความบอกช่วงวันที่ที่กำลังดูอยู่
 function dashPeriodLabel() {
     if (!dashState.start && !dashState.end) return 'ทุกช่วงเวลา (ไม่กรองวันที่)';
     return `${dashState.start || 'เริ่มต้น'} ถึง ${dashState.end || 'ปัจจุบัน'}`;
@@ -68,6 +69,7 @@ function dashNotesReset() {
     document.getElementById('dashSummaryEditBox')?.classList.add('hidden');
 }
 
+// บันทึก Summary/การ์ดของช่วงวันที่นี้ไปเซิร์ฟเวอร์
 async function dashPut(summaryText, cards) {
     const res = await fetch(`${CONFIG.API_BASE_URL}/dashboard-notes`, {
         method: 'PUT',
@@ -82,6 +84,7 @@ async function dashPut(summaryText, cards) {
 // ---------- Summary ----------
 // แสดงทีละบรรทัด: ป้ายหัวข้อ (ภาพรวม / ความเสี่ยง / ...) ซ้าย ข้อความขวา ข้อความที่ Analyst พิมพ์เองไม่มีป้ายก็แสดงเต็มบรรทัด (ทุกอย่างผ่าน escapeHtml)
 const DASH_SUMMARY_LABEL_RE = /^(ภาพรวม|ความเสี่ยง|⚠️ เร่งด่วน|สิ่งที่ควรจับตา|สถานะงาน|ข้อควรระวังข้อมูล):\s*/;
+// แปลงข้อความ Summary ทีละบรรทัดเป็น HTML โดยแยกหัวข้อกับเนื้อหา (ผ่าน escapeHtml)
 function dashSummaryHtml(text) {
     const rows = String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(line => {
         const m = DASH_SUMMARY_LABEL_RE.exec(line);
@@ -99,6 +102,7 @@ function dashSummaryHtml(text) {
     });
     return `<div class="space-y-4 w-full">${rows.join('')}</div>`;
 }
+// วางกล่อง Summary ในหน้า (โหมดดู/โหมดแก้)
 function dashRenderSummary(editing, msg) {
     const p = document.getElementById('execSummaryText');
     if (!p) return;
@@ -134,6 +138,7 @@ function dashRenderSummary(editing, msg) {
     }
 }
 
+// บันทึกข้อความ Summary ที่แก้
 async function dashSaveSummary() {
     const val = document.getElementById('dashSummaryInput').value.trim();
     const msg = document.getElementById('dashSummaryMsg');
@@ -149,6 +154,7 @@ async function dashSaveSummary() {
     }
 }
 
+// ล้าง Summary ที่แก้ไว้ กลับไปใช้ร่างอัตโนมัติ
 async function dashResetSummary() {
     if (!confirm('ล้างข้อความที่แก้ไว้ของช่วงนี้ และกลับไปใช้ข้อความอัตโนมัติ?')) return;
     try {
@@ -166,6 +172,7 @@ function dashCardsToShow() {
         : { custom: false, cards: dashState.autoCards };
 }
 
+// วางการ์ดข้อเสนอแนะ (โหมดดู/โหมดแก้)
 function dashRenderCards(editing, msg) {
     const list = document.getElementById('tuningAdviceList');
     if (!list) return;
@@ -232,6 +239,7 @@ function dashSplitProposal(html) {
     return { finding: head.trim(), proposal: html.slice(i + marker.length).trim() };
 }
 
+// อ่านค่าที่พิมพ์ในช่องแก้การ์ดกลับเข้าตัวแปรฉบับร่าง
 function dashCardsSyncDraft() {
     dashState.draft = dashState.draft.map((c, i) => ({
         title: document.getElementById(`dashCardTitle_${i}`)?.value ?? c.title,
@@ -240,24 +248,28 @@ function dashCardsSyncDraft() {
     }));
 }
 
+// เริ่มแก้การ์ด โดยคัดลอกการ์ดปัจจุบันเป็นฉบับร่าง
 function dashStartEditCards() {
     // เริ่มจากการ์ดที่แสดงอยู่ตอนนี้ (อัตโนมัติหรือที่เคยแก้) เป็นข้อความล้วน
     dashState.draft = dashCardsToShow().cards.map(c => ({ title: c.title, text: c.text, color: c.color || 'sky' }));
     dashRenderCards(true);
 }
 
+// เพิ่มการ์ดใหม่ในฉบับร่าง
 function dashCardsAdd() {
     dashCardsSyncDraft();
     if (dashState.draft.length < DASH_MAX_CARDS) dashState.draft.push({ title: '', text: '', color: 'sky' });
     dashRenderCards(true);
 }
 
+// ลบการ์ดออกจากฉบับร่าง
 function dashCardsDelete(i) {
     dashCardsSyncDraft();
     dashState.draft.splice(i, 1);
     dashRenderCards(true);
 }
 
+// บันทึกการ์ดทั้งชุดที่แก้
 async function dashSaveCards() {
     dashCardsSyncDraft();
     const cards = dashState.draft.map(c => ({ title: c.title.trim(), text: c.text.trim(), color: c.color }))
@@ -277,6 +289,7 @@ async function dashSaveCards() {
     }
 }
 
+// ล้างการ์ดที่แก้ไว้ กลับไปใช้การ์ดอัตโนมัติ
 async function dashResetCards() {
     if (!confirm('ล้างการ์ดที่แก้ไว้ของช่วงนี้ และกลับไปใช้การ์ดอัตโนมัติ?')) return;
     try {

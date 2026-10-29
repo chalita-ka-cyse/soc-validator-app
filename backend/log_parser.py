@@ -1,11 +1,11 @@
-import os
-import re
-import time
-import asyncio
-import json
-import httpx
-from datetime import datetime
-from typing import Dict, Any, Optional
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
+import time  # เวลาและหน่วงเวลา
+import asyncio  # งานแบบ async (ทำหลายอย่างพร้อมกัน)
+import json  # อ่าน/เขียนข้อมูล JSON
+import httpx  # ยิง HTTP request แบบ async
+from datetime import datetime  # วันที่และเวลา
+from typing import Dict, Any, Optional  # ชนิดข้อมูลสำหรับ type hint
 
 from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
@@ -13,12 +13,13 @@ from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
 from backend.log_source_ref import log_source_type
 
 # 🎯 โหลด environment variables จากไฟล์ .env
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # โหลดค่าจากไฟล์ .env
 load_dotenv()
 
 # 🎯 ดึง API Key มาใช้งาน
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
+# ลองรูปแบบ regex ทีละอัน คืนค่าแรกที่เจอ ถ้าไม่เจอคืนค่าเริ่มต้น
 def extract_field(patterns: list, text: str, default: str = "N/A") -> str:
     for pattern in patterns:
         try:
@@ -122,6 +123,7 @@ def sanitize_ai_result(parsed, mapped_tactic: str, mapped_technique: str) -> dic
         "ai_status": "ok",
     }
 
+# ให้ AI (OpenRouter) เขียนคำวิเคราะห์/ข้อเสนอแนะรองรับ Verdict ที่ระบบตัดสินแล้ว ลองสลับโมเดลสำรองเมื่อล้ม
 async def generate_ai_analysis(payload: dict) -> dict:
     policy_info = SEVERITY_POLICY.get(payload['internal_severity'], SEVERITY_POLICY['Low'])
 
@@ -206,6 +208,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
 </log_data>"""
     spent = {"cost": 0.0, "tokens": 0}   # ต้นทุน AI สะสมทุกครั้งที่ OpenRouter ตอบ 200 (รวมครั้งที่คำตอบใช้ไม่ได้ ซึ่งคิดเงินแล้ว)
 
+    # สร้างข้อความสำรองเมื่อ AI ใช้ไม่ได้ พร้อมบันทึกสถานะและสาเหตุ
     def _fallback(status, err):
         return {
             "analysis": f"[AI ไม่พร้อมใช้งาน - ข้อความสำรอง] ตรวจพบเหตุการณ์ {payload['policy_name']} บนเครื่อง {payload['hostname']} ผลตัดสินเบื้องต้นตามกฎของระบบคือ {payload['verdict']} กรุณาให้ Analyst ตรวจสอบรายละเอียดด้วยตนเอง",
@@ -273,6 +276,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
 
     return _fallback("fallback", last_err)
         
+# ฟังก์ชันหลัก: แยกฟิลด์จาก log, ตัดสิน Verdict/Severity, ตรวจ Threat Intel, เรียก AI แล้วบันทึกลง DB
 async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] = None, from_image: bool = False) -> Dict[str, Any]:
     # PDF ของ vendor บางไฟล์ให้ตัวอักษร NUL (\x00) แทนวรรณยุกต์ไทย: ตัดทิ้งก่อนวิเคราะห์/บันทึก
     log_text = (log_text or "").replace("\x00", "")

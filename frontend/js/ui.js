@@ -63,6 +63,7 @@ function updateVerdictBadges(verdict, needsReview) {
     }
 }
 
+// สลับวิธีใส่ข้อมูลในหน้า Analyzer ระหว่างวางข้อความ (text) กับอัปโหลดไฟล์ (file)
 function switchTab(tab) {
     window.currentTab = tab;
     const isText = tab === 'text';
@@ -79,6 +80,7 @@ function switchTab(tab) {
     if (tabFile) tabFile.className = !isText ? 'flex-1 py-3 text-center cyber-tab-active font-semibold cursor-pointer' : 'flex-1 py-3 text-center text-slate-400 hover:text-slate-200 cursor-pointer';
 }
 
+// อัปเดตตัวนับตัวอักษรของช่องวาง log (ถ้ามีในหน้า)
 function updateCharCount() {
     const input = document.getElementById('rawLogInput');
     const countElem = document.getElementById('charCount');
@@ -92,6 +94,7 @@ function displayReport(data) {
     renderReport(data);
 }
 
+// วาดรายงานผลวิเคราะห์ของ Ticket หนึ่งในหน้า Analyzer
 function renderReport(data) {
     window.globalReportData = data;
 
@@ -148,6 +151,7 @@ ${recsList}`;
     loadInternalDashboardData();
 }
 
+// คัดลอกรายงานผลวิเคราะห์ลงคลิปบอร์ด
 async function copyReportToClipboard() {
     const copyBtn = document.getElementById('btnCopyReport');
     const reportTextContent = document.getElementById('reportTextContent');
@@ -197,6 +201,7 @@ function toggleImpactSelect() {
 let overrideTargetId = null;
 let overrideFromHistory = false;
 
+// เปิดหน้าต่าง Override Verdict ของ Ticket ที่กำลังดู
 function openOverrideModal(caseId) {
     setTimeout(toggleImpactSelect, 0);
     overrideFromHistory = typeof caseId === 'string' && caseId !== '';
@@ -217,11 +222,13 @@ function openOverrideModal(caseId) {
     if (modal) modal.classList.remove('hidden');
 }
 
+// ปิดหน้าต่าง Override
 function closeOverrideModal() {
     const modal = document.getElementById('overrideModal');
     if (modal) modal.classList.add('hidden');
 }
 
+// ส่ง Verdict และผลกระทบต่อบริการที่ Analyst ยืนยันไปเซิร์ฟเวอร์
 async function submitOverride() {
     if (!overrideTargetId) return;
 
@@ -288,6 +295,7 @@ async function submitOverride() {
     }
 }
 
+// ล้างช่อง log รหัส Ticket ไฟล์ และผลลัพธ์ในหน้า Analyzer
 function resetAllInputs() {
     const rawInput = document.getElementById('rawLogInput');
     const manualIdInput = document.getElementById('customIncId');
@@ -316,8 +324,10 @@ function resetAllInputs() {
     updateVerdictBadges(null);
 }
 
+// กันเบราว์เซอร์เปิดไฟล์เองเมื่อลากมาวางในกรอบอัปโหลด
 function preventDefaults(e) { e.preventDefault(); e.stopPropagation(); }
 
+// จัดการไฟล์ที่เลือกหรือลากมาวาง แล้วแสดงชื่อไฟล์
 function handleFileSelect(event) {
     const files = event.target.files;
     const nameDisplay = document.getElementById('fileNameDisplay');
@@ -359,6 +369,7 @@ const MAIN_TABS = {
     history: { onShow: () => loadHistoryTable() },
 };
 
+// สลับแท็บหลักตามชื่อ (analyzer/dashboard/...) แล้วโหลดข้อมูลของแท็บนั้น
 function switchMainTab(name) {
     if (!MAIN_TABS[name]) {
         console.warn('switchMainTab: ไม่รู้จักแท็บ', name);
@@ -489,6 +500,7 @@ function downloadCustomInternalReport() {
 // ---------- สถานะระบบมุมขวาบน (เรียก /system-status ตอนเปิดหน้าและทุก 2 นาที) ----------
 const SYSTEM_STATUS_LABELS = { db: 'ฐานข้อมูล', intel: 'Threat Intel', ai: 'AI', ocr: 'OCR' };
 
+// แสดงผลสถานะระบบเป็นไอคอนมุมขวาบน
 function applySystemStatus(data, offlineMessage) {
     Object.keys(SYSTEM_STATUS_LABELS).forEach(key => {
         const el = document.getElementById(`status-${key}`);
@@ -504,6 +516,7 @@ function applySystemStatus(data, offlineMessage) {
     });
 }
 
+// เรียก /system-status มาแสดง (เรียกซ้ำทุก 2 นาที)
 async function loadSystemStatus() {
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/system-status`);

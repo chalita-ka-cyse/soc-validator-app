@@ -5,9 +5,9 @@
 - จับคู่ชื่อด้วย normalize(): ตัวพิมพ์เล็ก ตัด [DTGO] และ (Sandbox) และเครื่องหมายต่าง ๆ
   (ฝั่งหน้าเว็บ frontend/js/executive.js มีฟังก์ชัน execPolicyKey ที่ต้องทำเหมือนกันทุกประการ)
 """
-import json
-import os
-import re
+import json  # อ่าน/เขียนข้อมูล JSON
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
 
 from backend import db_manager
 
@@ -17,6 +17,7 @@ MAX_DESC_CHARS = 600
 _defaults_cache = None
 
 
+# ทำชื่อ policy ให้เป็นคีย์เทียบกัน ต้องตรงกับ execPolicyKey ใน executive.js
 def normalize(name) -> str:
     s = str(name or "").lower().replace("[dtgo]", " ")
     s = re.sub(r"\(\s*sandbox\s*\)", " ", s)

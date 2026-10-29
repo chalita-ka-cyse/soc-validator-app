@@ -17,6 +17,7 @@ const selectedCaseIds = new Set(); // incident_id ที่ติ๊กเลื
 // ลำดับ: ถ้ามีเหตุผลด้านความเสี่ยงให้นับเป็น risk ก่อน ไม่งั้นถ้ามาจาก Excel เป็น excel ไม่งั้นถ้า AI ล้มเหลวเป็น ai ที่เหลือเป็น data (เหตุผลใหม่ที่ไม่รู้จักจึงไม่หายไป)
 const REVIEW_RISK_PATTERNS = ['Threat Intel พบ IP', 'Domain Controller', 'Vendor ประเมิน', 'ขัดกับผลตัดสิน'];
 const REVIEW_AI_PATTERNS = ['AI วิเคราะห์ไม่สำเร็จ', 'ข้ามการเรียก AI'];
+// จัดประเภทธงรอตรวจสอบ (ความเสี่ยง / ข้อมูลไม่ครบ / นำเข้าจาก Excel) จากข้อความ review_reasons
 function reviewKindOf(item) {
     if (!item || !item.needs_review) return '';
     const text = String(item.review_reasons || '');
@@ -27,6 +28,7 @@ function reviewKindOf(item) {
 }
 const REVIEW_FILTER_TH = { REVIEW: 'เฉพาะ Ticket รอตรวจสอบ (ทุกประเภท)', REVIEW_RISK: 'เฉพาะ Ticket รอตรวจสอบ: ความเสี่ยง', REVIEW_DATA: 'เฉพาะ Ticket รอตรวจสอบ: ข้อมูลไม่ครบ', REVIEW_EXCEL: 'เฉพาะ Ticket รอตรวจสอบ: นำเข้าจาก Excel', REVIEW_AI: 'เฉพาะ Ticket รอตรวจสอบ: AI ล้มเหลว', OK: 'เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ' };
 
+// สร้างป้ายสี Severity (Critical/High/Medium/Low) ในสไตล์เดียวกันทั้งตาราง
 function getNotionSeverityBadge(sev) {
     const s = (sev || 'low').toLowerCase();
     if (s === 'critical') {
@@ -47,11 +49,13 @@ const STATUS_LABELS = {
     closed: { th: 'ปิดแล้ว', cls: 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60' }
 };
 
+// สร้างป้ายสถานะ Ticket
 function getStatusBadge(status) {
     const s = STATUS_LABELS[status] || STATUS_LABELS.pending;
     return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${s.cls}">${s.th}</span>`;
 }
 
+// โหลด Ticket ทั้งหมด กรองตามตัวกรองที่เลือก แล้ววาดตาราง History
 async function loadHistoryTable() {
     const tableBody = document.getElementById('historyTableBody');
     if (!tableBody) return;
@@ -88,6 +92,7 @@ function describeHistoryFilters() {
     return parts.join(' | ');
 }
 
+// ส่งออก Excel เฉพาะ Ticket ที่กรองอยู่
 async function exportHistoryExcel() {
     const ids = filteredIncidentsData.map(x => x.incident_id);
     const btn = document.getElementById('btnExportHistory');
@@ -132,11 +137,13 @@ function renderPolicyChip() {
         : '';
 }
 
+// ตั้งตัวกรองชื่อเหตุการณ์ (เช่น มาจากการคลิกกราฟ)
 function setPolicyFilter(name) {
     historyPolicyFilter = String(name || '').trim();
     renderPolicyChip();
 }
 
+// ล้างตัวกรองชื่อเหตุการณ์
 function clearPolicyFilter() {
     setPolicyFilter('');
     filterHistoryTable();
@@ -147,15 +154,18 @@ function getSeverityView() {
     return document.getElementById('severityViewSelect')?.value || 'internal';
 }
 
+// Severity ที่ vendor ให้ของ Ticket
 function vendorSevOf(item) {
     const s = String(item.vendor_severity || 'low').toLowerCase();
     return s === 'info' ? 'low' : s;   // Info นับรวมใน Low เหมือน Tab 4
 }
 
+// Severity ภายในตามระเบียบบริษัทของ Ticket
 function internalSevOf(item) {
     return String(item.internal_severity || item.vendor_severity || 'low').toLowerCase();
 }
 
+// เมื่อเปลี่ยนมุมมอง Severity (Internal/Vendor/เปรียบเทียบ) ให้ปรับหัวตารางและวาดใหม่
 function onSeverityViewChange() {
     const view = getSeverityView();
     document.getElementById('mismatchOnlyWrap')?.classList.toggle('hidden', view !== 'compare');
@@ -181,6 +191,7 @@ function caseSearchText(item) {
 }
 
 let historySearchTimer = null;
+// รอจังหวะพิมพ์เสร็จก่อนค้นหา จะได้ไม่วาดตารางทุกตัวอักษร
 function onHistorySearchInput() {
     clearTimeout(historySearchTimer);
     historySearchTimer = setTimeout(filterHistoryTable, 200);   // รอให้หยุดพิมพ์ก่อนค่อยกรอง
@@ -290,6 +301,7 @@ function filterHistoryTable() {
     renderPaginatedTable();
 }
 
+// ล้างตัวกรองและช่องค้นหาทั้งหมดของ History
 function resetHistoryFilters() {
     if (document.getElementById('startDateFilter')) document.getElementById('startDateFilter').value = '';
     if (document.getElementById('endDateFilter')) document.getElementById('endDateFilter').value = '';

@@ -40,6 +40,7 @@ function ipParseCsv(text) {
     return rows;
 }
 
+// เดินในโครงสร้าง JSON เก็บค่าที่อยู่ใต้คีย์ ip_address ทั้งหมด
 function ipCollectJsonIps(node, out) {
     if (Array.isArray(node)) node.forEach(n => ipCollectJsonIps(n, out));
     else if (node && typeof node === 'object') {
@@ -67,6 +68,7 @@ function ipExtractFromFile(name, text) {
     return { ips: ipExtractFromPlainText(text), how: 'ค้นหารูปแบบ IP ในไฟล์' };
 }
 
+// อ่านไฟล์ที่ผู้ใช้เลือก (txt/csv/json) แล้วดึงรายการ IP ใส่ช่อง
 function ipHandleFile(event) {
     const file = event.target.files && event.target.files[0];
     const msg = document.getElementById('ipFileMsg');
@@ -86,6 +88,7 @@ function ipHandleFile(event) {
     event.target.value = '';   // เลือกไฟล์เดิมซ้ำได้
 }
 
+// แปลงข้อความหลายบรรทัดเป็นรายการ IP
 function ipTextToList() {
     const text = document.getElementById('ipInput').value;
     // ข้อความที่พิมพ์เองอาจไม่ใช่รูปแบบ IP ล้วน: ดึงทุกรูปแบบ IP ที่พบ ถ้าไม่พบเลยค่อยส่งทีละบรรทัดให้ backend รายงานว่าไม่ถูกต้อง
@@ -94,6 +97,7 @@ function ipTextToList() {
     return [...new Set(list)];
 }
 
+// อัปเดตตัวนับจำนวน IP ในช่องกรอก
 function ipUpdateCount() {
     const el = document.getElementById('ipCountHint');
     if (el) el.textContent = `จะตรวจ ${ipTextToList().length} IP (ไม่ซ้ำ)`;
@@ -130,6 +134,7 @@ async function ipRun() {
     }
 }
 
+// ล้างช่องกรอกและผลลัพธ์
 function ipClear() {
     ipResults = []; ipMeta = null;
     document.getElementById('ipInput').value = '';
@@ -144,6 +149,7 @@ function ipScoreClass(score) {
     return score >= 75 ? 'text-red-400' : score >= 25 ? 'text-amber-400' : 'text-emerald-400';
 }
 
+// แถวผลลัพธ์ที่ผ่านเกณฑ์คะแนนขั้นต่ำ เรียงคะแนนสูงไปต่ำ
 function ipVisibleRows() {
     const min = parseInt(document.getElementById('ipMinScore').value, 10) || 0;
     return ipResults
@@ -151,6 +157,7 @@ function ipVisibleRows() {
         .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));   // Score สูงอยู่บน ที่ไม่มีค่าอยู่ล่างสุด
 }
 
+// วางผลสรุปจำนวน IP ตามระดับคะแนน (สูง/กลาง/ต่ำ) แล้ววาดตาราง
 function ipRenderResults() {
     document.getElementById('ipResultBox').classList.remove('hidden');
     const ok = ipResults.filter(r => r.status === 'ok');
@@ -178,6 +185,7 @@ function ipRenderResults() {
     ipRenderTable();
 }
 
+// วาดตารางผลตรวจ IP
 function ipRenderTable() {
     const rows = ipVisibleRows();
     const body = document.getElementById('ipTableBody');
@@ -215,6 +223,7 @@ function ipCsvCell(v) {
     return `"${s.replace(/"/g, '""')}"`;
 }
 
+// ส่งออกผลที่แสดงอยู่เป็นไฟล์ CSV (กันสูตร Excel)
 function ipExportCsv() {
     const rows = ipVisibleRows();
     if (!rows.length) return;
@@ -233,6 +242,7 @@ function ipExportCsv() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// คัดลอกรายการ IP ที่แสดงอยู่ลงคลิปบอร์ด
 async function ipCopyList() {
     const text = ipVisibleRows().filter(r => r.status === 'ok').map(r => r.ip).join('\n');
     const msg = document.getElementById('ipCheckMsg');

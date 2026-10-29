@@ -19,10 +19,12 @@ const AUDIT_ACTION_TH = {
     dashboard_notes: 'แก้ข้อความ Dashboard', executive_notes: 'แก้ข้อความ Executive', policy_description: 'แก้คำอธิบายเหตุการณ์'
 };
 
+// แปลงชื่อ action ใน Audit Log เป็นชื่อไทยที่อ่านง่าย
 function adminActionLabel(action) {
     return AUDIT_ACTION_TH[action] || action;
 }
 
+// เปิดหน้าต่างจัดการบัญชี & Audit Log (เฉพาะ Admin)
 function openAdminModal() {
     toggleUserMenu(true);
     if (!hasPerm('manage_users')) return;
@@ -30,10 +32,12 @@ function openAdminModal() {
     adminSwitchTab('users');
 }
 
+// ปิดหน้าต่างจัดการบัญชี
 function closeAdminModal() {
     document.getElementById('adminModal')?.classList.add('hidden');
 }
 
+// สลับแท็บในหน้าต่าง Admin ระหว่างบัญชีผู้ใช้กับ Audit Log
 function adminSwitchTab(name) {
     const isUsers = name !== 'audit';
     document.getElementById('adminPageUsers')?.classList.toggle('hidden', !isUsers);
@@ -48,6 +52,7 @@ function adminSwitchTab(name) {
     else { adminAuditOffset = 0; adminLoadAudit(); }
 }
 
+// ตัวช่วยเรียก API ของ Admin และโยน error พร้อมข้อความจากเซิร์ฟเวอร์เมื่อล้ม
 async function adminRequest(path, method, body) {
     const res = await fetch(`${CONFIG.API_BASE_URL}${path}`, {
         method: method || 'GET',
@@ -59,6 +64,7 @@ async function adminRequest(path, method, body) {
     return data;
 }
 
+// แสดงข้อความสถานะ (สำเร็จ/ผิดพลาด) ในหน้าต่าง Admin
 function adminSetMsg(text, isError) {
     const el = document.getElementById('adminMsg');
     if (!el) return;
@@ -79,6 +85,7 @@ async function adminLoadUsers() {
     }
 }
 
+// วาดตารางบัญชีผู้ใช้พร้อมปุ่มจัดการ (ปุ่มของบัญชีตัวเองจะถูกจำกัด)
 function adminRenderUsers(items, roles) {
     const body = document.getElementById('adminUsersBody');
     if (!body) return;
@@ -112,6 +119,7 @@ function adminRenderUsers(items, roles) {
     }).join('') || '<tr><td colspan="6" class="py-4 text-center text-slate-400">ไม่มีบัญชี</td></tr>';
 }
 
+// สร้างบัญชีใหม่แล้วแสดงรหัสผ่านชั่วคราวครั้งเดียว
 async function adminCreateUser() {
     const username = document.getElementById('adminNewUsername')?.value.trim() || '';
     const display = document.getElementById('adminNewDisplay')?.value.trim() || '';
@@ -129,6 +137,7 @@ async function adminCreateUser() {
     }
 }
 
+// เปลี่ยน role ของบัญชี
 async function adminChangeRole(id, role) {
     adminSetMsg('');
     try {
@@ -140,6 +149,7 @@ async function adminChangeRole(id, role) {
     adminLoadUsers();
 }
 
+// เปิด/ปิดการใช้งานบัญชี
 async function adminToggleActive(id, makeActive) {
     adminSetMsg('');
     if (!makeActive && !confirm('ปิดบัญชีนี้? ผู้ใช้จะถูกออกจากระบบทันทีและเข้าสู่ระบบไม่ได้ (เปิดกลับได้ภายหลัง)')) return;
@@ -152,6 +162,7 @@ async function adminToggleActive(id, makeActive) {
     adminLoadUsers();
 }
 
+// รีเซ็ตรหัสผ่านของบัญชีและแสดงรหัสชั่วคราวใหม่
 async function adminResetPassword(id) {
     adminSetMsg('');
     if (!confirm('รีเซ็ตรหัสผ่านบัญชีนี้? ระบบจะสร้างรหัสชั่วคราวให้ ผู้ใช้ถูกออกจากระบบทันทีและต้องตั้งรหัสใหม่ตอนเข้าครั้งแรก')) return;
@@ -167,6 +178,7 @@ async function adminResetPassword(id) {
     adminLoadUsers();
 }
 
+// รีเซ็ต 2FA ของบัญชี (ผู้ใช้ต้องสแกน QR ใหม่ตอนล็อกอินครั้งถัดไป)
 async function adminReset2fa(id) {
     adminSetMsg('');
     if (!confirm('รีเซ็ต 2FA ของบัญชีนี้? ผู้ใช้จะถูกออกจากระบบทันที และต้องสแกน QR ตั้งค่า Google Authenticator ใหม่ตอนล็อกอินครั้งหน้า (รหัสสำรองเดิมใช้ไม่ได้อีก)')) return;
@@ -179,6 +191,7 @@ async function adminReset2fa(id) {
     adminLoadUsers();
 }
 
+// ปลดล็อกบัญชีที่ถูกล็อกจากใส่รหัสผิดหลายครั้ง
 async function adminUnlock(id) {
     adminSetMsg('');
     try {
@@ -190,6 +203,7 @@ async function adminUnlock(id) {
     adminLoadUsers();
 }
 
+// แสดงกล่องรหัสผ่านชั่วคราว (แสดงครั้งเดียว)
 function adminShowTemp(title, username, password) {
     adminTempText = password || '';
     const box = document.getElementById('adminTempBox');
@@ -202,6 +216,7 @@ function adminShowTemp(title, username, password) {
         + `<div class="text-[11px] font-mono text-slate-400 mt-1">แสดงครั้งเดียวเท่านั้น ส่งให้เจ้าของบัญชีทางช่องทางที่ปลอดภัย เขาจะถูกบังคับให้ตั้งรหัสใหม่ตอนเข้าครั้งแรก</div>`;
 }
 
+// คัดลอกรหัสผ่านชั่วคราวลงคลิปบอร์ด
 async function adminCopyTemp() {
     try {
         await navigator.clipboard.writeText(adminTempText);
@@ -250,11 +265,13 @@ async function adminLoadAudit() {
     }
 }
 
+// เมื่อเปลี่ยนตัวกรอง Audit Log ให้กลับไปหน้าแรกแล้วโหลดใหม่
 function adminAuditFilterChanged() {
     adminAuditOffset = 0;
     adminLoadAudit();
 }
 
+// โหลดและวาด Audit Log ทีละหน้า
 function adminAuditPage(delta) {
     const next = adminAuditOffset + delta * ADMIN_AUDIT_PAGE;
     if (next < 0 || next >= adminAuditTotal) return;

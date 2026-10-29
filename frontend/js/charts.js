@@ -6,6 +6,7 @@ let trendChartInstance = null;
 let severityChartInstance = null;
 let topPoliciesChartInstance = null;
 
+// โหลด Ticket ทั้งหมดมาคำนวณตัวเลขและวาดกราฟของ Tab Dashboard
 async function loadInternalDashboardData() {
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/incidents?compact=1`);
@@ -96,6 +97,7 @@ async function loadInternalDashboardData() {
     }
 }
 
+// ใส่ตัวเลขลงการ์ด KPI (รวม ROI และต้นทุน AI) บน Dashboard
 function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved, aiCostUsd, aiTrackedCnt) {
     if (document.getElementById('kpiTotal')) document.getElementById('kpiTotal').innerText = total;
     if (document.getElementById('kpiTP')) document.getElementById('kpiTP').innerText = tp;
@@ -131,6 +133,7 @@ function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workD
     }
 }
 
+// ปุ่มลัดตั้งช่วงวันที่ของ Dashboard เป็น "ย้อนหลัง N วันถึงวันนี้"
 function quickSetDashDate(days) {
     const end = new Date();
     const start = new Date();
@@ -141,6 +144,7 @@ function quickSetDashDate(days) {
     loadInternalDashboardData();
 }
 
+// ล้างตัวกรองวันที่ของ Dashboard
 function resetDashDateFilter() {
     if (document.getElementById('dashStartDate')) document.getElementById('dashStartDate').value = '';
     if (document.getElementById('dashEndDate')) document.getElementById('dashEndDate').value = '';

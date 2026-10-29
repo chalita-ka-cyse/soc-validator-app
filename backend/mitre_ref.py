@@ -2,9 +2,9 @@
 ใช้ 3 อย่าง: แปลงชื่อ technique ที่ vendor เขียนใน PDF เป็นรหัส, ตรวจว่ารหัสที่ AI ตอบมีอยู่จริง, อ่านช่อง MITRE ของ vendor ตรง ๆ
 อัปเดตตารางเมื่อ MITRE ออกเวอร์ชันใหม่: รัน `python update_mitre_table.py` ที่โฟลเดอร์โปรเจกต์
 ถ้า build เป็น .exe ต้องรวม backend/mitre_attack.json ด้วย"""
-import json
-import os
-import re
+import json  # อ่าน/เขียนข้อมูล JSON
+import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import re  # ค้นหา/แทนที่ข้อความด้วย regex
 
 _TABLE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mitre_attack.json")
 
@@ -15,6 +15,7 @@ _techniques = None   # {"T1558": {"name": ..., "tactics": [...]}, ...}
 _by_name = None      # {"steal or forge kerberos tickets": "T1558", ...}
 
 
+# โหลดตาราง MITRE จากไฟล์ JSON ครั้งแรกที่ใช้ (ไม่มีไฟล์ก็ปิดฟีเจอร์เงียบ ๆ)
 def _load():
     global _techniques, _by_name
     if _techniques is not None:
@@ -30,6 +31,7 @@ def _load():
         _by_name.setdefault(_techniques[tid]["name"].strip().lower(), tid)
 
 
+# รายชื่อ tactic ของ technique (แปลงชื่อเรียกอื่นให้เป็นชื่อมาตรฐาน)
 def _tactics_of(tid: str) -> list:
     return [_TACTIC_ALIASES.get(t, t) for t in _techniques[tid]["tactics"]]
 
@@ -41,6 +43,7 @@ def format_technique(tid: str):
     return f"{tid} - {_techniques[tid]['name']}" if tid in _techniques else None
 
 
+# เช็กว่ารหัส technique นี้มีอยู่จริงในตาราง MITRE
 def technique_exists(tid: str) -> bool:
     _load()
     return (tid or "").strip().upper() in _techniques

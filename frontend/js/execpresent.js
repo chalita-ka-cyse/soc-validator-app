@@ -16,11 +16,13 @@ const EXEC_SLIDES = [
 let execPresentOn = false;
 let execPresentSlide = 1;
 
+// คลาสสีของปุ่มโหมดพรีเซนต์ ตามว่าเปิดอยู่หรือไม่
 function execPresentBtnClass() {
     const base = 'px-3 py-1 rounded border font-mono text-xs transition-colors ';
     return base + (execPresentOn ? 'bg-sky-900/60 border-sky-700 text-sky-200' : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700');
 }
 
+// วาดแถบควบคุมโหมดพรีเซนต์ (เลขหน้า ปุ่มก่อนหน้า/ถัดไป เต็มจอ)
 function execPresentRenderBar() {
     const bar = document.getElementById('execPresentBar');
     if (!bar) return;
@@ -48,11 +50,13 @@ function execPresentRenderBar() {
 // ไม่แสดงป้าย "คาดการณ์" / "แก้ไขโดย Analyst" ในโหมดนี้ (ยังเห็นในหน้า Executive ปกติ) ชื่อเหตุการณ์มาจาก log ต้อง escapeHtml และไม่ฝังลงใน onclick (ใช้ execEventNames)
 const EXEC_PRESENT_MAX_SEVERE_ROWS = 6;
 
+// คำอธิบายไทยของเหตุการณ์สำหรับตารางสไลด์ 4
 function execPresentDescOf(name) {
     const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(name)] : null;
     return item ? escapeHtml(item.description) : '<span class="text-slate-500">—</span>';
 }
 
+// สร้างแถวเหตุการณ์ 1 แถวของสไลด์ Key Events (ชื่อเหตุการณ์คลิกไปดู Ticket ได้)
 function execPresentEventRow(g, ref, sevLabel, lead) {
     return `
         <tr class="border-b border-slate-800/60 align-top">
@@ -67,6 +71,7 @@ function execPresentEventRow(g, ref, sevLabel, lead) {
         </tr>`;
 }
 
+// ครอบแถวเหตุการณ์ด้วยตารางพร้อมหัวคอลัมน์ของสไลด์ Key Events
 function execPresentTable(rowsHtml, leadTitle) {
     return `
         <div class="overflow-x-auto">
@@ -80,6 +85,7 @@ function execPresentTable(rowsHtml, leadTitle) {
         </div>`;
 }
 
+// เติมเนื้อหาสไลด์ 4 (Key Events) จากข้อมูลเดือนที่เลือก
 function execPresentFillEvents() {
     const box = document.getElementById('execPresentEvents');
     const st = execChartState;
@@ -139,10 +145,12 @@ function execPresentApply() {
     if (execPresentOn && typeof execRedrawCharts === 'function') execRedrawCharts();
 }
 
+// เปิด/ปิดโหมดพรีเซนต์
 function execPresentToggle() {
     execPresentOn ? execPresentStop() : execPresentStart();
 }
 
+// เข้าโหมดพรีเซนต์ เริ่มที่สไลด์ 1
 function execPresentStart() {
     execPresentOn = true;
     execPresentSlide = 1;
@@ -150,12 +158,14 @@ function execPresentStart() {
     window.scrollTo({ top: 0 });
 }
 
+// ออกจากโหมดพรีเซนต์ คืนหน้าปกติ
 function execPresentStop() {
     execPresentOn = false;
     try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ออกไม่ได้ก็ไม่เป็นไร */ }
     execPresentApply();
 }
 
+// ไปสไลด์หมายเลขที่ระบุ
 function execPresentGo(n) {
     if (!EXEC_SLIDES.some(s => s.n === n)) return;
     execPresentSlide = n;
@@ -163,6 +173,7 @@ function execPresentGo(n) {
     window.scrollTo({ top: 0 });
 }
 
+// เลื่อนสไลด์ไปข้างหน้า/ถอยหลัง (ไม่เกินจำนวนหน้า)
 function execPresentStep(delta) {
     const next = execPresentSlide + delta;
     if (next >= 1 && next <= EXEC_SLIDES.length) execPresentGo(next);

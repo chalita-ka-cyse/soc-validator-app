@@ -32,6 +32,7 @@ function execStatusOf(item) {
     return ['in_progress', 'closed'].includes(item.status) ? item.status : 'pending';
 }
 
+// นับจำนวน Ticket แยกตามสถานะ
 function execStatusCounts(items) {
     const c = { pending: 0, in_progress: 0, closed: 0 };
     items.forEach(it => c[execStatusOf(it)]++);
@@ -46,6 +47,7 @@ function execEventStatusHtml(g) {
     return getStatusBadge(key) + partial;
 }
 
+// รวมชื่อทีมของกลุ่ม Ticket เป็นข้อความเดียวแบบไม่ซ้ำ
 function execTeamText(g) {
     // แตก "Security / Infra" เป็นทีมเดี่ยวก่อนรวม กันแสดงซ้ำ เช่น "Infra, Security / Infra"
     const parts = new Set();
@@ -55,6 +57,7 @@ function execTeamText(g) {
     return sorted.length ? sorted.join(' / ') : '—';
 }
 
+// ดึงเดือน (YYYY-MM) จากเวลาของ Ticket
 function execMonthOf(item) {
     const raw = String(item.event_timestamp || item.created_at || '');
     const m = /^(\d{4}-\d{2})/.exec(raw);
@@ -103,11 +106,13 @@ function execGoToEvent(sevLabel, ref) {
     if (name) execGoToHistory(sevLabel, name);
 }
 
+// แปลง YYYY-MM เป็นชื่อเดือนที่อ่านง่าย
 function execMonthLabel(ym) {
     const [y, m] = ym.split('-');
     return `${EXEC_MONTHS[parseInt(m, 10) - 1] || m} ${y}`;
 }
 
+// โหลด Ticket ทั้งหมดมาเตรียมเมนูเลือกเดือนและวาดรายงาน Executive
 async function loadExecutiveReport() {
     const content = document.getElementById('execContent');
     try {
@@ -128,6 +133,7 @@ async function loadExecutiveReport() {
     renderExecutiveReport();
 }
 
+// จัดอันดับ Top 5 เหตุการณ์ต่อระดับ Severity ของเดือนที่เลือก
 function execTopEvents(items) {
     const groups = new Map();
     items.forEach(it => {
@@ -146,18 +152,21 @@ function execTopEvents(items) {
     return [...groups.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
+// ชื่อระบบ/Log Source หลักของเหตุการณ์ (บวกจำนวนที่เหลือ)
 function execSystemText(g) {
     const names = [...g.sources.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
     if (!names.length) return '—';
     return names.length > 1 ? `${names[0]} (+${names.length - 1})` : names[0];
 }
 
+// ชื่อเครื่องหลักของเหตุการณ์ (บวกจำนวนที่เหลือ)
 function execHostText(g) {
     const hosts = [...g.hosts];
     if (!hosts.length) return '—';
     return hosts.length > 2 ? `${hosts.slice(0, 2).join(', ')} (+${hosts.length - 2})` : hosts.join(', ');
 }
 
+// วาดรายงาน Executive ของเดือนที่เลือก (การ์ด Top 5, สถานะ, ทีม)
 async function renderExecutiveReport() {
     const content = document.getElementById('execContent');
     const subtitle = document.getElementById('execSubtitle');
@@ -255,6 +264,7 @@ function execPolicyKey(name) {
         .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// โหลดคำอธิบายเหตุการณ์ภาษาไทยจากเซิร์ฟเวอร์
 async function execLoadPolicyDescriptions() {
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/policy-descriptions`);
@@ -265,6 +275,7 @@ async function execLoadPolicyDescriptions() {
     }
 }
 
+// วางส่วน "คำอธิบายเหตุการณ์" ใต้การ์ด
 function execRenderGlossary() {
     const box = document.getElementById('execGlossary');
     if (!box) return;
@@ -305,6 +316,7 @@ function execRenderGlossary() {
         </div>`;
 }
 
+// เข้าโหมดแก้คำอธิบายเหตุการณ์ 1 รายการ
 function execEditPolicyDesc(i) {
     const name = execGlossaryNames[i];
     const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(name)] : null;
@@ -323,6 +335,7 @@ function execEditPolicyDesc(i) {
         </div>`;
 }
 
+// ส่งคำอธิบายเหตุการณ์ที่แก้ไปบันทึกที่เซิร์ฟเวอร์
 async function execPutPolicyDesc(i, description) {
     const name = execGlossaryNames[i];
     const msg = document.getElementById(`execDescMsg_${i}`);
@@ -342,14 +355,17 @@ async function execPutPolicyDesc(i, description) {
     }
 }
 
+// กดบันทึกคำอธิบายเหตุการณ์ที่พิมพ์
 function execSavePolicyDesc(i) {
     execPutPolicyDesc(i, document.getElementById(`execDescInput_${i}`).value);
 }
 
+// ล้างคำอธิบายที่แก้ กลับไปใช้ค่าเริ่มต้น
 function execResetPolicyDesc(i) {
     if (confirm('ล้างข้อความที่แก้ไว้ และกลับไปใช้คำอธิบายเริ่มต้น?')) execPutPolicyDesc(i, '');
 }
 
+// โหลดข้อความ "ผลเดือน" ของเดือนที่เลือก
 async function execLoadNotes(ym) {
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/executive-notes/${encodeURIComponent(ym)}`);
@@ -358,6 +374,7 @@ async function execLoadNotes(ym) {
     return null;
 }
 
+// วางกล่อง "ผลเดือน" (โหมดดู/โหมดแก้)
 function execRenderNotesBox(editing, statusMsg) {
     const box = document.getElementById('execNotesBox');
     if (!box) return;
@@ -408,6 +425,7 @@ function execRenderNotesBox(editing, statusMsg) {
         </div>${body}`;
 }
 
+// บันทึกข้อความ "ผลเดือน"
 async function execSaveNotes() {
     const ym = document.getElementById('execMonthSelect').value;
     const status = document.getElementById('execNotesStatus');

@@ -32,6 +32,7 @@ function execUpdateViewButtons() {
     if (btnVals) btnVals.className = base + (execShowValues ? on : off);
 }
 
+// เปิด/ปิดตัวเลขบนกราฟและจำค่าไว้ใน localStorage
 function execToggleValues() {
     execShowValues = !execShowValues;
     try { localStorage.setItem('soc_exec_values', execShowValues ? '1' : '0'); } catch (e) { /* ไม่จำค่าก็ใช้ได้ */ }
@@ -46,11 +47,13 @@ function execShiftMonth(ym, delta) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+// แปลง YYYY-MM เป็นชื่อเดือนสั้น เช่น Sep 2026 สำหรับแกนกราฟ
 function execMonthShort(ym) {
     const [y, m] = ym.split('-');
     return `${(EXEC_MONTHS[parseInt(m, 10) - 1] || m).slice(0, 3)} ${y}`;
 }
 
+// นับ Ticket แยกตามระดับ Severity (Critical/High/Medium/Low)
 function execCountByBucket(items) {
     const c = { critical: 0, high: 0, medium: 0, low: 0 };
     items.forEach(it => { const b = execBucketOf(it); if (b) c[b]++; });
@@ -72,6 +75,7 @@ function execClosedStats(items) {
     return { counted: counted.length, closed, pct: counted.length ? Math.round((closed / counted.length) * 100) : 0, text: execPctText(closed, counted.length) };
 }
 
+// สร้างข้อความเทียบเดือนก่อน (เพิ่ม/ลดกี่ % สีแดงถ้าทิศทางแย่ลง ตามค่า upIsBad)
 function execDeltaHtml(cur, prev, upIsBad) {
     if (!prev) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
     const diff = cur - prev;
@@ -128,6 +132,7 @@ function execChartScales(stacked, horizontal) {
     return horizontal ? { x: val, y: cat } : { x: cat, y: val };
 }
 
+// ตั้งค่า legend ของกราฟให้ใช้สีตามธีม
 function execLegend() {
     return {
         position: 'bottom',
@@ -139,6 +144,7 @@ function execLegend() {
     };
 }
 
+// สร้างกราฟ Chart.js ลง canvas (ปรับตั้งค่ากลาง เช่น ความหนาแท่ง ความละเอียด)
 function execMakeChart(id, config) {
     const canvas = document.getElementById(id);
     if (!canvas) return;
@@ -158,6 +164,7 @@ function execMakeChart(id, config) {
     execChartInstances[id] = new Chart(canvas, config);
 }
 
+// ทำลายกราฟเดิมก่อนวาดใหม่ กัน canvas ซ้อนกัน
 function execDestroyCharts() {
     Object.values(execChartInstances).forEach(c => c.destroy());
     execChartInstances = {};
@@ -286,6 +293,7 @@ function execDrawSeverityDonut() {
     });
 }
 
+// วาดกราฟแนวโน้มจำนวน Ticket รายวันของเดือนที่เลือก
 function execDrawDailyTrend() {
     const st = execChartState;
     const [y, m] = st.ym.split('-').map(Number);
@@ -339,6 +347,7 @@ function execDrawHBar(canvasId, rows, onPick) {
     });
 }
 
+// วาดกราฟสถานะ Ticket เทียบรายเดือน
 function execDrawStatusBars() {
     const st = execChartState;
     const hist = st.history;
@@ -374,6 +383,7 @@ function execDrawStatusBars() {
     });
 }
 
+// วาดกราฟเทียบย้อนหลังตาม Severity หลายเดือน
 function execDrawHistory() {
     const hist = execChartState.history;
     execLabelSpec.execChartHistory = { mode: 'grouped' };
@@ -395,6 +405,7 @@ function execDrawHistory() {
     });
 }
 
+// วาดกราฟทั้งหมดของมุมมองภาพรวมผู้บริหาร
 function execDrawAllCharts() {
     const st = execChartState;
     if (!st) return;
@@ -442,6 +453,7 @@ function execAssetName(v) {
     return (name === 'N/A' || name === 'UNKNOWN') ? '' : name;
 }
 
+// สร้างแผง Top 5 ระบบ/Log Source แยกตามระดับความรุนแรง
 function execAssetPanel(span, title, tag, group, titleCls, emptyText) {
     const dotCls = { critical: 'bg-red-500', high: 'bg-orange-500', medium: 'bg-yellow-400', low: 'bg-emerald-500' };
     const rows = group.rows;
@@ -482,6 +494,7 @@ function execChartPanel(span, title, tag, sub, canvasId, hasData, fill) {
         </section>`;
 }
 
+// วาดมุมมองภาพรวมผู้บริหารทั้งหมด (การ์ดตัวเลข + กราฟ)
 async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) {
     const content = document.getElementById('execContent');
     const prevYm = execShiftMonth(ym, -1);

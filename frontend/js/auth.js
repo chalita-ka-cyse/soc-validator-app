@@ -23,10 +23,12 @@ window.mfaToken = null;       // โทเคนชั่วคราวหล�
     };
 })();
 
+// ต่อ path เข้ากับ API_BASE_URL
 function authUrl(path) {
     return `${CONFIG.API_BASE_URL}${path}`;
 }
 
+// เช็กว่าผู้ใช้ปัจจุบันมีสิทธิ์นี้ไหม (ข้อมูลจาก /auth/me)
 function hasPerm(perm) {
     return !!(window.AUTH_USER && Array.isArray(window.AUTH_USER.perms) && window.AUTH_USER.perms.includes(perm));
 }
@@ -61,15 +63,18 @@ function loginShowStep(step) {
     else window.mfaToken = null;
 }
 
+// กลับไปขั้นกรอกรหัสผ่านจากขั้นกรอกรหัส 2FA
 function backToLoginStep1() {
     loginShowStep(1);
     document.getElementById('loginUsername')?.focus();
 }
 
+// ซ่อนหน้าล็อกอินเมื่อมี session แล้ว
 function hideLoginOverlay() {
     document.getElementById('loginOverlay')?.classList.add('hidden');
 }
 
+// ล็อกอินขั้นแรก: ส่งชื่อผู้ใช้/รหัสผ่าน ถ้าเปิด 2FA จะไปขั้นกรอกรหัส 6 หลัก
 async function submitLogin() {
     const username = document.getElementById('loginUsername')?.value.trim() || '';
     const password = document.getElementById('loginPassword')?.value || '';
@@ -115,6 +120,7 @@ function finishLogin(user) {
     }
 }
 
+// ล็อกอินขั้นที่สอง: ส่งรหัส 6 หลักหรือรหัสสำรองเพื่อรับ session
 async function submitLogin2fa() {
     const code = document.getElementById('loginCode')?.value.trim() || '';
     const err = document.getElementById('loginError');
@@ -150,6 +156,7 @@ async function submitLogin2fa() {
     }
 }
 
+// ออกจากระบบแล้วกลับหน้าล็อกอิน
 async function doLogout() {
     try {
         await fetch(authUrl('/auth/logout'), { method: 'POST' });
@@ -157,6 +164,7 @@ async function doLogout() {
     location.reload();
 }
 
+// ทำหลังรู้ว่าล็อกอินแล้ว: เก็บข้อมูลผู้ใช้ ปรับเมนู และบังคับเปลี่ยนรหัส/ตั้ง 2FA ถ้าจำเป็น
 function onAuthenticated(user) {
     window.AUTH_USER = user;
     hideLoginOverlay();
@@ -165,6 +173,7 @@ function onAuthenticated(user) {
     else if (user.must_setup_2fa) openTwofaSetup();
 }
 
+// เริ่มต้นระบบล็อกอินตอนเปิดหน้า: เช็ก session เดิมแล้วโชว์หน้าล็อกอินหรือเข้าแอป
 async function initAuth() {
     try {
         const res = await fetch(authUrl('/auth/me'));
@@ -197,6 +206,7 @@ function renderUserMenu() {
     if (admin) admin.classList.toggle('hidden', !hasPerm('manage_users'));
 }
 
+// เปิด/ปิดเมนูผู้ใช้มุมขวาบน
 function toggleUserMenu(forceClose) {
     const panel = document.getElementById('userMenuPanel');
     if (!panel) return;
@@ -223,11 +233,13 @@ function openChangePassword(forced) {
     document.getElementById('cpCurrent')?.focus();
 }
 
+// ปิดหน้าต่างเปลี่ยนรหัสผ่าน
 function closeChangePassword() {
     if (window.cpForced) return;   // ถูกบังคับเปลี่ยน ปิดไม่ได้
     document.getElementById('changePwModal')?.classList.add('hidden');
 }
 
+// ส่งคำขอเปลี่ยนรหัสผ่านไปเซิร์ฟเวอร์
 async function submitChangePassword() {
     const current = document.getElementById('cpCurrent')?.value || '';
     const next = document.getElementById('cpNew')?.value || '';
@@ -262,11 +274,13 @@ async function submitChangePassword() {
 // บัญชีที่ยังไม่ตั้ง 2FA ถูกบังคับให้ทำก่อนใช้งาน (ปิดหน้าต่างไม่ได้) ขั้นตอน: สแกน QR/พิมพ์รหัสตั้งค่า -> กรอกรหัส 6 หลักยืนยัน -> บันทึกรหัสสำรอง
 let twofaCodes = [];
 
+// แสดงข้อความผิดพลาดในหน้าต่างตั้งค่า 2FA
 function twofaSetErr(text) {
     const el = document.getElementById('tfError');
     if (el) el.textContent = text || '';
 }
 
+// เปิดหน้าต่างตั้งค่า 2FA: ขอ QR/รหัสตั้งค่าจากเซิร์ฟเวอร์มาแสดง
 async function openTwofaSetup() {
     toggleUserMenu(true);
     document.getElementById('twofaModal')?.classList.remove('hidden');
@@ -295,6 +309,7 @@ async function openTwofaSetup() {
     }
 }
 
+// ยืนยันรหัส 6 หลักจากแอป Authenticator แล้วรับรหัสสำรอง
 async function submitTwofaConfirm() {
     const code = document.getElementById('tfCode')?.value.trim() || '';
     const btn = document.getElementById('tfConfirmBtn');
@@ -321,6 +336,7 @@ async function submitTwofaConfirm() {
     }
 }
 
+// คัดลอกรหัสสำรองลงคลิปบอร์ด
 async function twofaCopyCodes() {
     try {
         await navigator.clipboard.writeText(twofaCodes.join('\n'));
@@ -333,6 +349,7 @@ async function twofaCopyCodes() {
     }
 }
 
+// เสร็จขั้นตั้ง 2FA: ปิดหน้าต่างและเข้าใช้งานต่อ
 function twofaDone() {
     twofaCodes = [];
     document.getElementById('twofaModal')?.classList.add('hidden');
