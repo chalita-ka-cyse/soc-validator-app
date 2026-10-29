@@ -17,7 +17,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 258 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 277 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON)
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
   **ข้อจำกัด: เทสนี้รัน JavaScript ไม่ได้และไม่เปิดเบราว์เซอร์** (ผ่านทุกข้อ ไม่ได้แปลว่าหน้าเว็บแสดงผลถูก ต้องลองกดในหน้าเว็บเสมอ)
@@ -45,7 +45,7 @@
 - History: ค้นหา, กรอง (วันที่/Severity/สถานะ/ชื่อเหตุการณ์/ธงรอตรวจสอบแยกประเภท: ความเสี่ยง / ข้อมูลไม่ครบ / นำเข้าจาก Excel ตัดสินจากข้อความ `review_reasons` ด้วย `reviewKindOf` ใน history.js ไม่แก้ DB), มุมมอง Severity Internal/Vendor/เปรียบเทียบ, คลิก Incident ID = รายละเอียด + แก้ข้อมูล,
   ตั้งสถานะ/ทีม/เวลารับทราบ-ปิดงานแก้ได้ในหน้ารายละเอียดเคสโดยตรง (ฟอร์มเหนือชื่อเหตุการณ์ กด "บันทึกสถานะ") ไม่มีปุ่ม/หน้าต่างแยกและไม่มีคอลัมน์ท้ายตารางแล้วเพราะแถวยาวเกิน, ติ๊กหลายเคสตั้งสถานะพร้อมกัน, Export Excel (เฉพาะเคสที่กรองอยู่)
 - API หลัก (`/api/v1/...`): `parse-and-validate`, `upload-file`, `override-verdict`, `incidents` (รองรับ `?compact=1` ตัดข้อความยาว, `?limit=&offset=` แบ่งช่วง, header `X-Total-Count`), `incidents/{id}` (GET ข้อมูลเต็มเคสเดียว), `incidents/{id}/details`,
-  `case-status`, `case-status/bulk`, `executive-notes/{month}`, `dashboard-notes`, `policy-descriptions`, `ip-check`, `export/incidents`, `system-status` (GET), `auth/login` `auth/logout` `auth/me` `auth/status` `auth/change-password`, `admin/users` (+ `/{id}`, `/{id}/reset-password`, `/{id}/unlock`), `admin/audit-log`
+  `case-status`, `case-status/bulk`, `executive-notes/{month}`, `dashboard-notes`, `policy-descriptions`, `ip-check`, `export/incidents`, `system-status` (GET), `auth/login` `auth/login/2fa` `auth/logout` `auth/me` `auth/status` `auth/change-password` `auth/2fa/setup` `auth/2fa/confirm`, `admin/users` (+ `/{id}`, `/{id}/reset-password`, `/{id}/reset-2fa`, `/{id}/unlock`), `admin/audit-log`
 
 ## ระบบล็อกอินและสิทธิ์ (เพิ่ม 21 ต.ค. 2026, `backend/auth.py` + `backend/auth_api.py` + `frontend/js/auth.js` + `admin.js`)
 - ผู้ใช้จริง 2 คน: เจ้าของโปรเจกต์ = **Admin**, หัวหน้าทีม Cyber = **Manager** (ในโค้ดมี role `analyst` / `viewer` เผื่อไว้ด้วย)
@@ -58,13 +58,22 @@
   `/system-status` ที่หน้าเว็บเรียกอัตโนมัติทุก 2 นาทีใช้ `quiet=True` (ไม่นับเป็นการใช้งาน ไม่งั้น session ไม่มีวันหมดเพราะไม่ใช้งาน)
 - Admin สร้างบัญชี/รีเซ็ตรหัส -> ระบบสุ่มรหัสชั่วคราวแสดงครั้งเดียว บัญชีนั้นต้องตั้งรหัสใหม่ตอนเข้าครั้งแรก (ก่อนเปลี่ยนจะได้ 403 ทุก endpoint ยกเว้น `/auth/*`)
   กฎกันพลาด: แก้ role/ปิดบัญชีตัวเองไม่ได้, ต้องเหลือ Admin ที่ใช้งานได้ >= 1 คน, รีเซ็ตรหัสของตัวเองไม่ได้ (ใช้ปุ่มเปลี่ยนรหัสผ่าน), ปิดบัญชี/รีเซ็ต/เปลี่ยนรหัส = เตะ session เดิมทันที
-- Admin คนแรกสร้างด้วย `python create_admin.py` (ถามรหัสในเทอร์มินัล ไม่มีรหัสเริ่มต้นฝังในโค้ด); ลืมรหัส Admin และไม่มี Admin คนอื่นช่วย: `python create_admin.py --reset ชื่อผู้ใช้`
+- Admin คนแรกสร้างด้วย `python create_admin.py` (ถามรหัสในเทอร์มินัล ไม่มีรหัสเริ่มต้นฝังในโค้ด); ลืมรหัส Admin และไม่มี Admin คนอื่นช่วย: `python create_admin.py --reset ชื่อผู้ใช้`; ทำโทรศัพท์ (2FA) หาย: `python create_admin.py --reset-2fa ชื่อผู้ใช้`
   ทั้งสองแบบเขียน DB จริงตาม `SOC_DB_PATH` (ต้องรันจากโฟลเดอร์โปรเจกต์ให้อ่าน `.env` เจอ) **ผมยังไม่เคยรันกับ DB จริง** เจ้าของต้องรันเองครั้งแรก
 - หน้าเว็บ: `index.html` เสิร์ฟได้โดยไม่ล็อกอิน (ไม่มีข้อมูลลับ) แต่มีหน้าล็อกอิน (`loginOverlay`) คลุมทั้งหน้าจนกว่าจะรู้ว่ามี session; เมนูผู้ใช้มุมขวาบน (เปลี่ยนรหัสผ่าน / จัดการบัญชี & Audit Log เฉพาะ Admin / ออกจากระบบ)
   ปุ่มแก้ไขต่าง ๆ **ยังไม่ซ่อนตาม role** (Admin/Manager ทำได้ทุกปุ่มอยู่แล้ว) ถ้าสร้างบัญชี Analyst/Viewer จะเห็นปุ่มแต่กดแล้วได้ข้อความ "คุณไม่มีสิทธิ์ทำรายการนี้" จาก backend; ถ้าจะใช้ role เหล่านี้จริงควรซ่อนปุ่มด้วย `hasPerm()`
   หน้าล็อกอิน/เปลี่ยนรหัสผ่าน/จัดการบัญชี/Audit Log **ยังไม่เคยดูในเบราว์เซอร์จริง** (เทสรัน JS ไม่ได้) ต้องลองกดเอง
 - ความปลอดภัยเพิ่มใน `main.py`: ตรวจ Origin ของคำขอ POST/PUT/DELETE (กัน CSRF ซ้ำอีกชั้น; อยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์ให้ตั้ง `SOC_ALLOWED_ORIGINS`), header `X-Frame-Options: DENY`, `nosniff`, `Cache-Control: no-store` เฉพาะ `/api/`
-- ค่าใน `.env` (ไม่ตั้งก็ใช้ค่าเริ่มต้น): `SOC_SESSION_IDLE_MINUTES`=30, `SOC_SESSION_MAX_HOURS`=12, `SOC_MAX_FAILED_LOGINS`=5, `SOC_LOCK_MINUTES`=15,
+- **2FA ด้วย Google Authenticator (เพิ่ม 29 ต.ค. 2026, บังคับทุกบัญชี):** TOTP มาตรฐาน RFC 6238 (SHA1 / 6 หลัก / 30 วินาที) เขียนเองใน auth.py ด้วยไลบรารีมาตรฐาน (เทสเทียบค่าอ้างอิงของ RFC) ใช้ได้กับ Google/Microsoft Authenticator
+  ล็อกอิน 2 ขั้น: `/auth/login` (รหัสผ่านถูก + บัญชีเปิด 2FA -> ได้ `mfa_token` อายุ 5 นาที ยังไม่มี cookie/session) -> `/auth/login/2fa` (รหัส 6 หลักหรือรหัสสำรอง) ถึงได้ session
+  รหัสผิดนับรวมกับรหัสผ่านผิด (ครบ 5 ครั้งล็อกบัญชี 15 นาที) ตัวนับไม่ถูกล้างจนกว่าจะผ่านขั้นที่ 2 และรหัสช่วงเวลาเดิมใช้ซ้ำไม่ได้ (`totp_last_step`, ยอมนาฬิกาคลาด +-1 ช่วง)
+  บัญชีที่ยังไม่ตั้ง 2FA (บัญชีเดิมทุกบัญชีตอนเปิดฟีเจอร์) ล็อกอินด้วยรหัสผ่านได้ แต่ endpoint อื่น 403 (`must_setup_2fa`) ใช้ได้เฉพาะ `/auth/*` หน้าเว็บเด้งหน้าต่างตั้งค่า (สแกน QR -> กรอกรหัส 6 หลัก -> ได้รหัสสำรอง 8 ชุดแสดงครั้งเดียว เก็บใน DB เป็น hash) ปิดหน้าต่างไม่ได้จนกว่าจะเสร็จ
+  ต้องเปลี่ยนรหัสผ่านชั่วคราวก่อนตั้ง 2FA; ตั้ง 2FA แล้วบัญชีตัวเองปิด/เปลี่ยนเครื่องเองไม่ได้ ต้องให้ Admin คนอื่นกด "รีเซ็ต 2FA" (ล้าง secret + รหัสสำรอง เตะ session) หรือรัน `create_admin.py --reset-2fa`
+  ปิดการบังคับได้ด้วย `SOC_REQUIRE_2FA=0` ใน `.env` (ค่าเริ่มต้น 1)
+  **QR ต้องมีไลบรารี `qrcode`** (อยู่ใน requirements.txt แล้ว `pip install qrcode`) ถ้ายังไม่ได้ติดตั้งระบบไม่ล้ม แต่หน้าตั้งค่าจะไม่มีรูป QR แสดงเฉพาะรหัสตั้งค่าให้พิมพ์ลงแอปเอง (smoke test ผ่านทั้งสองกรณี ทดสอบสร้าง QR จริงกับ qrcode 8.2 แล้ว)
+  ข้อจำกัดที่รู้: (1) secret ของ TOTP เก็บในตาราง `users` เป็นข้อความธรรมดา (ไม่เข้ารหัสซ้ำ) ป้องกันด้วยสิทธิ์ของไฟล์ DB เหมือนข้อมูลอื่น (2) ตอนตั้ง 2FA ครั้งแรกใครรู้รหัสผ่านก่อนก็สแกนตั้งก่อนเจ้าของได้
+  (ลดความเสี่ยงโดย Admin สร้างบัญชีแล้วให้เจ้าของล็อกอินตั้งค่าทันที) (3) ยังไม่มีปุ่มสร้างรหัสสำรองชุดใหม่ด้วยตัวเอง (หมดแล้วต้องให้ Admin รีเซ็ต) **หน้าล็อกอินขั้นที่ 2 / หน้าต่างตั้งค่า 2FA ยังไม่เคยดูในเบราว์เซอร์จริง**
+- ค่าใน `.env` (ไม่ตั้งก็ใช้ค่าเริ่มต้น): `SOC_REQUIRE_2FA`=1, `SOC_SESSION_IDLE_MINUTES`=30, `SOC_SESSION_MAX_HOURS`=12, `SOC_MAX_FAILED_LOGINS`=5, `SOC_LOCK_MINUTES`=15,
   `SOC_HOST`=127.0.0.1 / `SOC_PORT`=8000 (ตอนขึ้น server เปลี่ยน host), **`SOC_COOKIE_SECURE=1` เมื่อเปิดผ่าน HTTPS** (ต้องตั้งตอนขึ้น server), `SOC_TRUST_PROXY=1` ถ้าอยู่หลัง reverse proxy (จด IP จริงใน audit)
 - **ก่อนขึ้น server ต้องทำ:** ติดต่อ IT เรื่อง HTTPS/โดเมน, เครื่อง server ออกอินเทอร์เน็ตได้ไหม (OpenRouter / AbuseIPDB / VirusTotal / CDN), ที่เก็บ+สำรอง DB, และปิดช่องโหว่ `upload-file` (งานค้างข้อ 9.6 จ)
   ตอนนี้ endpoint อัปโหลดอ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ (FastAPI อ่าน body ก่อนรัน dependency) จึงยังเป็นช่องให้คนที่ไม่ล็อกอินส่งไฟล์ใหญ่มากินเมมได้ ต้องจำกัดขนาดก่อนเปิดให้เครือข่ายเข้าถึง
@@ -95,7 +104,7 @@
   DB เปิดโหมด WAL (มีไฟล์ `-wal`/`-shm` ข้างไฟล์ DB เป็นเรื่องปกติ ห้ามลบ/ย้ายไฟล์ .db ขณะแอปเปิดอยู่) และ timeout 30 วิ
   `backup_database()` สำรองวันละไฟล์ตอนเปิดแอป (โฟลเดอร์ `backups` ข้างไฟล์ DB หรือ env `SOC_BACKUP_DIR` เก็บ 14 ไฟล์ล่าสุด) และ `bulk_import_pdf.py` สำรองก่อนนำเข้า (tag `before_import`) ถ้าไม่ตั้ง `SOC_DB_PATH` ไฟล์สำรองจะไปอยู่โฟลเดอร์โปรเจกต์ (ใน OneDrive) ซึ่งไม่ควร
 - คอลัมน์ใหม่เพิ่มผ่านลูป ALTER ใน `init_db()` (แต่ละคอลัมน์แยก try) ตารางใหม่ใช้ `CREATE TABLE IF NOT EXISTS`
-- ตารางอื่นนอกจาก `vendor_incidents`: `users` / `sessions` / `audit_log` (ระบบล็อกอิน ดูหัวข้อ "ระบบล็อกอินและสิทธิ์"), `exec_monthly_notes` (ข้อความรายเดือนของ Executive),
+- ตารางอื่นนอกจาก `vendor_incidents`: `users` / `sessions` / `audit_log` / `mfa_pending` / `backup_codes` (ระบบล็อกอิน + 2FA ดูหัวข้อ "ระบบล็อกอินและสิทธิ์"), `exec_monthly_notes` (ข้อความรายเดือนของ Executive),
   `policy_descriptions` (คำอธิบายเหตุการณ์ที่ Analyst แก้ ทับค่าเริ่มต้นในไฟล์ JSON จับคู่ด้วย `policy_info.normalize` ซึ่งต้องตรงกับ `execPolicyKey` ใน `executive.js` ทุกประการ), `dashboard_notes` (ข้อความ Dashboard ตามช่วงวันที่,
   คีย์ `"YYYY-MM-DD|YYYY-MM-DD"` ฝั่งที่ว่าง = ไม่จำกัด `NULL` = ใช้ข้อความอัตโนมัติ)
 - **ฟิลด์ที่ Analyst เขียนเอง ห้ามใส่ใน ON CONFLICT ของ `save_incident` (กันวิเคราะห์/นำเข้าซ้ำทับ) และเขียนได้เฉพาะฟังก์ชันของมัน:**
@@ -164,7 +173,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 258 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 277 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ
@@ -197,7 +206,8 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 (เดิมเปิด `*` ทำให้เว็บอื่นในเบราว์เซอร์อ่านข้อมูลเคสได้ อย่าเปิดกลับ), `save_incident` ส่ง error ต่อ (`/parse-and-validate` ตอบ 500 ถ้าบันทึกไม่สำเร็จ),
 เพิ่ม `requirements.txt`, ลบ `config.py` (ไม่มีใครใช้) และ import `pypdf` ที่ไม่ใช้, ติดตั้ง Node.js,
 **ระบบล็อกอิน (21 ต.ค. 2026):** role Admin/Manager/Analyst/Viewer + `ROLE_PERMS`, ตรวจสิทธิ์ทุก endpoint, จัดการบัญชี, เปลี่ยน/รีเซ็ตรหัสผ่าน (รหัสชั่วคราว บังคับเปลี่ยน), ล็อกบัญชีเมื่อใส่รหัสผิด, session หมดอายุเมื่อไม่ใช้งาน,
-Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง host/port/cookie Secure ผ่าน `.env` เตรียมขึ้น server, smoke test เพิ่มเป็น 249 ข้อ (ปัจจุบัน 258);
+Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง host/port/cookie Secure ผ่าน `.env` เตรียมขึ้น server, smoke test เพิ่มเป็น 249 ข้อ (ปัจจุบัน 277);
+**2FA Google Authenticator (29 ต.ค. 2026):** ล็อกอิน 2 ขั้น, ตั้งค่า+รหัสสำรอง, Admin รีเซ็ต 2FA, `create_admin.py --reset-2fa`, เทส 277 ข้อ;
 แก้เมนูผู้ใช้ถูกกล่องกระจกของเนื้อหาทับ (หัวเว็บ `.glass-shell` ใน theme.css ต้องมี `z-index: 40` เพราะ backdrop-filter ทำให้แต่ละกล่องเป็นชั้นของตัวเอง ห้ามเอาออก)
 
 ## งานค้าง (เรียงตามความสำคัญ ยังไม่ได้ตัดสินใจทำ)

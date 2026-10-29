@@ -6,7 +6,14 @@
 - สิทธิ์แบ่งตาม role (ROLE_PERMS) ทุก endpoint ต้องตรวจเองฝั่ง backend ด้วย Depends(require("สิทธิ์"))
 - audit_log จดว่าใครทำอะไรเมื่อไร (ห้ามเก็บรหัสผ่านหรือเนื้อหา log ลงช่อง detail)
 ค่าที่ปรับได้ผ่าน .env: SOC_SESSION_IDLE_MINUTES, SOC_SESSION_MAX_HOURS, SOC_MAX_FAILED_LOGINS, SOC_LOCK_MINUTES,
-SOC_COOKIE_SECURE (=1 เมื่อขึ้น server ที่เปิดผ่าน HTTPS), SOC_TRUST_PROXY (=1 ถ้าอยู่หลัง reverse proxy เพื่อจด IP จริงใน audit)
+SOC_COOKIE_SECURE (=1 เมื่อขึ้น server ที่เปิดผ่าน HTTPS), SOC_TRUST_PROXY (=1 ถ้าอยู่หลัง reverse proxy เพื่อจด IP จริงใน audit),
+SOC_REQUIRE_2FA (ค่าเริ่มต้น 1 = ทุกบัญชีต้องยืนยันตัวตนสองชั้นด้วย Google Authenticator / ตั้ง 0 = ปิดบังคับ)
+
+2FA (เพิ่ม 29 ต.ค. 2026): TOTP มาตรฐาน RFC 6238 (SHA1 / 6 หลัก / 30 วินาที) เขียนเองด้วยไลบรารีมาตรฐาน ใช้ได้กับ Google/Microsoft Authenticator
+- ล็อกอิน 2 ขั้น: รหัสผ่านถูก -> ได้ mfa_token อายุ 5 นาที (ยังไม่มี session) -> ส่งรหัส 6 หลักหรือรหัสสำรองที่ /auth/login/2fa ถึงได้ session
+- บัญชีที่ยังไม่ตั้ง 2FA (และ SOC_REQUIRE_2FA=1) ล็อกอินด้วยรหัสผ่านได้แต่ใช้ได้เฉพาะ /auth/* จนกว่าจะสแกน QR ยืนยัน (เหมือนบังคับเปลี่ยนรหัสผ่าน)
+- กันใช้รหัสซ้ำ (totp_last_step) และนับรหัสผิดรวมกับรหัสผ่านผิด (ครบ 5 ครั้งล็อกบัญชี)
+- secret เก็บในตาราง users เป็นข้อความธรรมดา (ปกป้องด้วยสิทธิ์ไฟล์ DB เหมือนข้อมูลอื่น) รหัสสำรองเก็บเป็น hash
 """
 import os
 import re
@@ -16,6 +23,9 @@ import base64
 import hashlib
 import secrets
 import sqlite3
+import struct
+import io
+from urllib.parse import quote
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Optional
@@ -40,6 +50,10 @@ MAX_FAILED_LOGINS = _env_int("SOC_MAX_FAILED_LOGINS", 5)           # ใส่�
 LOCK_MINUTES = _env_int("SOC_LOCK_MINUTES", 15)
 COOKIE_SECURE = os.getenv("SOC_COOKIE_SECURE", "0") == "1"
 TRUST_PROXY = os.getenv("SOC_TRUST_PROXY", "0") == "1"
+REQUIRE_2FA = os.getenv("SOC_REQUIRE_2FA", "1") != "0"                    # ทุกบัญชีต้องมี 2FA (ตั้ง 0 ใน .env เพื่อปิดบังคับ)
+MFA_PENDING_SECONDS = 300                                          # เวลาที่มีให้กรอกรหัส 2FA หลังรหัสผ่านถูก
+TOTP_ISSUER = "SOC Log Validation"                                 # ชื่อที่แสดงในแอป Authenticator
+BACKUP_CODE_COUNT = 8
 TOUCH_EVERY_SECONDS = 60                                           # อัปเดตเวลาใช้งานล่าสุดของ session อย่างมากนาทีละครั้ง
 
 MIN_PASSWORD_LEN = 12
@@ -111,6 +125,27 @@ def init_auth_tables():
                 last_seen_epoch INTEGER NOT NULL
             )""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)")
+        # คอลัมน์ 2FA เพิ่มทีหลัง: ALTER แยกทีละคอลัมน์ (ถ้ามีแล้วข้ามเงียบ ๆ) เหมือนที่ init_db ทำกับ vendor_incidents
+        for col in ("totp_secret TEXT", "totp_enabled INTEGER NOT NULL DEFAULT 0", "totp_last_step INTEGER NOT NULL DEFAULT 0"):
+            try:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
+            except sqlite3.OperationalError:
+                pass
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS mfa_pending (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                created_epoch INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS backup_codes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                code_hash TEXT NOT NULL,
+                used_at TEXT
+            )""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_backup_user ON backup_codes(user_id)")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -242,6 +277,8 @@ def _public_user(row) -> dict:
         "is_active": bool(row["is_active"]), "must_change_password": bool(row["must_change_password"]),
         "locked": bool(row["locked_until"] and row["locked_until"] > now),
         "last_login_at": row["last_login_at"], "created_at": row["created_at"],
+        "totp_enabled": bool(row["totp_enabled"]),
+        "must_setup_2fa": REQUIRE_2FA and not bool(row["totp_enabled"]),
         "perms": perms_of(row["role"]),
     }
 
@@ -390,13 +427,27 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _new_session(conn, user_id: int, now: int) -> str:
+    """ลบ session ที่หมดอายุทิ้ง แล้วสร้าง session ใหม่ คืน token (ตัวจริงมีแค่ในเบราว์เซอร์ ใน DB เก็บเฉพาะ hash)"""
+    conn.execute("DELETE FROM sessions WHERE last_seen_epoch < ? OR created_epoch < ?",
+                 (now - SESSION_IDLE_MINUTES * 60, now - SESSION_MAX_HOURS * 3600))
+    token = secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO sessions (token_hash, user_id, created_epoch, last_seen_epoch) VALUES (?,?,?,?)",
+                 (_token_hash(token), user_id, now, now))
+    return token
+
+
 def login(username: str, password: str, ip: str = "") -> tuple:
-    """คืน (token, user) สำเร็จ หรือ raise HTTPException 401/429 (ข้อความผิดพลาดไม่บอกว่า username หรือรหัสผิด)"""
+    """คืน (token, user, mfa_token) ขั้นที่ 1 ของล็อกอิน
+    - บัญชีที่เปิด 2FA แล้ว: รหัสผ่านถูก -> (None, None, mfa_token) ยังไม่มี session ต้องส่งรหัส 2FA ที่ verify_second_factor ต่อ
+    - บัญชีที่ยังไม่เปิด 2FA: (token, user, None) ได้ session ทันที (แต่ถ้าบังคับ 2FA จะใช้ได้เฉพาะ /auth/* จนกว่าจะตั้งค่า)
+    ผิด -> raise HTTPException 401/429 (ข้อความผิดพลาดไม่บอกว่า username หรือรหัสผิด)"""
     username = (username or "").strip()
     now = int(time.time())
     outcome = None   # (status, message)
     token = None
     user = None
+    mfa_token = None
     with _db() as conn:
         row = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
         if row is None or not row["is_active"]:
@@ -420,21 +471,202 @@ def login(username: str, password: str, ip: str = "") -> tuple:
                 _audit(conn, None, "login_failed", username, f"รหัสผ่านไม่ถูกต้อง ({failed}/{MAX_FAILED_LOGINS})",
                        ip=ip, username=username)
             outcome = (401, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง")
+        elif row["totp_enabled"]:
+            # รหัสผ่านถูก แต่ยังไม่ใช่การล็อกอินสำเร็จ: ไม่ล้างตัวนับผิด (กันเดารหัส 6 หลักไปเรื่อย ๆ) รอยืนยัน 2FA ก่อน
+            conn.execute("DELETE FROM mfa_pending WHERE created_epoch < ? OR user_id = ?", (now - MFA_PENDING_SECONDS, row["id"]))
+            mfa_token = secrets.token_urlsafe(32)
+            conn.execute("INSERT INTO mfa_pending (token_hash, user_id, created_epoch) VALUES (?,?,?)",
+                         (_token_hash(mfa_token), row["id"], now))
+            _audit(conn, None, "login_password_ok", username, "รอยืนยัน 2FA", ip=ip, username=username)
         else:
             conn.execute("UPDATE users SET failed_attempts = 0, locked_until = 0, last_login_at = ? WHERE id = ?",
                          (_now_text(), row["id"]))
-            # ลบ session ที่หมดอายุทิ้ง แล้วสร้างอันใหม่
-            conn.execute("DELETE FROM sessions WHERE last_seen_epoch < ? OR created_epoch < ?",
-                         (now - SESSION_IDLE_MINUTES * 60, now - SESSION_MAX_HOURS * 3600))
-            token = secrets.token_urlsafe(32)
-            conn.execute("INSERT INTO sessions (token_hash, user_id, created_epoch, last_seen_epoch) VALUES (?,?,?,?)",
-                         (_token_hash(token), row["id"], now, now))
+            token = _new_session(conn, row["id"], now)
             fresh = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
             user = _public_user(fresh)
             _audit(conn, user, "login", user["username"], "", ip=ip)
     if outcome:
         raise HTTPException(status_code=outcome[0], detail=outcome[1])
+    return token, user, mfa_token
+
+
+# -----------------------------------------------
+# 2FA (TOTP)
+# -----------------------------------------------
+def _totp_code(secret_b32: str, step: int) -> str:
+    key = base64.b32decode(secret_b32 + "=" * (-len(secret_b32) % 8), casefold=True)
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = (struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000
+    return f"{value:06d}"
+
+
+def verify_totp(secret_b32: str, code: str, last_step: int = 0) -> Optional[int]:
+    """ตรวจรหัส 6 หลัก ยอมคลาดเคลื่อนของนาฬิกา +-1 ช่วง (30 วินาที) และไม่รับช่วงที่เคยใช้แล้ว (กันใช้รหัสซ้ำ)
+    ถูก -> คืนเลขช่วงที่ใช้ (ให้เก็บเป็น totp_last_step) ผิด -> None"""
+    if not secret_b32 or not re.fullmatch(r"\d{6}", code or ""):
+        return None
+    now_step = int(time.time() // 30)
+    for step in (now_step - 1, now_step, now_step + 1):
+        if step > last_step and hmac.compare_digest(_totp_code(secret_b32, step), code):
+            return step
+    return None
+
+
+_BACKUP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _backup_hash(code: str) -> str:
+    return hashlib.sha256(("soc-backup:" + re.sub(r"[\s-]", "", code).upper()).encode("utf-8")).hexdigest()
+
+
+def _new_backup_codes(conn, user_id: int) -> list:
+    """สร้างรหัสสำรองชุดใหม่ (แทนชุดเก่าทั้งหมด) คืนรูปแบบ XXXXX-XXXXX เพื่อแสดงครั้งเดียว ใน DB เก็บเฉพาะ hash"""
+    conn.execute("DELETE FROM backup_codes WHERE user_id = ?", (user_id,))
+    codes = []
+    for _ in range(BACKUP_CODE_COUNT):
+        raw = "".join(secrets.choice(_BACKUP_ALPHABET) for _ in range(10))
+        conn.execute("INSERT INTO backup_codes (user_id, code_hash) VALUES (?,?)", (user_id, _backup_hash(raw)))
+        codes.append(raw[:5] + "-" + raw[5:])
+    return codes
+
+
+def _qr_data_uri(text: str) -> Optional[str]:
+    """QR เป็น data URI (SVG) ถ้าติดตั้งไลบรารี qrcode (pip install qrcode) ไม่มี = None หน้าเว็บจะแสดงรหัสให้พิมพ์ลงแอปเองแทน"""
+    try:
+        import qrcode
+        import qrcode.image.svg
+        img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
+        buf = io.BytesIO()
+        img.save(buf)
+        return "data:image/svg+xml;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        return None
+
+
+def setup_2fa(user: dict) -> dict:
+    """เริ่มตั้งค่า 2FA: สร้าง secret ใหม่ (ยังไม่เปิดใช้จนกว่าจะยืนยันรหัสที่ confirm_2fa) เรียกซ้ำ = ได้ secret ใหม่แทนอันเดิม
+    บัญชีที่เปิดแล้วเรียกไม่ได้ (เปลี่ยนเครื่องให้ Admin รีเซ็ตให้)"""
+    with _db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if row is None:
+            raise LookupError("ไม่พบบัญชีนี้")
+        if row["totp_enabled"]:
+            raise ValueError("บัญชีนี้เปิด 2FA แล้ว ถ้าเปลี่ยนโทรศัพท์หรือเครื่องหาย ให้ Admin รีเซ็ต 2FA ให้")
+        secret = base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+        conn.execute("UPDATE users SET totp_secret = ?, totp_last_step = 0 WHERE id = ?", (secret, user["id"]))
+    label = quote(TOTP_ISSUER) + ":" + quote(user["username"])
+    uri = f"otpauth://totp/{label}?secret={secret}&issuer={quote(TOTP_ISSUER)}&algorithm=SHA1&digits=6&period=30"
+    return {"secret": secret, "uri": uri, "qr": _qr_data_uri(uri)}
+
+
+def confirm_2fa(user: dict, code: str) -> list:
+    """ยืนยันรหัสแรกจากแอป -> เปิด 2FA จริง คืนรหัสสำรอง (แสดงครั้งเดียว) รหัสผิด -> ValueError"""
+    code = re.sub(r"\s", "", code or "")
+    with _db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if row is None:
+            raise LookupError("ไม่พบบัญชีนี้")
+        if row["totp_enabled"]:
+            raise ValueError("บัญชีนี้เปิด 2FA แล้ว")
+        if not row["totp_secret"]:
+            raise ValueError("ยังไม่ได้เริ่มตั้งค่า กรุณากดเริ่มตั้งค่า 2FA ใหม่")
+        step = verify_totp(row["totp_secret"], code, 0)
+        if step is None:
+            raise ValueError("รหัสไม่ถูกต้อง ตรวจว่าเวลาในโทรศัพท์ตรงและพิมพ์รหัสล่าสุดจากแอป")
+        conn.execute("UPDATE users SET totp_enabled = 1, totp_last_step = ? WHERE id = ?", (step, user["id"]))
+        codes = _new_backup_codes(conn, user["id"])
+        _audit(conn, user, "twofa_enabled", user["username"])
+    return codes
+
+
+def verify_second_factor(mfa_token: str, code: str, ip: str = "") -> tuple:
+    """ขั้นที่ 2 ของล็อกอิน: ส่งรหัส 6 หลักจากแอป หรือรหัสสำรอง (ใช้ได้ครั้งเดียว) คืน (token, user) ผิด -> HTTPException 401/429"""
+    now = int(time.time())
+    clean = re.sub(r"[\s-]", "", code or "").upper()
+    outcome = None
+    token = user = None
+    with _db() as conn:
+        conn.execute("DELETE FROM mfa_pending WHERE created_epoch < ?", (now - MFA_PENDING_SECONDS,))
+        p = conn.execute("SELECT * FROM mfa_pending WHERE token_hash = ?", (_token_hash(mfa_token or ""),)).fetchone()
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (p["user_id"],)).fetchone() if p else None
+        if p is None or row is None or not row["is_active"] or not row["totp_enabled"]:
+            outcome = (401, "หมดเวลายืนยันตัวตน กรุณากรอกชื่อผู้ใช้และรหัสผ่านใหม่")
+        elif row["locked_until"] and row["locked_until"] > now:
+            wait = max(1, (row["locked_until"] - now + 59) // 60)
+            outcome = (429, f"บัญชีถูกล็อกชั่วคราวเพราะใส่รหัสผิดหลายครั้ง ลองใหม่ใน {wait} นาที (หรือให้ Admin ปลดล็อก)")
+        else:
+            step = None
+            used_backup = False
+            if re.fullmatch(r"\d{6}", clean):
+                step = verify_totp(row["totp_secret"], clean, row["totp_last_step"])
+            elif clean:
+                b = conn.execute("SELECT id FROM backup_codes WHERE user_id = ? AND code_hash = ? AND used_at IS NULL",
+                                 (row["id"], _backup_hash(clean))).fetchone()
+                if b:
+                    conn.execute("UPDATE backup_codes SET used_at = ? WHERE id = ?", (_now_text(), b["id"]))
+                    used_backup = True
+            if step is None and not used_backup:
+                failed = row["failed_attempts"] + 1
+                attempts = p["attempts"] + 1
+                if failed >= MAX_FAILED_LOGINS:
+                    conn.execute("UPDATE users SET failed_attempts = 0, locked_until = ? WHERE id = ?",
+                                 (now + LOCK_MINUTES * 60, row["id"]))
+                    conn.execute("DELETE FROM mfa_pending WHERE token_hash = ?", (p["token_hash"],))
+                    _audit(conn, None, "login_locked", row["username"], f"รหัส 2FA ผิดครบ {MAX_FAILED_LOGINS} ครั้ง ล็อก {LOCK_MINUTES} นาที",
+                           ip=ip, username=row["username"])
+                else:
+                    conn.execute("UPDATE users SET failed_attempts = ? WHERE id = ?", (failed, row["id"]))
+                    conn.execute("UPDATE mfa_pending SET attempts = ? WHERE token_hash = ?", (attempts, p["token_hash"]))
+                    _audit(conn, None, "login_2fa_failed", row["username"], f"รหัส 2FA ไม่ถูกต้อง ({failed}/{MAX_FAILED_LOGINS})",
+                           ip=ip, username=row["username"])
+                outcome = (401, "รหัสยืนยันไม่ถูกต้อง")
+            else:
+                conn.execute("UPDATE users SET failed_attempts = 0, locked_until = 0, last_login_at = ?, totp_last_step = ? WHERE id = ?",
+                             (_now_text(), step if step is not None else row["totp_last_step"], row["id"]))
+                conn.execute("DELETE FROM mfa_pending WHERE token_hash = ?", (p["token_hash"],))
+                token = _new_session(conn, row["id"], now)
+                user = _public_user(conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone())
+                if used_backup:
+                    left = conn.execute("SELECT COUNT(*) FROM backup_codes WHERE user_id = ? AND used_at IS NULL", (row["id"],)).fetchone()[0]
+                    _audit(conn, user, "login_backup_code", user["username"], f"ใช้รหัสสำรอง เหลือ {left} ชุด", ip=ip)
+                _audit(conn, user, "login", user["username"], "2FA", ip=ip)
+    if outcome:
+        raise HTTPException(status_code=outcome[0], detail=outcome[1])
     return token, user
+
+
+def _clear_2fa(conn, user_id: int):
+    conn.execute("UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_last_step = 0 WHERE id = ?", (user_id,))
+    conn.execute("DELETE FROM backup_codes WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM mfa_pending WHERE user_id = ?", (user_id,))
+
+
+def reset_2fa(actor: dict, user_id: int) -> dict:
+    """Admin รีเซ็ต 2FA ของคนอื่น (เช่น เปลี่ยนโทรศัพท์/ทำหาย): ล้าง secret + รหัสสำรอง เตะ session เดิม ครั้งหน้าเขาต้องสแกน QR ใหม่
+    ของตัวเองรีเซ็ตไม่ได้ (ถ้า Admin คนเดียวทำโทรศัพท์หาย ใช้ python create_admin.py --reset-2fa ชื่อผู้ใช้)"""
+    with _db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None:
+            raise LookupError("ไม่พบบัญชีนี้")
+        if row["id"] == actor["id"]:
+            raise ValueError("รีเซ็ต 2FA ของตัวเองไม่ได้ ให้ Admin คนอื่นทำให้ (หรือรัน python create_admin.py --reset-2fa ชื่อผู้ใช้ บนเครื่องที่รันแอป)")
+        _clear_2fa(conn, user_id)
+        _delete_sessions(conn, user_id)
+        _audit(conn, actor, "twofa_reset", row["username"], "Admin รีเซ็ต 2FA ให้")
+    return get_user(user_id)
+
+
+def reset_2fa_cli(username: str) -> bool:
+    """ใช้กับ create_admin.py --reset-2fa เท่านั้น (รันบนเครื่องเซิร์ฟเวอร์เอง ไม่ต้องล็อกอิน)"""
+    with _db() as conn:
+        row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+        if row is None:
+            return False
+        _clear_2fa(conn, row["id"])
+        _delete_sessions(conn, row["id"])
+        _audit(conn, None, "twofa_reset_cli", username, "รีเซ็ต 2FA ผ่านสคริปต์บนเครื่องเซิร์ฟเวอร์", username=username)
+    return True
 
 
 def logout(token: Optional[str], ip: str = ""):
@@ -504,23 +736,26 @@ def _authenticate(request: Request, touch: bool = True) -> dict:
 
 
 def current_user_allow_pending(request: Request) -> dict:
-    """ผู้ใช้ที่ล็อกอินแล้ว แม้ยังถูกบังคับเปลี่ยนรหัสผ่าน (ใช้กับ /auth/me, /auth/change-password เท่านั้น)"""
+    """ผู้ใช้ที่ล็อกอินแล้ว แม้ยังถูกบังคับเปลี่ยนรหัสผ่าน/ตั้ง 2FA (ใช้กับ /auth/* เท่านั้น)"""
     return _authenticate(request)
 
 
-def current_user(request: Request) -> dict:
-    user = _authenticate(request)
+def _ensure_ready(user: dict) -> dict:
+    """ผู้ใช้ที่ยังไม่พร้อมใช้งาน (ต้องเปลี่ยนรหัสผ่าน / ต้องตั้ง 2FA) เข้า endpoint ปกติไม่ได้ ใช้ได้เฉพาะ /auth/*"""
     if user["must_change_password"]:
         raise HTTPException(status_code=403, detail="ต้องเปลี่ยนรหัสผ่านก่อนใช้งาน")
+    if user["must_setup_2fa"]:
+        raise HTTPException(status_code=403, detail="ต้องตั้งค่ายืนยันตัวตนสองชั้น (2FA) ก่อนใช้งาน")
     return user
+
+
+def current_user(request: Request) -> dict:
+    return _ensure_ready(_authenticate(request))
 
 
 def current_user_quiet(request: Request) -> dict:
     """เหมือน current_user แต่ไม่นับเป็นการใช้งาน (สำหรับ endpoint ที่หน้าเว็บเรียกเองเป็นระยะ)"""
-    user = _authenticate(request, touch=False)
-    if user["must_change_password"]:
-        raise HTTPException(status_code=403, detail="ต้องเปลี่ยนรหัสผ่านก่อนใช้งาน")
-    return user
+    return _ensure_ready(_authenticate(request, touch=False))
 
 
 def require(perm: str, quiet: bool = False):

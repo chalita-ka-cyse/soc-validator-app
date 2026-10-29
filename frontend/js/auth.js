@@ -4,6 +4,7 @@
 // ==========================================
 window.AUTH_USER = null;      // ผู้ใช้ที่ล็อกอินอยู่ (null = ยังไม่ล็อกอิน)
 window.cpForced = false;      // true = ถูกบังคับเปลี่ยนรหัสผ่าน (ปิดหน้าต่างไม่ได้จนกว่าจะเปลี่ยน)
+window.mfaToken = null;       // โทเคนชั่วคราวหลังรหัสผ่านถูก (เก็บในหน่วยความจำเท่านั้น) ใช้ส่งพร้อมรหัส 2FA ในขั้นที่ 2 ของล็อกอิน
 
 // ครอบ fetch: ถ้า API ตอบ 401 (ยังไม่ล็อกอิน / session หมดอายุ) ให้เด้งหน้าล็อกอินทับ โดยไม่ล้างสิ่งที่ผู้ใช้กำลังพิมพ์อยู่
 (function () {
@@ -41,10 +42,28 @@ function showLoginOverlay(message) {
     const err = document.getElementById('loginError');
     if (err && message) err.textContent = message;
     if (alreadyShown) return;   // กำลังพิมพ์อยู่ ไม่ล้างช่อง ไม่แย่งโฟกัส
+    loginShowStep(1);
     const pw = document.getElementById('loginPassword');
     if (pw) pw.value = '';
     const user = document.getElementById('loginUsername');
     if (user) user.focus();
+}
+
+// ขั้นของล็อกอิน: 1 = ชื่อผู้ใช้ + รหัสผ่าน, 2 = รหัส 2FA จากแอป Authenticator
+function loginShowStep(step) {
+    document.getElementById('loginStep1')?.classList.toggle('hidden', step !== 1);
+    document.getElementById('loginStep2')?.classList.toggle('hidden', step !== 2);
+    const code = document.getElementById('loginCode');
+    if (code) code.value = '';
+    const err = document.getElementById('loginError');
+    if (err) err.textContent = '';
+    if (step === 2) code?.focus();
+    else window.mfaToken = null;
+}
+
+function backToLoginStep1() {
+    loginShowStep(1);
+    document.getElementById('loginUsername')?.focus();
 }
 
 function hideLoginOverlay() {
@@ -70,17 +89,62 @@ async function submitLogin() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-        const wasSameUser = window.AUTH_USER && window.AUTH_USER.id === data.user.id;
         document.getElementById('loginPassword').value = '';
-        if (data.user.must_change_password) {
-            onAuthenticated(data.user);          // ต้องเปลี่ยนรหัสผ่านก่อน (เปลี่ยนเสร็จจะโหลดหน้าใหม่)
-        } else if (wasSameUser) {
-            onAuthenticated(data.user);          // ล็อกอินใหม่หลัง session หมดอายุ: คนเดิม ไม่ต้องโหลดหน้าใหม่ (งานที่พิมพ์ค้างไม่หาย)
-        } else {
-            location.reload();
+        if (data.mfa_required) {                 // บัญชีนี้เปิด 2FA: ไปขั้นที่ 2 กรอกรหัสจากแอป
+            loginShowStep(2);
+            window.mfaToken = data.mfa_token;
+            return;
         }
+        finishLogin(data.user);
     } catch (e) {
         if (err) err.textContent = e.message;
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+// ล็อกอินสำเร็จ (ทั้งแบบมี/ไม่มี 2FA)
+function finishLogin(user) {
+    const wasSameUser = window.AUTH_USER && window.AUTH_USER.id === user.id;
+    if (user.must_change_password || user.must_setup_2fa) {
+        onAuthenticated(user);                   // ต้องเปลี่ยนรหัสผ่าน / ตั้ง 2FA ก่อน (ทำเสร็จจะโหลดหน้าใหม่)
+    } else if (wasSameUser) {
+        onAuthenticated(user);                   // ล็อกอินใหม่หลัง session หมดอายุ: คนเดิม ไม่ต้องโหลดหน้าใหม่ (งานที่พิมพ์ค้างไม่หาย)
+    } else {
+        location.reload();
+    }
+}
+
+async function submitLogin2fa() {
+    const code = document.getElementById('loginCode')?.value.trim() || '';
+    const err = document.getElementById('loginError');
+    const btn = document.getElementById('loginBtn2');
+    if (!window.mfaToken) { backToLoginStep1(); return; }
+    if (!code) { if (err) err.textContent = 'กรุณากรอกรหัส 6 หลักจากแอป Authenticator (หรือรหัสสำรอง)'; return; }
+    if (btn) btn.disabled = true;
+    if (err) err.textContent = '';
+    try {
+        const res = await fetch(authUrl('/auth/login/2fa'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mfa_token: window.mfaToken, code })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            // หมดเวลา / ผิดครบกำหนดจน token ถูกล้าง: กลับไปกรองรหัสผ่านใหม่ ไม่งั้นยังกรอกรหัสต่อได้
+            if (res.status === 429 || /หมดเวลา/.test(data.detail || '')) {
+                backToLoginStep1();
+                if (err) err.textContent = data.detail || `HTTP ${res.status}`;
+                return;
+            }
+            throw new Error(data.detail || `HTTP ${res.status}`);
+        }
+        window.mfaToken = null;
+        finishLogin(data.user);
+    } catch (e) {
+        if (err) err.textContent = e.message;
+        const input = document.getElementById('loginCode');
+        if (input) { input.value = ''; input.focus(); }
     } finally {
         if (btn) btn.disabled = false;
     }
@@ -98,6 +162,7 @@ function onAuthenticated(user) {
     hideLoginOverlay();
     renderUserMenu();
     if (user.must_change_password) openChangePassword(true);
+    else if (user.must_setup_2fa) openTwofaSetup();
 }
 
 async function initAuth() {
@@ -191,6 +256,87 @@ async function submitChangePassword() {
     } finally {
         if (btn) btn.disabled = false;
     }
+}
+
+// ---------- ตั้งค่ายืนยันตัวตนสองชั้น (2FA) ด้วย Google Authenticator ----------
+// บัญชีที่ยังไม่ตั้ง 2FA ถูกบังคับให้ทำก่อนใช้งาน (ปิดหน้าต่างไม่ได้) ขั้นตอน: สแกน QR/พิมพ์รหัสตั้งค่า -> กรอกรหัส 6 หลักยืนยัน -> บันทึกรหัสสำรอง
+let twofaCodes = [];
+
+function twofaSetErr(text) {
+    const el = document.getElementById('tfError');
+    if (el) el.textContent = text || '';
+}
+
+async function openTwofaSetup() {
+    toggleUserMenu(true);
+    document.getElementById('twofaModal')?.classList.remove('hidden');
+    document.getElementById('tfSetupBox')?.classList.remove('hidden');
+    document.getElementById('tfBackupBox')?.classList.add('hidden');
+    const code = document.getElementById('tfCode');
+    if (code) code.value = '';
+    twofaSetErr('');
+    const secretEl = document.getElementById('tfSecret');
+    if (secretEl) secretEl.textContent = 'กำลังสร้างรหัส...';
+    try {
+        const res = await fetch(authUrl('/auth/2fa/setup'), { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        const img = document.getElementById('tfQr');
+        if (img) {
+            if (data.qr) { img.src = data.qr; img.classList.remove('hidden'); }
+            else img.classList.add('hidden');
+        }
+        document.getElementById('tfNoQr')?.classList.toggle('hidden', !!data.qr);
+        if (secretEl) secretEl.textContent = (data.secret || '').replace(/(.{4})/g, '$1 ').trim();   // แบ่งกลุ่มละ 4 ตัวให้อ่าน/พิมพ์ง่าย
+        document.getElementById('tfCode')?.focus();
+    } catch (e) {
+        if (secretEl) secretEl.textContent = '';
+        twofaSetErr(e.message);
+    }
+}
+
+async function submitTwofaConfirm() {
+    const code = document.getElementById('tfCode')?.value.trim() || '';
+    const btn = document.getElementById('tfConfirmBtn');
+    twofaSetErr('');
+    if (!/^\d{6}$/.test(code)) { twofaSetErr('กรุณากรอกรหัส 6 หลักที่แอปแสดงอยู่'); return; }
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(authUrl('/auth/2fa/confirm'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        twofaCodes = data.backup_codes || [];
+        const list = document.getElementById('tfBackupList');
+        if (list) list.innerHTML = twofaCodes.map((c) => `<div class="select-all">${escapeHtml(c)}</div>`).join('');
+        document.getElementById('tfSetupBox')?.classList.add('hidden');
+        document.getElementById('tfBackupBox')?.classList.remove('hidden');
+    } catch (e) {
+        twofaSetErr(e.message);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function twofaCopyCodes() {
+    try {
+        await navigator.clipboard.writeText(twofaCodes.join('\n'));
+        twofaSetErr('');
+        const msg = document.getElementById('tfCopyMsg');
+        if (msg) msg.textContent = 'คัดลอกแล้ว';
+    } catch (e) {
+        const msg = document.getElementById('tfCopyMsg');
+        if (msg) msg.textContent = 'คัดลอกไม่ได้ ให้คลิกที่รหัสแล้วคัดลอกเอง';
+    }
+}
+
+function twofaDone() {
+    twofaCodes = [];
+    document.getElementById('twofaModal')?.classList.add('hidden');
+    location.reload();     // โหลดหน้าใหม่เพื่อดึงข้อมูลตามปกติ (ตอนนี้บัญชีผ่าน 2FA แล้ว)
 }
 
 document.addEventListener('DOMContentLoaded', initAuth);

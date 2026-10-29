@@ -1159,6 +1159,54 @@
         </div>
     </div>
 
+    <!-- MODAL ตั้งค่ายืนยันตัวตนสองชั้น (2FA) ด้วย Google Authenticator: บังคับสำหรับบัญชีที่ยังไม่ตั้ง ปิดหน้าต่างไม่ได้จนกว่าจะเสร็จ -->
+    <div id="twofaModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
+            <div class="border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> ตั้งค่ายืนยันตัวตนสองชั้น (2FA)</h3>
+            </div>
+
+            <div id="tfSetupBox" class="space-y-4">
+                <ol class="text-xs font-mono text-slate-300 leading-relaxed list-decimal pl-5 space-y-1">
+                    <li>ติดตั้งแอป <span class="text-sky-300">Google Authenticator</span> (หรือ Microsoft Authenticator) บนโทรศัพท์</li>
+                    <li>ในแอปกด "+" แล้วสแกน QR ด้านล่าง (สแกนไม่ได้ ให้เลือก "ป้อนรหัสตั้งค่า" แล้วพิมพ์รหัสด้านล่าง ประเภท: ตามเวลา)</li>
+                    <li>พิมพ์รหัส 6 หลักที่แอปแสดง แล้วกดยืนยัน</li>
+                </ol>
+                <img id="tfQr" alt="QR สำหรับตั้งค่า 2FA" class="hidden mx-auto w-48 h-48 rounded-lg p-2" style="background:#ffffff;">
+                <div id="tfNoQr" class="hidden text-[11px] font-mono text-slate-400 leading-relaxed">ระบบยังไม่ได้ติดตั้งตัวสร้าง QR (pip install qrcode) ให้ใช้รหัสตั้งค่าด้านล่างพิมพ์ลงแอปแทน</div>
+                <div>
+                    <div class="text-[11px] font-mono text-slate-400 mb-1">รหัสตั้งค่า (สำหรับพิมพ์เอง):</div>
+                    <div id="tfSecret" class="select-all text-sm font-mono font-bold text-sky-300 break-all"></div>
+                </div>
+                <div>
+                    <label class="block text-xs font-mono text-slate-300 mb-1">รหัส 6 หลักจากแอป:</label>
+                    <input type="text" id="tfCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
+                        onkeydown="if (event.key === 'Enter') submitTwofaConfirm()"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                </div>
+                <button id="tfConfirmBtn" onclick="submitTwofaConfirm()"
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">ยืนยันและเปิดใช้ 2FA</button>
+                <button onclick="openTwofaSetup()"
+                    class="w-full px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">สร้างรหัสตั้งค่าใหม่</button>
+            </div>
+
+            <div id="tfBackupBox" class="hidden space-y-4">
+                <div class="text-xs font-mono text-amber-300 leading-relaxed">เปิดใช้ 2FA แล้ว กรุณาบันทึกรหัสสำรองด้านล่างไว้ในที่ปลอดภัย (แสดงครั้งนี้ครั้งเดียว)
+                    ถ้าโทรศัพท์หาย ใช้รหัสสำรองแทนรหัสจากแอปได้ชุดละ 1 ครั้ง ถ้าสำรองก็หมด ให้ Admin รีเซ็ต 2FA ให้</div>
+                <div id="tfBackupList" class="grid grid-cols-2 gap-2 text-sm font-mono text-sky-300 border border-slate-700 rounded-lg p-3"></div>
+                <div class="flex items-center gap-3">
+                    <button onclick="twofaCopyCodes()" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">คัดลอกทั้งหมด</button>
+                    <span id="tfCopyMsg" class="text-xs font-mono text-emerald-400"></span>
+                </div>
+                <button onclick="twofaDone()"
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">ฉันบันทึกรหัสสำรองแล้ว เริ่มใช้งาน</button>
+            </div>
+
+            <div id="tfError" class="text-xs font-mono text-red-400 leading-relaxed"></div>
+        </div>
+    </div>
+
     <!-- หน้าล็อกอิน: คลุมทั้งหน้าจนกว่าจะล็อกอินสำเร็จ (ซ่อนการ์ดไว้ก่อนจนรู้ผลตรวจ session กันหน้าล็อกอินกะพริบ) -->
     <div id="loginOverlay" class="fixed inset-0 z-[100] flex items-center justify-center p-4" style="background: var(--page);">
         <div id="loginCard" class="hidden bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-sm shadow-2xl space-y-4">
@@ -1166,6 +1214,7 @@
                 <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-user"></i> เข้าสู่ระบบ</h3>
                 <p class="text-xs font-mono text-slate-400 mt-1">Log Validation &amp; Summary (SOC ภายใน)</p>
             </div>
+            <div id="loginStep1" class="space-y-4">
             <div>
                 <label class="block text-xs font-mono text-slate-300 mb-1">ชื่อผู้ใช้:</label>
                 <input type="text" id="loginUsername" autocomplete="username" onkeydown="if (event.key === 'Enter') document.getElementById('loginPassword').focus()"
@@ -1176,9 +1225,24 @@
                 <input type="password" id="loginPassword" autocomplete="current-password" onkeydown="if (event.key === 'Enter') submitLogin()"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
             </div>
-            <div id="loginError" class="text-xs font-mono text-red-400 leading-relaxed"></div>
             <button id="loginBtn" onclick="submitLogin()"
                 class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">เข้าสู่ระบบ</button>
+            </div>
+            <!-- ขั้นที่ 2: รหัสยืนยันสองชั้น (แสดงเมื่อรหัสผ่านถูกและบัญชีเปิด 2FA) -->
+            <div id="loginStep2" class="hidden space-y-4">
+                <div class="text-xs font-mono text-slate-300 leading-relaxed">ยืนยันตัวตนสองชั้น: เปิดแอป Google Authenticator แล้วกรอกรหัส 6 หลักของบัญชีนี้
+                    (ถ้าโทรศัพท์หาย ใช้รหัสสำรอง 1 ชุดแทนได้)</div>
+                <div>
+                    <label class="block text-xs font-mono text-slate-300 mb-1">รหัส 6 หลัก หรือรหัสสำรอง:</label>
+                    <input type="text" id="loginCode" autocomplete="one-time-code" onkeydown="if (event.key === 'Enter') submitLogin2fa()"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                </div>
+                <button id="loginBtn2" onclick="submitLogin2fa()"
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">ยืนยัน</button>
+                <button onclick="backToLoginStep1()"
+                    class="w-full px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">กลับ / ใช้บัญชีอื่น</button>
+            </div>
+            <div id="loginError" class="text-xs font-mono text-red-400 leading-relaxed"></div>
             <div class="text-[11px] font-mono text-slate-500">ลืมรหัสผ่านให้ติดต่อ Admin เพื่อรีเซ็ตให้</div>
         </div>
     </div>

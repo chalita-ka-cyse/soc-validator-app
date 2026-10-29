@@ -14,6 +14,15 @@ class LoginPayload(BaseModel):
     password: str
 
 
+class Login2faPayload(BaseModel):
+    mfa_token: str
+    code: str
+
+
+class Confirm2faPayload(BaseModel):
+    code: str
+
+
 class ChangePasswordPayload(BaseModel):
     current_password: str
     new_password: str
@@ -42,11 +51,26 @@ def auth_status():
     return {"has_users": auth.has_any_user()}
 
 
-@router.post("/auth/login")
-def login(payload: LoginPayload, request: Request, response: Response):
-    token, user = auth.login(payload.username, payload.password, auth.client_ip(request))
+def _set_session_cookie(response: Response, token: str):
     response.set_cookie(auth.SESSION_COOKIE, token, httponly=True, samesite="strict",
                         secure=auth.COOKIE_SECURE, path="/")
+
+
+@router.post("/auth/login")
+def login(payload: LoginPayload, request: Request, response: Response):
+    """ขั้นที่ 1: ชื่อผู้ใช้ + รหัสผ่าน บัญชีที่เปิด 2FA จะได้ mfa_required + mfa_token (ยังไม่มี cookie) ต้องส่งรหัส 2FA ต่อที่ /auth/login/2fa"""
+    token, user, mfa_token = auth.login(payload.username, payload.password, auth.client_ip(request))
+    if mfa_token:
+        return {"mfa_required": True, "mfa_token": mfa_token}
+    _set_session_cookie(response, token)
+    return {"user": _public(user)}
+
+
+@router.post("/auth/login/2fa")
+def login_2fa(payload: Login2faPayload, request: Request, response: Response):
+    """ขั้นที่ 2: รหัส 6 หลักจาก Google Authenticator หรือรหัสสำรอง"""
+    token, user = auth.verify_second_factor(payload.mfa_token, payload.code, auth.client_ip(request))
+    _set_session_cookie(response, token)
     return {"user": _public(user)}
 
 
@@ -69,6 +93,32 @@ def change_password(payload: ChangePasswordPayload, user: dict = Depends(auth.cu
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"status": "success"}
+
+
+# ---------- ตั้งค่ายืนยันตัวตนสองชั้น (2FA) ของตัวเอง ----------
+def _check_can_setup_2fa(user: dict):
+    if user["must_change_password"]:
+        raise HTTPException(status_code=403, detail="ต้องเปลี่ยนรหัสผ่านก่อน แล้วค่อยตั้งค่า 2FA")
+
+
+@router.post("/auth/2fa/setup")
+def twofa_setup(user: dict = Depends(auth.current_user_allow_pending)):
+    """เริ่มตั้งค่า: คืน secret + otpauth uri + QR (ถ้าติดตั้งไลบรารี qrcode) ยังไม่เปิดใช้จนกว่าจะยืนยันรหัสที่ /auth/2fa/confirm"""
+    _check_can_setup_2fa(user)
+    try:
+        return auth.setup_2fa(user)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/auth/2fa/confirm")
+def twofa_confirm(payload: Confirm2faPayload, user: dict = Depends(auth.current_user_allow_pending)):
+    """ยืนยันรหัสแรกจากแอป -> เปิด 2FA คืนรหัสสำรอง 8 ชุด (แสดงครั้งเดียว)"""
+    _check_can_setup_2fa(user)
+    try:
+        return {"backup_codes": auth.confirm_2fa(user, payload.code)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # ---------- จัดการบัญชี (เฉพาะ Admin) ----------
@@ -108,6 +158,17 @@ def admin_reset_password(user_id: int, user: dict = Depends(auth.require("manage
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"temp_password": temp}
+
+
+@router.post("/admin/users/{user_id}/reset-2fa")
+def admin_reset_2fa(user_id: int, user: dict = Depends(auth.require("manage_users"))):
+    """ล้าง 2FA ของบัญชีนั้น (เปลี่ยนโทรศัพท์/ทำหาย) เขาต้องสแกน QR ใหม่ตอนเข้าครั้งหน้า"""
+    try:
+        return {"user": auth.reset_2fa(user, user_id)}
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/admin/users/{user_id}/unlock")

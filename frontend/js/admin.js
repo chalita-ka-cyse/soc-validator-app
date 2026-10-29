@@ -12,6 +12,8 @@ const AUDIT_ACTION_TH = {
     login: 'ล็อกอิน', login_failed: 'ล็อกอินไม่สำเร็จ', login_locked: 'บัญชีถูกล็อก', login_blocked: 'ถูกปฏิเสธ (บัญชีล็อกอยู่)',
     logout: 'ออกจากระบบ', password_change: 'เปลี่ยนรหัสผ่าน', password_reset: 'Admin รีเซ็ตรหัสผ่าน', password_reset_cli: 'รีเซ็ตรหัสผ่านผ่านสคริปต์',
     user_create: 'สร้างบัญชี', user_update: 'แก้บัญชี', user_unlock: 'ปลดล็อกบัญชี',
+    login_password_ok: 'รหัสผ่านถูก (รอยืนยัน 2FA)', login_2fa_failed: 'รหัส 2FA ไม่ถูกต้อง', login_backup_code: 'ใช้รหัสสำรองเข้าระบบ',
+    twofa_enabled: 'เปิดใช้ 2FA', twofa_reset: 'Admin รีเซ็ต 2FA', twofa_reset_cli: 'รีเซ็ต 2FA ผ่านสคริปต์',
     analyze: 'วิเคราะห์ Log', override_verdict: 'เปลี่ยน Verdict', case_status: 'ตั้งสถานะ Ticket', case_status_bulk: 'ตั้งสถานะหลาย Ticket', review_clear_bulk: 'ปลดธงรอตรวจสอบหลาย Ticket',
     edit_details: 'แก้รายละเอียด Ticket', export: 'Export Excel', ip_check: 'IP Check',
     dashboard_notes: 'แก้ข้อความ Dashboard', executive_notes: 'แก้ข้อความ Executive', policy_description: 'แก้คำอธิบายเหตุการณ์'
@@ -92,8 +94,10 @@ function adminRenderUsers(items, roles) {
         let status = u.is_active ? '<span class="text-emerald-400">ใช้งาน</span>' : '<span class="text-red-400">ปิดบัญชี</span>';
         if (u.locked) status += ' <span class="text-amber-300">· ถูกล็อก</span>';
         if (u.must_change_password) status += ' <span class="text-slate-400">· รอเปลี่ยนรหัส</span>';
+        status += u.totp_enabled ? ' <span class="text-emerald-400">· 2FA เปิด</span>' : ' <span class="text-amber-300">· ยังไม่ตั้ง 2FA</span>';
         const actions = isSelf ? '<span class="text-slate-400">-</span>' : [
             `<button onclick="adminResetPassword(${id})" class="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">รีเซ็ตรหัส</button>`,
+            u.totp_enabled ? `<button onclick="adminReset2fa(${id})" class="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">รีเซ็ต 2FA</button>` : '',
             u.locked ? `<button onclick="adminUnlock(${id})" class="px-2 py-1 bg-slate-800 text-amber-300 rounded-lg text-xs font-mono">ปลดล็อก</button>` : '',
             `<button onclick="adminToggleActive(${id}, ${u.is_active ? 'false' : 'true'})" class="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">${u.is_active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>`
         ].join(' ');
@@ -157,6 +161,18 @@ async function adminResetPassword(id) {
         const row = rows.find((r) => r.querySelector(`[onclick*="adminResetPassword(${id})"]`));
         const name = row ? row.querySelector('td')?.textContent.trim() : '';
         adminShowTemp('รีเซ็ตรหัสผ่านแล้ว', name, data.temp_password);
+    } catch (e) {
+        adminSetMsg(e.message, true);
+    }
+    adminLoadUsers();
+}
+
+async function adminReset2fa(id) {
+    adminSetMsg('');
+    if (!confirm('รีเซ็ต 2FA ของบัญชีนี้? ผู้ใช้จะถูกออกจากระบบทันที และต้องสแกน QR ตั้งค่า Google Authenticator ใหม่ตอนล็อกอินครั้งหน้า (รหัสสำรองเดิมใช้ไม่ได้อีก)')) return;
+    try {
+        await adminRequest(`/admin/users/${id}/reset-2fa`, 'POST');
+        adminSetMsg('รีเซ็ต 2FA แล้ว ผู้ใช้ต้องตั้งค่าใหม่ตอนล็อกอินครั้งหน้า');
     } catch (e) {
         adminSetMsg(e.message, true);
     }

@@ -3,6 +3,7 @@
 วิธีใช้ (รันจากโฟลเดอร์โปรเจกต์ เพื่อให้อ่านค่า SOC_DB_PATH จาก .env เจอ):
     python create_admin.py                  สร้าง Admin ใหม่ (ถามชื่อผู้ใช้ ชื่อที่แสดง และรหัสผ่าน)
     python create_admin.py --reset ชื่อ      ตั้งรหัสผ่านใหม่ให้บัญชีที่มีอยู่ (ปลดล็อกและเปิดบัญชีให้ด้วย)
+    python create_admin.py --reset-2fa ชื่อ  ล้าง 2FA ของบัญชี (ทำโทรศัพท์หาย/เปลี่ยนเครื่อง) ครั้งหน้าที่ล็อกอินจะต้องสแกน QR ตั้งค่าใหม่
 
 รหัสผ่านพิมพ์ในหน้าต่างนี้ (ไม่แสดงตัวอักษรที่พิมพ์) ไม่มีรหัสผ่านเริ่มต้นฝังในโค้ด
 สคริปต์นี้เขียน DB จริง (ตาม SOC_DB_PATH) รันเมื่อตั้งใจเท่านั้น
@@ -36,6 +37,15 @@ def main():
         pw = ask_password(username)
         if auth.set_password_cli(username, pw):
             print(f"✅ ตั้งรหัสผ่านใหม่ให้ {username} แล้ว (ปลดล็อกและเปิดบัญชีให้แล้ว)")
+        else:
+            print(f"❌ ไม่พบบัญชี {username}")
+            sys.exit(1)
+        return
+
+    if len(sys.argv) >= 3 and sys.argv[1] == "--reset-2fa":
+        username = sys.argv[2].strip()
+        if auth.reset_2fa_cli(username):
+            print(f"✅ ล้าง 2FA ของ {username} แล้ว ครั้งหน้าที่ล็อกอินต้องสแกน QR ตั้งค่าใหม่")
         else:
             print(f"❌ ไม่พบบัญชี {username}")
             sys.exit(1)

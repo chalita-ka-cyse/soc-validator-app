@@ -327,6 +327,165 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
           and not auth_mod.verify_password("same-password-2", auth_mod.hash_password("same-password-1")))
 
 
+def twofa_tests(TestClient, app_main, db, auth_mod, client):
+    """2FA (Google Authenticator / TOTP): อัลกอริทึม, ตั้งค่า+บังคับ, ล็อกอิน 2 ขั้น, รหัสสำรอง, ล็อกบัญชี, Admin รีเซ็ต
+    เปิดการบังคับ 2FA ชั่วคราวเฉพาะในฟังก์ชันนี้ (เทสอื่นปิดไว้ เพราะใช้บัญชีที่ไม่ได้ตั้ง 2FA)"""
+    import time as _t
+    api = "/api/v1"
+    NEWPW = "Xk9-correct-horse-battery"
+
+    # --- อัลกอริทึม: ค่าอ้างอิงจาก RFC 6238 (SHA1, secret "12345678901234567890", ตัดเหลือ 6 หลัก) ---
+    ref_secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    check("2FA: อัลกอริทึม TOTP ตรงกับค่าอ้างอิง RFC 6238 (เวลา 59 / 1111111109 / 1234567890 วินาที)",
+          auth_mod._totp_code(ref_secret, 59 // 30) == "287082" and auth_mod._totp_code(ref_secret, 1111111109 // 30) == "081804"
+          and auth_mod._totp_code(ref_secret, 1234567890 // 30) == "005924")
+
+    def set_db(sql, params=()):
+        conn = db.get_connection()
+        conn.execute(sql, params)
+        conn.commit()
+        conn.close()
+
+    def get_db(sql, params=()):
+        conn = db.get_connection()
+        row = conn.execute(sql, params).fetchone()
+        conn.close()
+        return row
+
+    def code_for(username, secret):
+        """รหัสของช่วงเวลาปัจจุบัน โดยล้างเลขช่วงที่เคยใช้ก่อน (ให้เทสใช้รหัสถูกได้ต่อเนื่องในช่วง 30 วินาทีเดียวกัน)"""
+        set_db("UPDATE users SET totp_last_step = 0 WHERE username = ?", (username,))
+        return auth_mod._totp_code(secret, int(_t.time() // 30))
+
+    def login_pw(username, pw):
+        c = TestClient(app_main.app)
+        return c, c.post(f"{api}/auth/login", json={"username": username, "password": pw})
+
+    saved_require = auth_mod.REQUIRE_2FA
+    auth_mod.REQUIRE_2FA = True
+    # ตอนบังคับ 2FA บัญชี Admin ของเทสก็ต้องมี 2FA ไม่งั้นใช้ endpoint ไม่ได้ จึงตั้งตรงใน DB ชั่วคราว (session ของ client ยังอยู่)
+    set_db("UPDATE users SET totp_enabled = 1, totp_secret = 'JBSWY3DPEHPK3PXP' WHERE username = 'smoke_admin'")
+    try:
+        # --- บัญชีใหม่: เปลี่ยนรหัส -> ถูกบังคับตั้ง 2FA (ใช้ได้แค่ /auth/*) -> สแกน QR ยืนยัน -> ได้รหัสสำรอง ---
+        r = client.post(f"{api}/admin/users", json={"username": "smoke_tf", "display_name": "TF", "role": "manager"})
+        temp = r.json()["temp_password"]
+        c, lr = login_pw("smoke_tf", temp)
+        setup_too_early = c.post(f"{api}/auth/2fa/setup").status_code     # ต้องเปลี่ยนรหัสผ่านก่อน
+        c.post(f"{api}/auth/change-password", json={"current_password": temp, "new_password": NEWPW})
+        me = c.get(f"{api}/auth/me").json()["user"]
+        blocked = c.get(f"{api}/incidents")
+        check("2FA: บัญชีที่ยังไม่ตั้ง 2FA ล็อกอินได้แต่ใช้ได้เฉพาะ /auth/* (endpoint อื่น 403 บอกให้ตั้ง 2FA) และต้องเปลี่ยนรหัสผ่านก่อนตั้ง",
+              lr.status_code == 200 and "mfa_required" not in lr.json() and setup_too_early == 403
+              and me["must_setup_2fa"] is True and me["totp_enabled"] is False
+              and blocked.status_code == 403 and "2FA" in blocked.json()["detail"])
+        su = c.post(f"{api}/auth/2fa/setup").json()
+        secret = su["secret"]
+        check("2FA: เริ่มตั้งค่าได้ secret (base32 32 ตัว) + otpauth uri ที่มีชื่อระบบ/ชื่อผู้ใช้/issuer และ QR เป็น SVG (หรือ None ถ้ายังไม่ได้ติดตั้ง qrcode)",
+              len(secret) == 32 and su["uri"].startswith("otpauth://totp/SOC%20Log%20Validation:smoke_tf?secret=" + secret)
+              and "issuer=SOC%20Log%20Validation" in su["uri"] and (su["qr"] is None or su["qr"].startswith("data:image/svg+xml;base64,")))
+        bad = c.post(f"{api}/auth/2fa/confirm", json={"code": "000000" if auth_mod._totp_code(secret, int(_t.time() // 30)) != "000000" else "111111"})
+        still_blocked = c.get(f"{api}/incidents").status_code
+        conf = c.post(f"{api}/auth/2fa/confirm", json={"code": code_for("smoke_tf", secret)})
+        codes = conf.json().get("backup_codes", [])
+        check("2FA: ยืนยันรหัสผิด = 400 ยังใช้งานไม่ได้ / ยืนยันรหัสถูก = เปิด 2FA ได้รหัสสำรอง 8 ชุด (XXXXX-XXXXX) แล้วใช้งานได้ปกติ",
+              bad.status_code == 400 and still_blocked == 403 and conf.status_code == 200 and len(codes) == 8
+              and all(re.fullmatch(r"[A-Z2-9]{5}-[A-Z2-9]{5}", x) for x in codes) and c.get(f"{api}/incidents").status_code == 200)
+        again = c.post(f"{api}/auth/2fa/setup")
+        check("2FA: เปิดแล้วเริ่มตั้งค่าซ้ำไม่ได้ (400) ต้องให้ Admin รีเซ็ต", again.status_code == 400)
+        raw_rows = get_db("SELECT COUNT(*) FROM backup_codes WHERE user_id = (SELECT id FROM users WHERE username='smoke_tf') AND used_at IS NULL")[0]
+        stored = " ".join(str(tuple(x)) for x in db.get_connection().execute("SELECT * FROM backup_codes").fetchall())
+        check("2FA: รหัสสำรองเก็บใน DB เป็น hash เท่านั้น (ไม่มีรหัสจริง) และมี 8 ชุดที่ยังไม่ใช้",
+              raw_rows == 8 and not any(x.replace("-", "") in stored for x in codes))
+
+        # --- ล็อกอิน 2 ขั้น ---
+        c2, l1 = login_pw("smoke_tf", NEWPW)
+        b1 = l1.json()
+        check("2FA: ล็อกอินรหัสผ่านถูก -> ขอรหัสยืนยัน (mfa_required) ยังไม่มี cookie/session และยังเรียก API ไม่ได้",
+              l1.status_code == 200 and b1.get("mfa_required") is True and "mfa_token" in b1 and "user" not in b1
+              and "set-cookie" not in l1.headers and c2.get(f"{api}/incidents").status_code == 401)
+        wrong = c2.post(f"{api}/auth/login/2fa", json={"mfa_token": b1["mfa_token"], "code": "123456"})
+        good_code = code_for("smoke_tf", secret)
+        ok = c2.post(f"{api}/auth/login/2fa", json={"mfa_token": b1["mfa_token"], "code": good_code})
+        cookie = ok.headers.get("set-cookie", "").lower()
+        check("2FA: รหัสผิด = 401 / รหัสถูก = เข้าระบบได้ ตั้ง cookie HttpOnly+SameSite=Strict และใช้ API ได้",
+              wrong.status_code == 401 and ok.status_code == 200 and "httponly" in cookie and "samesite=strict" in cookie
+              and ok.json()["user"]["username"] == "smoke_tf" and c2.get(f"{api}/incidents").status_code == 200)
+        # ใช้รหัสเดิมซ้ำ (replay) ต้องไม่ผ่าน และ mfa_token ที่ใช้แล้วใช้ซ้ำไม่ได้
+        c3, l2 = login_pw("smoke_tf", NEWPW)
+        replay = c3.post(f"{api}/auth/login/2fa", json={"mfa_token": l2.json()["mfa_token"], "code": good_code})
+        reuse_token = c3.post(f"{api}/auth/login/2fa", json={"mfa_token": b1["mfa_token"], "code": code_for("smoke_tf", secret)})
+        check("2FA: ใช้รหัสซ้ำช่วงเวลาเดิมไม่ได้ (กัน replay) และ mfa_token ที่ใช้แล้วใช้ซ้ำไม่ได้",
+              replay.status_code == 401 and reuse_token.status_code == 401, f"{replay.status_code}/{reuse_token.status_code}")
+        none_tok = TestClient(app_main.app).post(f"{api}/auth/login/2fa", json={"mfa_token": "nope", "code": "123456"})
+        c4, l3 = login_pw("smoke_tf", NEWPW)
+        set_db("UPDATE mfa_pending SET created_epoch = created_epoch - ?", (auth_mod.MFA_PENDING_SECONDS + 5,))
+        expired = c4.post(f"{api}/auth/login/2fa", json={"mfa_token": l3.json()["mfa_token"], "code": code_for("smoke_tf", secret)})
+        check("2FA: mfa_token มั่ว/หมดอายุ (5 นาที) = 401 ต้องกรอกรหัสผ่านใหม่", none_tok.status_code == 401 and expired.status_code == 401)
+
+        # --- รหัสสำรอง: ใช้ได้ครั้งเดียว ไม่สนตัวพิมพ์/ขีด ---
+        c5, l4 = login_pw("smoke_tf", NEWPW)
+        use1 = c5.post(f"{api}/auth/login/2fa", json={"mfa_token": l4.json()["mfa_token"], "code": codes[0].lower().replace("-", " ")})
+        c6, l5 = login_pw("smoke_tf", NEWPW)
+        use2 = c6.post(f"{api}/auth/login/2fa", json={"mfa_token": l5.json()["mfa_token"], "code": codes[0]})
+        left = get_db("SELECT COUNT(*) FROM backup_codes WHERE user_id = (SELECT id FROM users WHERE username='smoke_tf') AND used_at IS NULL")[0]
+        check("2FA: รหัสสำรองใช้เข้าระบบได้ครั้งเดียว (ใช้ซ้ำ = 401) เหลือ 7 ชุด", use1.status_code == 200 and use2.status_code == 401 and left == 7,
+              f"{use1.status_code}/{use2.status_code}/{left}")
+
+        # --- ใส่รหัส 2FA ผิดครบกำหนด = ล็อกบัญชี (เดารหัส 6 หลักไม่ได้) ---
+        c7, l6 = login_pw("smoke_tf", NEWPW)
+        tok = l6.json()["mfa_token"]
+        wrongs = [c7.post(f"{api}/auth/login/2fa", json={"mfa_token": tok, "code": "000001"}).status_code for _ in range(auth_mod.MAX_FAILED_LOGINS)]
+        _, locked = login_pw("smoke_tf", NEWPW)
+        uid = get_db("SELECT id FROM users WHERE username='smoke_tf'")[0]
+        client.post(f"{api}/admin/users/{uid}/unlock")
+        _, unlocked = login_pw("smoke_tf", NEWPW)
+        check("2FA: รหัสผิดครบกำหนดแล้วบัญชีถูกล็อก (ล็อกอินใหม่ได้ 429) Admin ปลดล็อกแล้วเข้าได้",
+              wrongs == [401] * auth_mod.MAX_FAILED_LOGINS and locked.status_code == 429 and unlocked.status_code == 200
+              and unlocked.json().get("mfa_required") is True, f"{wrongs} {locked.status_code} {unlocked.status_code}")
+
+        # --- ข้อมูลลับต้องไม่หลุด ---
+        leak_src = client.get(f"{api}/admin/users").text + c2.get(f"{api}/auth/me").text + client.get(f"{api}/admin/audit-log?limit=500").text
+        check("2FA: secret / รหัสสำรอง / mfa_token ไม่หลุดใน /admin/users /auth/me และ Audit Log",
+              secret not in leak_src and "totp_secret" not in leak_src and not any(x in leak_src for x in codes) and b1["mfa_token"] not in leak_src)
+
+        # --- Admin รีเซ็ต 2FA ---
+        sess, _ = login_pw("smoke_tf", NEWPW)    # ยังไม่ผ่านขั้นที่ 2 (ไม่มี session) ใช้ session เก่าของ c2 แทน
+        mgr_try = c2.post(f"{api}/admin/users/{uid}/reset-2fa").status_code      # Manager ไม่มีสิทธิ์
+        admin_id = get_db("SELECT id FROM users WHERE username='smoke_admin'")[0]
+        self_reset = client.post(f"{api}/admin/users/{admin_id}/reset-2fa").status_code
+        rs = client.post(f"{api}/admin/users/{uid}/reset-2fa")
+        after = c2.get(f"{api}/incidents").status_code
+        c8, l7 = login_pw("smoke_tf", NEWPW)
+        nf = client.post(f"{api}/admin/users/99999/reset-2fa").status_code
+        left0 = get_db("SELECT COUNT(*) FROM backup_codes WHERE user_id = ?", (uid,))[0]
+        check("2FA: Admin รีเซ็ต 2FA ให้คนอื่นได้ (ล้าง secret+รหัสสำรอง เตะ session เดิม ล็อกอินครั้งหน้าไม่ถามรหัสแต่ถูกบังคับตั้งใหม่) / ตัวเองรีเซ็ตไม่ได้ / Manager ไม่มีสิทธิ์ / ไม่พบบัญชี 404",
+              rs.status_code == 200 and rs.json()["user"]["totp_enabled"] is False and mgr_try == 403 and self_reset == 400
+              and after == 401 and "mfa_required" not in l7.json() and c8.get(f"{api}/incidents").status_code == 403
+              and left0 == 0 and nf == 404, f"{rs.status_code} {mgr_try} {self_reset} {after} {nf} {left0}")
+        su2 = c8.post(f"{api}/auth/2fa/setup").json()
+        c8.post(f"{api}/auth/2fa/confirm", json={"code": code_for("smoke_tf", su2["secret"])})
+        check("2FA: หลังรีเซ็ตตั้งค่าใหม่ได้ (secret ใหม่ไม่ซ้ำเดิม) แล้วใช้งานได้", su2["secret"] != secret and c8.get(f"{api}/incidents").status_code == 200)
+
+        # --- สคริปต์ create_admin --reset-2fa และปิดการบังคับด้วย SOC_REQUIRE_2FA=0 ---
+        cli_ok = auth_mod.reset_2fa_cli("smoke_tf")
+        cli_no = auth_mod.reset_2fa_cli("nobody_here")
+        enabled_after = get_db("SELECT totp_enabled FROM users WHERE username='smoke_tf'")[0]
+        auth_mod.REQUIRE_2FA = False
+        c9, l9 = login_pw("smoke_tf", NEWPW)
+        no_force = c9.get(f"{api}/incidents").status_code
+        auth_mod.REQUIRE_2FA = True
+        check("2FA: create_admin --reset-2fa ล้างได้ (บัญชีที่ไม่มีคืน False) และตั้ง SOC_REQUIRE_2FA=0 แล้วบัญชีที่ไม่มี 2FA ใช้งานได้โดยไม่ถูกบังคับ",
+              cli_ok is True and cli_no is False and enabled_after == 0 and no_force == 200)
+
+        # --- Audit ---
+        acts = {r["action"] for r in client.get(f"{api}/admin/audit-log?limit=500").json()["items"]}
+        need = {"login_password_ok", "login_2fa_failed", "login_backup_code", "login_locked", "twofa_enabled", "twofa_reset", "twofa_reset_cli"}
+        check("Audit log: จดการเปิด 2FA / รหัส 2FA ผิด / ใช้รหัสสำรอง / รีเซ็ต 2FA ครบ", need <= acts, f"ขาด: {sorted(need - acts)}")
+    finally:
+        auth_mod.REQUIRE_2FA = saved_require
+        set_db("UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE username = 'smoke_admin'")
+
+
 def main():
     try:
         from fastapi.testclient import TestClient
@@ -409,12 +568,14 @@ def main():
     # --- API ---
     # ทุก endpoint ต้องล็อกอินก่อน: สร้าง Admin ชั่วคราว (อยู่ใน DB ชั่วคราว) แล้วให้ client ล็อกอินไว้ เทสที่เหลือใช้ client ตัวนี้
     from backend import auth as auth_mod
+    auth_mod.REQUIRE_2FA = False   # เทสเดิมทั้งหมดใช้บัญชีที่ไม่ได้ตั้ง 2FA twofa_tests() เปิดการบังคับเองชั่วคราวในช่วงของมัน
     admin_pw = "Smoke-admin-pass-123"
     auth_mod.create_user("smoke_admin", "Smoke Admin", "admin", admin_pw, must_change=False)
     client = TestClient(app_main.app)
     check("ล็อกอิน: Admin ชั่วคราวของเทสล็อกอินได้",
           client.post("/api/v1/auth/login", json={"username": "smoke_admin", "password": admin_pw}).status_code == 200)
     auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw)
+    twofa_tests(TestClient, app_main, db, auth_mod, client)
     res = client.post("/api/v1/parse-and-validate", json={
         "raw_log": "Incident ID: DTGO-INC-900010\nPolicyname: Use of credential dumpers\nSeverity: High\n"
                    "Hostname: AD1.dtgsiam.local\nUsername: svc\nDetected Time: 2026-09-30 11:00:00"})
@@ -1264,6 +1425,15 @@ def main():
               all(f'id="{i}"' in html for i in ("adminModal", "adminUsersBody", "adminAuditBody", "adminNewUsername", "adminNewRole", "adminTempBox"))
               and all(p in admin_js for p in ("/admin/users", "/admin/audit-log", "reset-password", "unlock", "function adminCreateUser"))
               and admin_js.count("escapeHtml(") >= 15 and "hasPerm('manage_users')" in admin_js + auth_js)
+        check("หน้าเว็บ 2FA: ล็อกอินขั้นที่ 2 (loginStep1/2 + loginCode) + หน้าต่างตั้งค่า (QR/รหัสตั้งค่า/รหัสสำรอง) ต่อกับ /auth/login/2fa /auth/2fa/setup /auth/2fa/confirm",
+              all(f'id="{i}"' in html for i in ("loginStep1", "loginStep2", "loginCode", "loginBtn2", "twofaModal", "tfQr", "tfNoQr", "tfSecret",
+                                                  "tfCode", "tfConfirmBtn", "tfBackupBox", "tfBackupList", "tfError"))
+              and all(p in auth_js for p in ("/auth/login/2fa", "/auth/2fa/setup", "/auth/2fa/confirm", "mfa_required", "must_setup_2fa",
+                                              "function submitLogin2fa", "function openTwofaSetup", "function submitTwofaConfirm", "function twofaDone"))
+              and "img.src = data.qr" in auth_js and "escapeHtml(c)" in auth_js and "window.mfaToken" in auth_js)
+        check("หน้าเว็บ 2FA: ถูกบังคับตั้ง 2FA แล้วปิดหน้าต่างไม่ได้ (ไม่มีปุ่มปิด/Cancel ใน twofaModal) และ Admin มีปุ่มรีเซ็ต 2FA ต่อบัญชี + ชื่อไทยของเหตุการณ์ใน Audit",
+              "closeTwofa" not in html + auth_js and "onclick=\"twofaDone()\"" in html
+              and "adminReset2fa" in admin_js and "/reset-2fa" in admin_js and all(a in admin_js for a in ("twofa_enabled", "login_2fa_failed", "twofa_reset")))
         _role_opts = set(re.findall(r'<option value="(\w+)"', html.split('id="adminNewRole"')[1].split("</select>")[0]))
         check("หน้าเว็บ: ตัวเลือก role ตอนสร้างบัญชีตรงกับ role ที่ backend มี", _role_opts == set(auth_mod.ROLES), f"{_role_opts}")
         # สคริปต์/สไตล์จากภายนอกอนุญาตเฉพาะ CDN ที่ใช้อยู่ (กันมีคนเพิ่มสคริปต์จากโดเมนแปลกปลอมเข้ามา)
