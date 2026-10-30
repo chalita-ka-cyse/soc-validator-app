@@ -21,7 +21,12 @@
   9. ระบบล็อกอิน (ฟังก์ชัน auth_tests): ทุก endpoint ต้องได้ 401 ถ้าไม่ล็อกอิน, สิทธิ์ตาม role (Viewer/Analyst/Manager/Admin), ล็อกบัญชีเมื่อรหัสผิดซ้ำ + ปลดล็อก,
      เปลี่ยน/รีเซ็ตรหัสผ่าน (เตะ session เดิม, รหัสชั่วคราวต้องเปลี่ยนก่อนใช้), กติกากันพลาด (Admin คนสุดท้าย, แก้ตัวเองไม่ได้), session หมดอายุเมื่อไม่ใช้งาน,
      /system-status ไม่ต่ออายุ session, CSRF (Origin), cookie HttpOnly/SameSite, Audit Log (ไม่มีรหัสผ่านหลุด) และหน้าล็อกอิน/จัดการบัญชีฝั่งหน้าเว็บ
-     (เทสอื่นทั้งหมดใช้ client ที่ล็อกอินเป็น Admin ชั่วคราวใน DB ชั่วคราว)
+     (เทสอื่นทั้งหมดใช้ client ที่ล็อกอินเป็น Admin ชั่วคราวใน DB ชั่วคราว) + เช็กซ้ำว่าทุกเส้นทางจริงใต้ /api/v1 (ไล่จาก app.routes) ต้องล็อกอิน เว้นชุดสาธารณะ 4 เส้น
+ 10. 2FA Google Authenticator (ฟังก์ชัน twofa_tests): TOTP เทียบค่าอ้างอิง RFC 6238, ล็อกอิน 2 ขั้น, รหัสช่วงเดิมใช้ซ้ำไม่ได้, รหัสสำรอง, ตั้งค่า 2FA, Admin รีเซ็ต 2FA
+ 11. อัปโหลดไฟล์: PDF มีรหัสผ่าน -> 400 ข้อความไทย (ทดสอบกับ OCR ตัวจริง), error ไม่คาดคิด -> 500 เป็น JSON
+ 12. ปลดธงรอตรวจสอบหลาย Ticket (review-clear/bulk), ต้นทุน AI สะสม (ai_cost_usd), โหมดพรีเซนต์ Executive (data-slide), ตัวกรอง History ตามประเภทธง
+
+ถ้าคอนโซลเป็นแบบ cp874 (Windows ไทย) ไฟล์นี้บังคับ stdout เป็น UTF-8 เองแล้ว ไม่ต้องตั้ง PYTHONUTF8
 
 รันที่โฟลเดอร์โปรเจกต์ (ข้าง main.py):   python smoke_test.py
 ผ่านหมดจะขึ้น ✅ ทุกบรรทัด ถ้ามี ❌ แปลว่าไฟล์บางตัวไม่ตรงเวอร์ชันกัน
@@ -35,6 +40,13 @@ import types
 import tempfile
 import sqlite3
 import asyncio
+
+# คอนโซล Windows ไทย (cp874) พิมพ์ emoji ✅/❌ ไม่ได้ ทำให้เทสล้มตั้งแต่ import ทั้งที่โค้ดไม่ผิด จึงบังคับ UTF-8
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
@@ -128,6 +140,23 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
     not401 = [f"{m.upper()} {p}={getattr(anon, m)(api + p).status_code}" for m, p in probes
               if getattr(anon, m)(api + p).status_code != 401]
     check("ล็อกอิน: ยังไม่ล็อกอิน -> ทุก endpoint ข้อมูล/แก้ไข/จัดการบัญชีตอบ 401", not not401, "; ".join(not401))
+    # รายการ probes ข้างบนเขียนมือ เพิ่ม endpoint ใหม่แล้วลืมใส่ได้ จึงไล่จากเส้นทางจริงของแอปซ้ำอีกรอบ
+    # (เส้นทางที่เป็นสาธารณะโดยตั้งใจมีแค่ชุดนี้ ที่เหลือใต้ /api/v1 ต้องตอบ 401 ถ้ายังไม่ล็อกอิน)
+    public_ok = {("POST", "/auth/login"), ("POST", "/auth/login/2fa"), ("POST", "/auth/logout"), ("GET", "/auth/status")}
+    unguarded = []
+    for route in app_main.app.routes:
+        rpath = getattr(route, "path", "")
+        if not rpath.startswith(api + "/"):
+            continue
+        short = rpath[len(api):]
+        for m in sorted(getattr(route, "methods", None) or []):
+            if m in ("HEAD", "OPTIONS") or (m, short) in public_ok:
+                continue
+            url = re.sub(r"\{[^}]+\}", "x", rpath)
+            code = anon.request(m, url).status_code
+            if code != 401:
+                unguarded.append(f"{m} {short}={code}")
+    check("ล็อกอิน: ทุกเส้นทางจริงใต้ /api/v1 (ไล่จาก app.routes) นอกจากชุดสาธารณะ ตอบ 401 เมื่อไม่ล็อกอิน", not unguarded, "; ".join(unguarded))
     check("ล็อกอิน: /auth/status เป็นสาธารณะและบอกว่ามีบัญชีแล้ว", anon.get(f"{api}/auth/status").json() == {"has_users": True})
 
     # --- ล็อกอินผิด / ถูก + cookie ---
@@ -590,6 +619,14 @@ def main():
     up_bad = client.post("/api/v1/upload-file", files={"file": ("broken.pdf", b"%SMOKE-BROKEN", "application/pdf")})
     check("upload-file: อ่านไฟล์ล้มแบบไม่คาดคิด -> 500 แต่ตอบเป็น JSON มี detail 'อ่านไฟล์ไม่สำเร็จ'",
           up_bad.status_code == 500 and "อ่านไฟล์ไม่สำเร็จ" in (up_bad.json().get("detail") or ""), f"{up_bad.status_code} {up_bad.text[:80]}")
+    bad_types = {n: client.post("/api/v1/upload-file", files={"file": (n, b"x", "application/octet-stream")}).status_code
+                 for n in ("virus.exe", "page.html", "data.csv", "noext", "pic.webp")}
+    check("upload-file: จำกัดชนิดไฟล์ (รับ pdf/png/jpg/jpeg/json/txt) ชนิดอื่นและไฟล์ไม่มีนามสกุล -> 400",
+          all(c == 400 for c in bad_types.values()), str(bad_types))
+    ok_types = {n: client.post("/api/v1/upload-file", files={"file": (n, b"Incident ID: DTGO-INC-900600", "application/octet-stream")}).status_code
+                for n in ("a.txt", "b.JSON", "c.pdf", "d.PNG", "e.jpg", "f.jpeg")}
+    check("upload-file: ชนิดที่อนุญาตทั้ง 6 แบบ (ไม่สนตัวพิมพ์ใหญ่เล็ก) ผ่านด่านตรวจชนิดไฟล์ (ไม่ตอบ 400 เรื่องชนิด)",
+          all(c != 400 for c in ok_types.values()), str(ok_types))
     _orig_pl = app_main.process_log_analysis
     async def _boom(*a, **k):
         raise RuntimeError("จำลองวิเคราะห์ล้ม")
@@ -1307,6 +1344,10 @@ def main():
         _owner_text = loop.run_until_complete(_real_ocr.extract_text_from_file(_pdf_owner, "owner.pdf"))
         check("OCR: PDF ที่ต้องใส่รหัสผ่าน -> PdfPasswordError ชัดเจน, PDF ที่ล็อกแค่เจ้าของ (เปิดอ่านได้) -> อ่านข้อความได้ตามปกติ",
               _locked_ok and "DTGO-INC-900500" in _owner_text, f"locked_ok={_locked_ok} text={_owner_text[:30]!r}")
+        _txt_utf8 = loop.run_until_complete(_real_ocr.extract_text_from_file("Hostname: เซิร์ฟเวอร์-01".encode("utf-8-sig"), "a.TXT"))
+        _txt_cp874 = loop.run_until_complete(_real_ocr.extract_text_from_file("ผู้ใช้ admin".encode("cp874"), "b.json"))
+        check("OCR: ไฟล์ .txt/.json อ่านเป็นข้อความได้ (UTF-8 มี BOM และ cp874 ของ Windows ไทย) ไม่ผ่าน OCR",
+              _txt_utf8 == "Hostname: เซิร์ฟเวอร์-01" and _txt_cp874 == "ผู้ใช้ admin", f"{_txt_utf8!r} / {_txt_cp874!r}")
         theme_css = open(os.path.join(fe, "css", "theme.css"), encoding="utf-8").read()
         check("Dashboard: Summary เต็มความกว้างแล้ว Recommended ต่อด้านล่าง, การ์ด 5 สี (ขาว=ดำในธีมสว่าง), กล่องข้อความขยายตามเนื้อหา",
               html.count('lg:col-span-12 cyber-panel p-5 rounded-xl') >= 2 and "white:" in dn and "dash-card-white" in theme_css

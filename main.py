@@ -139,11 +139,18 @@ async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.requ
     
     return result
 
-# รับไฟล์ PDF/รูป ดึงข้อความด้วย OCR แล้ววิเคราะห์ต่อเหมือน parse-and-validate
+ALLOWED_UPLOAD_EXTS = {"pdf", "png", "jpg", "jpeg", "json", "txt"}  # ชนิดไฟล์ที่อัปโหลดได้
+
+# รับไฟล์ PDF/รูป/json/txt ดึงข้อความ (รูปใช้ OCR) แล้ววิเคราะห์ต่อเหมือน parse-and-validate
 @app.post("/api/v1/upload-file")
 async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None),
                       user: dict = Depends(auth.require("analyze"))):
     _t0 = time.perf_counter()
+    # รับเฉพาะชนิดไฟล์ที่ระบบอ่านได้ (ไม่จำกัดขนาด ตามที่เจ้าของเลือก) ตรวจจากนามสกุล
+    fname = (file.filename or "").strip()
+    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+    if ext not in ALLOWED_UPLOAD_EXTS:
+        raise HTTPException(status_code=400, detail="รองรับเฉพาะไฟล์ .pdf .png .jpg .jpeg .json .txt เท่านั้น")
     contents = await file.read()
     try:
         extracted_text = await extract_text_from_file(contents, file.filename)
@@ -154,7 +161,7 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"อ่านไฟล์ไม่สำเร็จ: {type(e).__name__}: {str(e)[:150]}")
     print(f"[timing] {file.filename}: อ่านไฟล์/OCR {time.perf_counter() - _t0:.1f}s")
-    is_image = file.filename.lower().rsplit(".", 1)[-1] in ("png", "jpg", "jpeg", "webp")
+    is_image = ext in ("png", "jpg", "jpeg")
     payload = LogPayload(raw_log=extracted_text, manual_incident_id=manual_incident_id, from_image=is_image)
     # 🎯 ใส่ await เพิ่มตรงนี้ครับ
     _t1 = time.perf_counter()

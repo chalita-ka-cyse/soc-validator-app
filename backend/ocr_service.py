@@ -152,6 +152,17 @@ async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
                 )) + "\n"
         extracted_text = "".join(p for p in parts if p)
 
+    elif file_ext in ["txt", "json"]:
+        # ไฟล์ข้อความ: ไม่ต้อง OCR ถอดรหัส UTF-8 (รองรับ BOM) ถ้าไม่ได้ลองไทย Windows (cp874) สุดท้ายแทนตัวอักษรที่อ่านไม่ได้
+        for enc in ("utf-8-sig", "cp874"):
+            try:
+                extracted_text = file_bytes.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            extracted_text = file_bytes.decode("utf-8", errors="replace")
+
     elif file_ext in ["png", "jpg", "jpeg", "webp"]:
         img = Image.open(io.BytesIO(file_bytes))
         processed_img, scale = preprocess_screenshot(img)
