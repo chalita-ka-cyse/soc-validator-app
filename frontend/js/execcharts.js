@@ -249,6 +249,8 @@ const execValueLabelsPlugin = {
                 if (spec.mode === 'stack-h') put(String(total), edge.x + 6, edge.y, outside, 'left');
                 if (spec.mode === 'stack-v' && spec.top && spec.top[i]) put(spec.top[i], edge.x, edge.y - 6, outside, 'center', 'bottom');
                 if (spec.mode === 'peak') {
+                    // ส่งออกรายงาน (execForceValues): ใส่ยอดทุกวัน เพราะบนกระดาษเลื่อนเมาส์ดูไม่ได้ (หน้าเว็บยังติดป้ายเฉพาะวันสูงสุด)
+                    if (execForceValues) { put(String(total), edge.x, edge.y - 4, outside, 'center', 'bottom'); continue; }
                     if (!peaks.length || total > peaks[0].total) peaks = [{ total, x: edge.x, y: edge.y }];
                     else if (total === peaks[0].total) peaks.push({ total, x: edge.x, y: edge.y });
                 }
@@ -631,41 +633,4 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     if (document.getElementById('execMonthSelect').value !== ym) return;  // ผู้ใช้เปลี่ยนเดือนระหว่างรอ
     execNotes = monthNotes;
     execRenderNotesBox(false);
-}
-
-// ---------- ส่งออก PDF (A4 แนวนอน) ----------
-// พิมพ์เป็นธีมสว่างเสมอ (ประหยัดหมึก อ่านง่ายบนกระดาษ) สลับธีมชั่วคราวแล้วคืนค่าเดิมเมื่อเสร็จ
-function execExportPdf() {
-    const el = document.getElementById('execChartsView');
-    if (!el || typeof html2pdf !== 'function') {
-        alert('ส่งออก PDF ไม่ได้: ยังไม่มีมุมมองกราฟ หรือโหลดไลบรารี PDF ไม่สำเร็จ (ต้องมีอินเทอร์เน็ต)');
-        return;
-    }
-    const ym = document.getElementById('execMonthSelect').value;
-    const root = document.documentElement;
-    const wasLight = root.classList.contains('light');
-    const pdfHead = document.createElement('div');   // หัวกระดาษชั่วคราว (การ์ดหัวหน้าเว็บอยู่นอกพื้นที่ที่ส่งออก)
-    pdfHead.className = 'cyber-panel p-5 rounded-xl border border-slate-700 flex justify-between items-center gap-4';
-    pdfHead.innerHTML = `<h3 class="font-bold text-lg text-slate-100">SOC Executive Summary · ${escapeHtml(execMonthLabel(ym))}</h3><div class="text-xs text-slate-400 font-mono">DTGO Group Confidential</div>`;
-    el.insertBefore(pdfHead, el.firstChild);
-    execForceValues = true;   // PDF แสดงตัวเลขบนกราฟเสมอ
-    if (!wasLight) root.classList.add('light');
-    root.classList.add('pdf-export');   // ซ่อนไอคอน (html2canvas วาดหน้ากากไม่ได้)
-    execDrawAllCharts();
-    const restore = () => {
-        pdfHead.remove();
-        execForceValues = false;
-        if (!wasLight) root.classList.remove('light');
-        root.classList.remove('pdf-export');
-        execDrawAllCharts();
-    };
-    const opt = {
-        margin: 8,
-        filename: `DTGO_Executive_Report_${ym}.pdf`,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, logging: false, backgroundColor: '#ffffff' },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
-        pagebreak: { mode: ['avoid-all', 'css'] }
-    };
-    html2pdf().set(opt).from(el).save().then(restore, restore);
 }

@@ -5,6 +5,7 @@
 let trendChartInstance = null;
 let severityChartInstance = null;
 let topPoliciesChartInstance = null;
+let dashReportData = null;   // ตัวเลขของช่วงที่แสดงอยู่ ใช้ทำรายงาน PDF (reportpdf.js) null = ไม่มีข้อมูล
 
 // โหลด Ticket ทั้งหมดมาคำนวณตัวเลขและวาดกราฟของ Tab Dashboard
 async function loadInternalDashboardData() {
@@ -29,6 +30,7 @@ async function loadInternalDashboardData() {
         });
 
         const total = items.length;
+        dashReportData = null;
         if (total === 0) {
             document.getElementById('execSummaryText').innerText = "ไม่พบข้อมูล Incident ในช่วงเวลาที่เลือกสำหรับการวิเคราะห์ภาพรวม";
             dashNotesReset();   // ซ่อนปุ่มแก้ไขข้อความ (ไม่มีข้อมูลในช่วงนี้)
@@ -62,6 +64,12 @@ async function loadInternalDashboardData() {
         const aiCostUsd = aiTracked.reduce((s, x) => s + (Number(x.ai_cost_usd) || 0), 0);
 
         updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved, aiCostUsd, aiTracked.length);
+        dashReportData = {
+            start: startDateVal || '', end: endDateVal || '', total, tp, fp, tpPct, fpPct,
+            sev: { critical: criticalCnt, high: highCnt, medium: mediumCnt, low: lowCnt },
+            needReview: items.filter(x => x.needs_review).length,
+            users: [], hosts: []   // เติมใน renderTopTargetedAssets
+        };
 
         // คำนวณ % Severity
         const critPct = total > 0 ? ((criticalCnt / total) * 100).toFixed(1) : 0;
@@ -543,6 +551,7 @@ function renderTopTargetedAssets(items) {
         }
     });
     const sortedHosts = Object.entries(hostCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    if (dashReportData) Object.assign(dashReportData, { users: sortedUsers, hosts: sortedHosts });
 
     if (topHostsList) {
         if (sortedHosts.length === 0) {

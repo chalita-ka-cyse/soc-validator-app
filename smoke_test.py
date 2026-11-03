@@ -1415,7 +1415,15 @@ def main():
         check("Tab 4: มีมุมมองกราฟ (execcharts.js โหลดหลัง executive.js + ปุ่มส่งออก PDF + executive.js รวมกราฟและรายละเอียดเป็นหน้าเดียว ไม่มีปุ่มสลับมุมมอง)",
               "js/execcharts.js" in html and html.index("js/executive.js") < html.index("js/execcharts.js")
               and 'id="execPdfBtn"' in html and "execViewBtnCharts" not in html
-              and "execRenderChartsView" in exe and "execView" not in exe and "function execExportPdf" in xc and "html2pdf" in xc)
+              and "execRenderChartsView" in exe and "execView" not in exe and 'onclick="rpExportExecutive()"' in html)
+        # รายงาน PDF แบบทางการ (reportpdf.js): หน้าปก + ขึ้นหน้าใหม่ + หัวข้อเนื้อหา + เลขหน้า (ข้ามหน้าปก) ทั้ง Internal และ Executive
+        _rp = open(os.path.join(fe, "js", "reportpdf.js"), encoding="utf-8").read()
+        check("รายงาน PDF: Internal + Executive ใช้ reportpdf.js พิมพ์ผ่านเบราว์เซอร์ (หน้าปก, เนื้อหาเริ่มหน้า 2, หัว/ท้ายกระดาษ+เลขหน้าด้วย @page, A4 แนวตั้ง) และไม่เหลือ html2pdf",
+              all(f"function {f}" in _rp for f in ("rpExportInternal", "rpExportExecutive", "rpCover", "rpPrint", "rpBuildInternal", "rpBuildExecutive"))
+              and "@page :first" in _rp and "counter(pages)" in _rp and "size: A4 portrait" in _rp and "contentWindow.print()" in _rp
+              and "escapeHtml(doc.title)" in _rp and "html2pdf" not in html and "html2pdf(" not in _rp
+              and 'onclick="rpExportInternal()"' in html and "downloadCustomInternalReport" not in open(os.path.join(fe, "js", "ui.js"), encoding="utf-8").read()
+              and "function execExportPdf" not in xc and "let dashReportData" in charts)
         check("Tab 4 กราฟ: ครบ 6 กราฟ (canvas ใน HTML ตรงกับที่วาด) และไม่มี id ซ้ำ",
               all(f"'{i}'" in xc for i in ("execChartSeverity", "execChartDaily", "execChartEvents", "execChartStatus", "execChartHistory", "execChartSystems"))
               and "execDrawAllCharts" in xc)
@@ -1428,7 +1436,7 @@ def main():
               and "execCompareSelect" in xc and "h.status[d.key]" in xc and "EXEC_HISTORY_MONTHS" not in xc)
         check("Tab 4 กราฟ: มีตัวเลขบนกราฟ (ปลั๊กอิน execValueLabelsPlugin ลงทะเบียนทุกกราฟ) + ปุ่มเปิด/ปิด (execValuesBtn) และ PDF บังคับแสดงตัวเลข",
               "execValueLabelsPlugin" in xc and "plugins = (config.plugins || []).concat([execValueLabelsPlugin])" in xc
-              and 'id="execValuesBtn"' in html and "function execToggleValues" in xc and "execForceValues = true" in xc
+              and 'id="execValuesBtn"' in html and "function execToggleValues" in xc and "execForceValues = printing" in _rp
               and all(f"execLabelSpec.{i}" in xc or i == "execChartEvents" for i in ("execChartDaily", "execChartStatus", "execChartHistory"))
               and "execLabelSpec[canvasId]" in xc)
         check("Tab 4: % ปิดงานไม่ปัดขึ้นเป็น 100% ถ้ายังปิดไม่ครบ (execPctText ใช้ในส่วนกราฟ)",
@@ -1480,7 +1488,7 @@ def main():
         _js_order = re.findall(r'<script src="js/(\w+)\.js">', html)
         _css_order = re.findall(r'<link rel="stylesheet" href="css/(\w+)\.css">', html)
         _js_expect = ["config", "auth", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
-                      "executive", "execcharts", "execpresent", "ipcheck", "admin", "ui", "app"]
+                      "executive", "execcharts", "execpresent", "reportpdf", "ipcheck", "admin", "ui", "app"]
         _css_expect = ["style", "theme", "icons", "typography"]
         check("หน้าเว็บ: ลำดับโหลดสคริปต์ JS และ CSS ตรงกับ CLAUDE.md และไฟล์มีอยู่จริงทุกไฟล์",
               _js_order == _js_expect and _css_order == _css_expect
@@ -1524,7 +1532,7 @@ def main():
                    and not (re.search(r'integrity="sha(384|512)-[A-Za-z0-9+/=]{40,}"', t) and 'crossorigin="anonymous"' in t
                             and re.search(r'src="[^"]*[@/]v?\d+\.\d+\.\d+', t))]
         check("หน้าเว็บ: สคริปต์จาก CDN (ยกเว้น Tailwind ที่ทำ SRI ไม่ได้) ล็อกเวอร์ชัน + มี integrity + crossorigin",
-              len(_ext_scripts) >= 3 and not _no_sri, f"{_no_sri}")
+              len(_ext_scripts) >= 2 and not _no_sri, f"{_no_sri}")
         _bad_hosts = sorted({re.match(r"https?://([^/]+)", u).group(1) for u in _ext} - _cdn_ok)
         check("หน้าเว็บ: ทรัพยากรจากภายนอกมาจาก CDN ที่อนุญาตเท่านั้น (Tailwind / jsDelivr / cdnjs / Google Fonts)", not _bad_hosts, f"โดเมนนอกรายการ: {_bad_hosts}")
         _unpinned = [u for u in _ext if "fonts.g" not in u and not re.search(r"[@/]v?\d+\.\d+", u)]

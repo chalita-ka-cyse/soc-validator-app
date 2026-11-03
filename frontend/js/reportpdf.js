@@ -1,0 +1,657 @@
+// =========================================================
+// 📄 REPORT PDF MODULE (js/reportpdf.js) - รายงาน PDF แบบทางการ (A4 แนวตั้ง)
+// ใช้กับ 2 รายงาน: Internal (ปุ่ม Download Report ใน Tab Dashboard) และ Executive (ปุ่มส่งออก PDF ใน Tab Executive)
+// หน้า 1 = หน้าปก, หน้า 2 เป็นต้นไป = เนื้อหาเป็นหัวข้อมีเลขลำดับ + หัว/ท้ายกระดาษและเลขหน้า (ภาษาไทย ผ่าน @page ของ CSS)
+// วิธีทำ PDF: พิมพ์ผ่านเบราว์เซอร์ (หน้าต่างพิมพ์ -> Save as PDF) เพราะเบราว์เซอร์จัดวางภาษาไทยถูกต้อง ตัดหน้าดี และตัวอักษรคัดลอกได้
+//   (เดิมใช้ html2pdf ซึ่งวาดสระ/วรรณยุกต์ไทยเพี้ยน และหั่นภาพทั้งเอกสารเป็นหน้าทำให้เนื้อหาตก/ล้นขอบ จึงเลิกใช้ 3 พ.ย. 2026)
+// กราฟ: สลับเป็นธีมสว่างชั่วคราว วาดกราฟเดิมใหม่ แล้วแปลงเป็นรูป (ไม่สร้างกราฟซ้ำ) จากนั้นคืนธีมเดิม
+// =========================================================
+
+// ข้อความบนหน้าปก/หัวกระดาษ (แก้ที่นี่ที่เดียว)
+const RP_ORG = 'DTGO Group';
+const RP_UNIT_TH = 'ศูนย์ปฏิบัติการความปลอดภัยไซเบอร์';
+const RP_UNIT_EN = 'Security Operations Center (SOC)';
+const RP_CLASS_TH = 'เอกสารลับ สำหรับใช้ภายในบริษัทเท่านั้น ห้ามเผยแพร่ต่อบุคคลภายนอก';
+const RP_CLASS_EN = 'CONFIDENTIAL';
+const RP_TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+
+// สีของรายงาน = สีธีม Light ของแอป (css/theme.css) เพราะพิมพ์บนกระดาษขาว ส่วนแถบหัวหน้าปกใช้กรมท่าของธีม Dark
+// tone = ชื่อชุดสี ใช้ให้ตัวเลข/ข้อความเป็นสีเดียวกับในหน้าเว็บ: big = ตัวเลขใหญ่, small = ข้อความเล็ก (เหลืองเข้มขึ้นให้อ่านออกบนกระดาษ), line = เส้นขอบ
+const RP_TONES = {
+    neutral: { big: '#0c1d38', small: '#31466a', line: '#0c1d38' },
+    red:     { big: '#dc2626', small: '#dc2626', line: '#dc2626' },
+    orange:  { big: '#ea580c', small: '#ca4c0a', line: '#ea580c' },
+    yellow:  { big: '#f1a805', small: '#b07a04', line: '#f1a805' },
+    green:   { big: '#059669', small: '#04855d', line: '#059669' },
+    sky:     { big: '#0284c7', small: '#027ab8', line: '#0284c7' },
+    purple:  { big: '#7a70ba', small: '#6a5fb0', line: '#7a70ba' },
+    slate:   { big: '#51637f', small: '#51637f', line: '#94a3b8' }
+};
+const RP_SEV_TONE = { critical: 'red', high: 'orange', medium: 'yellow', low: 'green' };   // ตรงกับสี Severity ในหน้าเว็บ
+const RP_STATUS_TONE = { closed: 'green', in_progress: 'yellow', pending: 'slate' };      // ตรงกับป้ายสถานะในหน้าเว็บ
+
+let rpBusy = false;   // กันกดปุ่มซ้ำระหว่างสร้างรายงาน
+
+// ---------- ตัวช่วยทั่วไป ----------
+// วันที่ YYYY-MM-DD (หรือ Date) เป็นแบบไทย ค.ศ. เช่น "3 พฤศจิกายน 2026" (ทั้งแอปใช้ ค.ศ.)
+function rpThaiDate(v) {
+    const d = v instanceof Date ? v : null;
+    const m = d ? null : /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+    if (!d && !m) return String(v || '');
+    const y = d ? d.getFullYear() : +m[1], mo = d ? d.getMonth() : +m[2] - 1, day = d ? d.getDate() : +m[3];
+    return `${day} ${RP_TH_MONTHS[mo]} ${y}`;
+}
+
+// เดือน YYYY-MM เป็น "ตุลาคม 2026"
+function rpThaiMonth(ym) {
+    const [y, m] = ym.split('-');
+    return `${RP_TH_MONTHS[parseInt(m, 10) - 1] || m} ${y}`;
+}
+
+// วันนี้แบบ YYYY-MM-DD (เวลาเครื่อง) ใช้ในชื่อไฟล์/เลขที่เอกสาร
+function rpToday() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// ชื่อผู้จัดทำ (ผู้ใช้ที่ล็อกอินอยู่) ไม่ใส่ role ของระบบ (เจ้าของสั่ง)
+function rpPreparedBy() {
+    const u = window.AUTH_USER;
+    if (!u) return '—';
+    return u.display_name || u.username;
+}
+
+// เปอร์เซ็นต์ทศนิยม 1 ตำแหน่ง
+function rpPct(part, total) {
+    return total ? `${((part / total) * 100).toFixed(1)}%` : '0%';
+}
+
+// ข้อความเทียบเดือนก่อน เช่น "เดือนก่อน 120 (▲ 8%)"
+function rpDelta(cur, prev) {
+    if (!prev) return 'เดือนก่อนไม่มีข้อมูลเทียบ';
+    const diff = cur - prev;
+    if (diff === 0) return `เท่าเดือนก่อน (${prev})`;
+    return `เดือนก่อน ${prev} (${diff > 0 ? '▲' : '▼'} ${Math.round((Math.abs(diff) / prev) * 100)}%)`;
+}
+
+// แปลงกราฟ Chart.js เป็นรูป (หยุดแอนิเมชันแล้ววาดสถานะสุดท้ายก่อน ไม่งั้นได้ภาพกราฟที่ยังวาดไม่เสร็จ)
+// labels = ใส่ตัวเลขเพิ่มบนรูป (เฉพาะในรายงาน กราฟบนหน้าเว็บไม่เปลี่ยน): 'donut' = เส้นชี้ออกไปที่ "ชื่อ, จำนวน, %",
+//   'v' = ยอดรวมบนหัวแท่งแนวตั้ง, 'h' = ตัวเลขท้ายแท่งแนวนอน; ไม่ใส่ = รูปตามเดิม (กราฟ Executive ที่มีตัวเลขจาก execValueLabelsPlugin แล้ว)
+function rpChartImage(chart, labels) {
+    if (!chart || !chart.canvas || !chart.canvas.width) return '';
+    chart.stop();
+    chart.update('none');
+    if (!labels) return chart.toBase64Image('image/png', 1);
+
+    // ผืนผ้าใบใหม่ที่มีขอบเผื่อสำหรับตัวเลข วางรูปกราฟเดิมลงไป แล้ววาดต่อด้วยพิกัดเดียวกับ Chart.js (หน่วย px ของหน้าจอ)
+    const dpr = chart.currentDevicePixelRatio || 1;
+    const pad = labels === 'donut' ? { l: 190, r: 190, t: 24, b: 24 } : labels === 'h' ? { l: 0, r: 56, t: 0, b: 0 } : { l: 0, r: 0, t: 26, b: 0 };
+    const out = document.createElement('canvas');
+    out.width = chart.canvas.width + Math.round((pad.l + pad.r) * dpr);
+    out.height = chart.canvas.height + Math.round((pad.t + pad.b) * dpr);
+    const ctx = out.getContext('2d');
+    ctx.drawImage(chart.canvas, Math.round(pad.l * dpr), Math.round(pad.t * dpr));
+    ctx.scale(dpr, dpr);
+    ctx.translate(pad.l, pad.t);
+    ctx.font = 'bold 15px "Sarabun", sans-serif';
+    ctx.fillStyle = RP_TONES.neutral.big;
+    ctx.textBaseline = 'middle';
+    if (labels === 'donut') rpDrawDonutCallouts(chart, ctx);
+    else rpDrawBarValues(chart, ctx, labels === 'h');
+    return out.toDataURL('image/png');
+}
+
+// วงกลม: เส้นชี้จากขอบแต่ละชิ้นออกไปที่ป้าย "ชื่อ, จำนวน, %" (ชิ้นเล็กๆ ที่อยู่ติดกันถูกดันให้ป้ายไม่ทับกัน) + ยอดรวมกลางวง
+function rpDrawDonutCallouts(chart, ctx) {
+    const ds = chart.data.datasets[0];
+    const arcs = chart.getDatasetMeta(0).data;
+    const values = ds.data.map((v, i) => (chart.getDataVisibility(i) ? Number(v) || 0 : 0));
+    const total = values.reduce((a, b) => a + b, 0);
+    if (!total || !arcs.length) return;
+    const { x: cx, y: cy, outerRadius: r } = arcs[0];
+    const gap = 22;   // ระยะห่างขั้นต่ำระหว่างป้ายในแนวตั้ง
+    const pctText = v => { const p = (v / total) * 100; return p >= 10 || p === 0 ? `${Math.round(p)}%` : `${p.toFixed(1)}%`; };
+    const items = arcs.map((arc, i) => {
+        if (values[i] <= 0) return null;
+        const mid = (arc.startAngle + arc.endAngle) / 2;
+        const cos = Math.cos(mid), sin = Math.sin(mid);
+        return {
+            right: cos >= 0, color: Array.isArray(ds.backgroundColor) ? ds.backgroundColor[i] : ds.backgroundColor,
+            text: `${chart.data.labels[i]}, ${values[i]}, ${pctText(values[i])}`,
+            ax: cx + cos * r, ay: cy + sin * r,              // จุดบนขอบชิ้น
+            bx: cx + cos * (r + 14), y: cy + sin * (r + 14)  // จุดหักมุมของเส้น (y ถูกปรับไม่ให้ป้ายทับกัน)
+        };
+    }).filter(Boolean);
+    [true, false].forEach(side => {
+        const list = items.filter(it => it.right === side).sort((a, b) => a.y - b.y);
+        for (let k = 1; k < list.length; k++) list[k].y = Math.max(list[k].y, list[k - 1].y + gap);
+        const bottom = cy + r + 16;
+        for (let k = list.length - 1; k >= 0; k--) {   // ล้นด้านล่างให้ดันขึ้น
+            const limit = k === list.length - 1 ? bottom : list[k + 1].y - gap;
+            list[k].y = Math.min(list[k].y, limit);
+        }
+    });
+    items.forEach(it => {
+        const edgeX = cx + (it.right ? 1 : -1) * (r + 30);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(it.ax, it.ay);
+        ctx.lineTo(it.bx, it.y);
+        ctx.lineTo(edgeX, it.y);
+        ctx.stroke();
+        const w = ctx.measureText(it.text).width;
+        const sq = 10;
+        const sx = it.right ? edgeX + 5 : edgeX - 5 - w - sq - 5;   // สี่เหลี่ยมสีอยู่หน้าข้อความเสมอ
+        ctx.fillStyle = it.color;
+        ctx.fillRect(sx, it.y - sq / 2, sq, sq);
+        ctx.fillStyle = RP_TONES.neutral.big;
+        ctx.textAlign = 'left';
+        ctx.fillText(it.text, sx + sq + 5, it.y);
+    });
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 26px "Sarabun", sans-serif';
+    ctx.fillText(String(total), cx, cy - 8);
+    ctx.font = '14px "Sarabun", sans-serif';
+    ctx.fillStyle = RP_TONES.neutral.small;
+    ctx.fillText('Ticket', cx, cy + 16);
+}
+
+// กราฟแท่ง: ยอดรวมของแต่ละแท่ง (รวมทุกชุดที่ซ้อนกัน ไม่นับเส้น) ที่หัวแท่ง (แนวตั้ง) หรือท้ายแท่ง (แนวนอน)
+function rpDrawBarValues(chart, ctx, horizontal) {
+    const metas = chart.data.datasets.map((d, i) => chart.getDatasetMeta(i))
+        .filter((m, i) => m.type === 'bar' && chart.isDatasetVisible(i));
+    ctx.textAlign = horizontal ? 'left' : 'center';
+    ctx.textBaseline = horizontal ? 'middle' : 'bottom';
+    for (let i = 0; i < chart.data.labels.length; i++) {
+        let total = 0, edge = null;
+        metas.forEach(m => {
+            const v = Number(chart.data.datasets[m.index].data[i]) || 0;
+            const el = m.data[i];
+            if (!v || !el) return;
+            total += v;
+            if (!edge || (horizontal ? el.x > edge.x : el.y < edge.y)) edge = el;
+        });
+        if (!total || !edge) continue;
+        if (horizontal) ctx.fillText(String(total), edge.x + 6, edge.y);
+        else ctx.fillText(String(total), edge.x, edge.y - 4);
+    }
+}
+
+// ข้อความสีตาม tone (ใช้เป็นช่องตาราง { html } หรือแทรกใน HTML ก็ได้)
+function rpTone(tone, text, bold) {
+    return { html: `<span class="rp-t-${tone}"${bold ? ' style="font-weight:700"' : ''}>${escapeHtml(text)}</span>` };
+}
+
+// ชื่อระดับ Severity พร้อมจุดสีแบบเดียวกับกราฟ (key = critical / high / medium / low)
+function rpSevCell(key, text) {
+    return { html: `<span class="rp-dot" style="background:${EXEC_SEV_COLORS[key]}"></span>${rpTone(RP_SEV_TONE[key], text, true).html}` };
+}
+
+// ข้อความในสตริงของ CSS (content: "...") ต้องกันเครื่องหมายคำพูด/แบ็กสแลช
+function rpCssStr(s) {
+    return '"' + String(s || '').replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ') + '"';
+}
+
+// ---------- ชิ้นส่วนของเอกสาร ----------
+// สไตล์ของเอกสาร (เขียนเองทั้งหมด ไม่พึ่งคลาส Tailwind/ธีมของแอป เพราะพิมพ์เป็นพื้นขาวเสมอ)
+// @page: หน้าปก (:first) ไม่มีขอบกระดาษและหัว/ท้ายกระดาษ หน้าอื่นมีหัว/ท้ายกระดาษ + เลขหน้า (Chrome/Edge 131 ขึ้นไป)
+// ขนาดตัวอักษร: เนื้อหา 12pt / ตาราง 11pt / หัวข้อ 18pt (Sarabun 12pt ดูใกล้เคียง TH Sarabun 16pt)
+function rpStyle(doc) {
+    const box = 'font-family: "Sarabun", sans-serif; font-size: 9pt; color: #51637f;';
+    const tones = Object.entries(RP_TONES).map(([k, t]) =>
+        `.rp-t-${k}, .rp-table .rp-t-${k} { color: ${t.small}; } .rp-kpi.rp-t-${k} { border-top-color: ${t.line}; } .rp-kpi.rp-t-${k} .rp-kpi-value { color: ${t.big}; }`).join('\n        ');
+    return `<style>
+        @page {
+            size: A4 portrait; margin: 22mm 16mm 20mm 16mm;
+            @top-left { content: ${rpCssStr(doc.header)}; ${box} }
+            @top-right { content: ${rpCssStr(`ลับ · ${RP_CLASS_EN}`)}; ${box} color: #b91c1c; font-weight: 700; }
+            @bottom-left { content: ${rpCssStr(doc.footer)}; ${box} }
+            @bottom-right { content: "หน้า " counter(page) " / " counter(pages); ${box} }
+        }
+        @page :first {
+            margin: 0;
+            @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; }
+        }
+        html, body { margin: 0; padding: 0; background: #ffffff; }
+        body { font-family: 'Sarabun', sans-serif; color: #182c4d; font-size: 12pt; line-height: 1.5;
+               -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        * { box-sizing: border-box; }
+        .rp-cover { height: 296mm; display: flex; flex-direction: column; overflow: hidden; break-after: page; }
+        .rp-cover-band { background: linear-gradient(135deg, #0f1524 0%, #172033 60%, #1d2741 100%); color: #ffffff; padding: 14mm 20mm; display: flex; justify-content: space-between; align-items: center; }
+        .rp-cover-org { font-size: 18pt; font-weight: 700; }
+        .rp-cover-unit { font-size: 11pt; color: #c9d3e5; }
+        .rp-cover-tag { border: 1px solid #fca5a5; color: #fecaca; font-size: 10pt; font-weight: 700; padding: 1mm 3mm; border-radius: 1mm; letter-spacing: 0.08em; }
+        .rp-cover-accent { height: 2mm; background: linear-gradient(90deg, #0284c7 0%, #7a70ba 100%); }
+        .rp-cover-body { flex: 1; padding: 0 22mm; display: flex; flex-direction: column; justify-content: center; }
+        .rp-cover-kicker { font-size: 13pt; color: #027ab8; font-weight: 600; margin-bottom: 3mm; }
+        .rp-cover-title { font-size: 28pt; line-height: 1.35; font-weight: 700; color: #0c1d38; }
+        .rp-cover-en { font-size: 15pt; color: #475b7d; margin-top: 2mm; }
+        .rp-cover-period { margin-top: 9mm; display: inline-block; font-size: 16pt; font-weight: 600; color: #0c1d38; border-left: 1.5mm solid #0284c7; padding-left: 4mm; }
+        .rp-cover-meta { margin: 0 22mm 8mm; border-collapse: collapse; width: calc(100% - 44mm); font-size: 11.5pt; }
+        .rp-cover-meta td { padding: 2mm 3mm; border-bottom: 1px solid #d9e2ef; vertical-align: top; }
+        .rp-cover-meta td:first-child { width: 42%; color: #51637f; }
+        .rp-cover-meta td:last-child { color: #0c1d38; font-weight: 600; }
+        .rp-cover-class { margin: 0 22mm 16mm; border: 1.5px solid #b91c1c; color: #b91c1c; padding: 3mm 4mm; text-align: center; font-size: 11pt; }
+        .rp-cover-class b { display: block; font-size: 13pt; letter-spacing: 0.15em; }
+        .rp-sec { margin-bottom: 8mm; }
+        .rp-sec-head { display: flex; align-items: baseline; gap: 3mm; border-bottom: 0.6mm solid #0284c7; padding-bottom: 1.5mm; margin-bottom: 4mm; break-after: avoid; break-inside: avoid; }
+        .rp-sec-no { font-size: 18pt; font-weight: 700; color: #0284c7; }
+        .rp-sec-th { font-size: 18pt; font-weight: 700; color: #0c1d38; }
+        .rp-sec-en { font-size: 10pt; color: #7a70ba; margin-left: auto; }
+        .rp-sub { font-size: 13pt; font-weight: 700; color: #0c1d38; margin: 5mm 0 2mm; break-after: avoid; }
+        .rp-muted { color: #51637f; font-size: 10pt; }
+        .rp-avoid { break-inside: avoid; }
+        .rp-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+        .rp-kpi { border: 1px solid #d9e2ef; border-top: 1mm solid #0c1d38; padding: 2.5mm 3.5mm; background: #f8fafd; text-align: center; }
+        .rp-kpi-label { font-size: 10.5pt; color: #31466a; }
+        .rp-kpi-value { font-size: 20pt; font-weight: 700; color: #0c1d38; line-height: 1.3; }
+        .rp-kpi-sub { font-size: 10pt; color: #51637f; }
+        .rp-table { width: 100%; border-collapse: collapse; font-size: 11pt; table-layout: fixed; }
+        .rp-table th { background: #e4ebf6; color: #31466a; text-align: left; font-weight: 700; padding: 1.5mm 2mm; border: 1px solid #c3d0e3; }
+        .rp-table td { padding: 1.5mm 2mm; border: 1px solid #d9e2ef; vertical-align: top; overflow-wrap: anywhere; }
+        .rp-table tr { break-inside: avoid; }
+        .rp-table tbody tr:nth-child(even) td { background: #f8fafd; }
+        .rp-table .rp-num { text-align: right; font-variant-numeric: tabular-nums; }
+        .rp-fig { border: 1px solid #d9e2ef; padding: 3mm; margin-bottom: 4mm; break-inside: avoid; }
+        .rp-fig img { width: 100%; max-height: 110mm; object-fit: contain; display: block; }
+        .rp-fig img.rp-small { max-height: 80mm; }
+        .rp-fig-cap { font-size: 10pt; color: #51637f; margin-top: 2mm; }
+        .rp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+        .rp-summary td:first-child { width: 24%; color: #027ab8; font-weight: 700; }
+        .rp-urgent { color: #b91c1c !important; }
+        .rp-card { border: 1px solid #c3d0e3; background: #f8fafd; border-left: 1.5mm solid #0284c7; padding: 2.5mm 3.5mm; margin-bottom: 3mm; break-inside: avoid; }
+        .rp-card-title { font-weight: 700; color: #0c1d38; margin-bottom: 1mm; }
+        .rp-card-prop { margin-top: 2mm; padding-top: 2mm; border-top: 1px dashed #c3d0e3; }
+        .rp-card-prop b { color: #51637f; margin-right: 2mm; }
+        .rp-card .dash-em { font-weight: 700; color: #0284c7; }
+        .rp-notes { margin: 0; padding-left: 6mm; }
+        .rp-notes li { margin-bottom: 1.5mm; }
+        .rp-dot { display: inline-block; width: 3mm; height: 3mm; border-radius: 0.6mm; margin-right: 2mm; vertical-align: -0.3mm; }
+        .rp-tag { font-size: 9pt; color: #b07a04; border: 1px solid #f1a805; padding: 0 1.5mm; border-radius: 1mm; margin-left: 1mm; white-space: nowrap; }
+        ${tones}
+    </style>`;
+}
+
+// หน้าปก (ทุกค่าที่ส่งเข้ามาเป็นข้อความล้วน จะ escape ในนี้)
+function rpCover(c) {
+    const meta = [
+        ['เลขที่เอกสาร (Document No.)', c.docNo],
+        ['ช่วงเวลาที่รายงาน (Reporting Period)', c.period],
+        ['ขอบเขตข้อมูล (Scope)', c.scope],
+        ['จัดทำโดย (Prepared by)', rpPreparedBy()],
+        ['วันที่ออกรายงาน (Issue Date)', rpThaiDate(new Date())],
+        ['ระดับชั้นความลับ (Classification)', `${RP_CLASS_EN} (ลับ)`]
+    ].map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join('');
+    return `
+        <div class="rp-cover">
+            <div class="rp-cover-band">
+                <div><div class="rp-cover-org">${escapeHtml(RP_ORG)}</div><div class="rp-cover-unit">${escapeHtml(RP_UNIT_TH)} · ${escapeHtml(RP_UNIT_EN)}</div></div>
+                <div class="rp-cover-tag">${escapeHtml(RP_CLASS_EN)}</div>
+            </div>
+            <div class="rp-cover-accent"></div>
+            <div class="rp-cover-body">
+                <div class="rp-cover-kicker">${escapeHtml(c.kicker)}</div>
+                <div class="rp-cover-title">${escapeHtml(c.titleTh)}</div>
+                <div class="rp-cover-en">${escapeHtml(c.titleEn)}</div>
+                <div><span class="rp-cover-period">${escapeHtml(c.period)}</span></div>
+            </div>
+            <table class="rp-cover-meta">${meta}</table>
+            <div class="rp-cover-class"><b>${escapeHtml(RP_CLASS_EN)}</b>${escapeHtml(RP_CLASS_TH)}</div>
+        </div>`;
+}
+
+// หัวข้อเนื้อหา: เลขลำดับ + ชื่อไทย + ชื่ออังกฤษกำกับ (body เป็น HTML ที่ escape แล้ว)
+function rpSection(no, th, en, body) {
+    return `<div class="rp-sec">
+        <div class="rp-sec-head"><span class="rp-sec-no">${no}.</span><span class="rp-sec-th">${escapeHtml(th)}</span><span class="rp-sec-en">${escapeHtml(en)}</span></div>
+        ${body}</div>`;
+}
+
+// กล่องตัวเลขสำคัญ items = [{ label, value, sub, tone }] tone = สีตัวเลข/ขอบบน (ชื่อใน RP_TONES ตรงกับสีการ์ดในหน้าเว็บ)
+function rpKpis(items) {
+    return `<div class="rp-kpis rp-avoid">${items.map(k => `
+        <div class="rp-kpi rp-t-${k.tone || 'neutral'}"><div class="rp-kpi-label">${escapeHtml(k.label)}</div>
+        <div class="rp-kpi-value">${escapeHtml(k.value)}</div><div class="rp-kpi-sub">${escapeHtml(k.sub || '')}</div></div>`).join('')}</div>`;
+}
+
+// ตาราง: cols = [{ th, w (เช่น '30%'), num (ชิดขวา), tone (สีทั้งคอลัมน์ เช่น คอลัมน์ Critical/High) }]
+// rows = แถวของข้อความล้วน (escape ในนี้) หรือ { html } ที่ escape แล้ว
+function rpTable(cols, rows, emptyText) {
+    const cls = c => { const k = [c.num ? 'rp-num' : '', c.tone ? `rp-t-${c.tone}` : ''].filter(Boolean).join(' '); return k ? ` class="${k}"` : ''; };
+    const cell = (v, c) => `<td${cls(c)}>${v && v.html !== undefined ? v.html : escapeHtml(v)}</td>`;
+    const body = rows.length ? rows.map(r => `<tr>${r.map((v, i) => cell(v, cols[i])).join('')}</tr>`).join('')
+        : `<tr><td colspan="${cols.length}" class="rp-muted" style="text-align:center">${escapeHtml(emptyText || 'ไม่มีข้อมูล')}</td></tr>`;
+    return `<table class="rp-table">
+        <colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>
+        <thead><tr>${cols.map(c => `<th${cls(c)}>${escapeHtml(c.th)}</th>`).join('')}</tr></thead>
+        <tbody>${body}</tbody></table>`;
+}
+
+// รูปกราฟพร้อมคำบรรยาย (img = data URL จาก rpChartImage; ว่าง = ไม่มีข้อมูล)
+function rpFigure(img, caption, small) {
+    const pic = img ? `<img src="${img}"${small ? ' class="rp-small"' : ''}>` : '<div class="rp-muted" style="text-align:center;padding:8mm 0">ไม่มีข้อมูลสำหรับแสดงกราฟ</div>';
+    return `<div class="rp-fig">${pic}<div class="rp-fig-cap">${escapeHtml(caption)}</div></div>`;
+}
+
+// รายการหมายเหตุ (ข้อความล้วน)
+function rpNotes(lines) {
+    return `<ul class="rp-notes">${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`;
+}
+
+// ท้ายกระดาษ: หน่วยงาน · เลขที่เอกสาร · วันที่ออก
+function rpFooter(docNo) {
+    return `${RP_ORG} · เลขที่เอกสาร ${docNo} · ออกเมื่อ ${rpThaiDate(new Date())}`;
+}
+
+// ---------- พิมพ์ ----------
+// รอให้ฟอนต์ (รวมชุดตัวอักษรไทยของ Google Fonts) และรูปกราฟใน iframe โหลดเสร็จก่อนสั่งพิมพ์ ไม่งั้นอาจพิมพ์ด้วยฟอนต์สำรอง
+async function rpWaitReady(fdoc) {
+    const link = fdoc.querySelector('link[rel="stylesheet"]');
+    if (link && !link.sheet) await new Promise(r => { link.onload = link.onerror = r; setTimeout(r, 5000); });
+    const sample = 'ภาษาไทย Thai 0123';
+    const loads = ['400', '600', '700'].map(w => fdoc.fonts.load(`${w} 12pt "Sarabun"`, sample).catch(() => null));
+    await Promise.race([Promise.all(loads), new Promise(r => setTimeout(r, 5000))]);
+    await fdoc.fonts.ready;
+    await Promise.all([...fdoc.images].map(img => (img.decode ? img.decode().catch(() => null) : null)));
+}
+
+// พิมพ์เอกสารผ่านหน้าต่างพิมพ์ของเบราว์เซอร์ (ผู้ใช้เลือก "Save as PDF") ใช้ iframe ที่มองไม่เห็น ไม่กระทบหน้าเว็บ
+// ใช้ฟอนต์ชุดเดียวกับหน้าเว็บ (ลิงก์ Google Fonts ใน index.html) เบราว์เซอร์จัดวางภาษาไทยเอง จึงไม่เพี้ยน
+async function rpPrint(doc) {
+    const fontLink = document.querySelector('link[href*="fonts.googleapis.com/css"]');
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0;';
+    document.body.appendChild(frame);
+    const fdoc = frame.contentDocument;
+    fdoc.open();
+    fdoc.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title>`
+        + (fontLink ? `<link rel="stylesheet" href="${escapeHtml(fontLink.href)}">` : '')
+        + `${rpStyle(doc)}</head><body>${doc.html}</body></html>`);
+    fdoc.close();
+    await rpWaitReady(fdoc);
+
+    const oldTitle = document.title;
+    document.title = doc.title;   // ชื่อไฟล์ที่หน้าต่าง Save as PDF เสนอให้
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        document.title = oldTitle;
+        frame.remove();
+    };
+    frame.contentWindow.addEventListener('afterprint', () => setTimeout(cleanup, 500));
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    setTimeout(cleanup, 60000);   // กันกรณีเบราว์เซอร์ไม่แจ้ง afterprint
+}
+
+// ครอบขั้นตอนสร้างรายงาน: กันกดซ้ำ, สลับธีมสว่างชั่วคราวระหว่างแปลงกราฟเป็นรูป แล้วคืนค่าเดิม, จากนั้นเปิดหน้าต่างพิมพ์
+// redraw(printing) = วาดกราฟใหม่ (printing=true ตอนอยู่ในธีมสว่าง), build() = คืน { html, title, header, footer } หรือ { error }
+async function rpRun(redraw, build) {
+    if (rpBusy) return;
+    rpBusy = true;
+    const root = document.documentElement;
+    const wasLight = root.classList.contains('light');
+    let doc = null;
+    try {
+        root.classList.add('light');
+        await redraw(true);
+        doc = build();
+    } catch (e) {
+        console.error('Report build failed:', e);
+    } finally {
+        if (!wasLight) root.classList.remove('light');
+        try { await redraw(false); } catch (e) { console.error(e); }   // คืนกราฟบนหน้าจอเป็นสีของธีมเดิม
+    }
+    try {
+        if (!doc) alert('สร้างรายงานไม่สำเร็จ ลองโหลดหน้าใหม่แล้วกดอีกครั้ง');
+        else if (doc.error) alert(doc.error);
+        else await rpPrint(doc);
+    } catch (e) {
+        console.error('Report print failed:', e);
+        alert('เปิดหน้าต่างพิมพ์ไม่สำเร็จ ลองโหลดหน้าใหม่แล้วกดอีกครั้ง');
+    } finally {
+        rpBusy = false;
+    }
+}
+
+// ---------- รายงาน Internal (Tab Dashboard) ----------
+function rpExportInternal() {
+    // เก็บข้อความ Summary/การ์ดไว้ก่อน เพราะการวาด Dashboard ใหม่ (สลับธีม) จะล้างแล้วโหลดข้อความที่บันทึกไว้ใหม่
+    const snap = { notes: dashState.notes, autoSummary: dashState.autoSummary, cards: dashCardsToShow() };
+    rpRun(() => loadInternalDashboardData(), () => rpBuildInternal(snap));
+}
+
+// ประกอบเนื้อหารายงาน Internal จากตัวเลข/ข้อความ/กราฟที่แสดงอยู่ใน Tab Dashboard
+function rpBuildInternal(snap) {
+    const d = dashReportData;
+    if (!d) return { error: 'ไม่มีข้อมูล Incident ในช่วงวันที่ที่เลือก จึงยังสร้างรายงานไม่ได้' };
+    const period = (!d.start && !d.end) ? 'ทุกช่วงเวลา (ไม่กรองวันที่)'
+        : `${d.start ? rpThaiDate(d.start) : 'เริ่มต้น'} ถึง ${d.end ? rpThaiDate(d.end) : 'ปัจจุบัน'}`;
+    const docNo = `SOC-INT-${rpToday().replace(/-/g, '')}`;
+    const highRisk = d.sev.critical + d.sev.high;
+
+    // 1. บทสรุป: ข้อความ Summary ของช่วงนี้ (ที่ Analyst แก้ หรือร่างอัตโนมัติ) แยกหัวข้อ/เนื้อหาตามบรรทัด
+    const notes = snap.notes;
+    const customSummary = !!(notes && notes.summary_text);
+    const summaryText = customSummary ? notes.summary_text : snap.autoSummary;
+    const summaryRows = String(summaryText || '').split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+        const m = DASH_SUMMARY_LABEL_RE.exec(line);
+        if (!m) return `<tr><td></td><td>${escapeHtml(line)}</td></tr>`;
+        const urgent = m[1].startsWith('⚠️');
+        return `<tr><td${urgent ? ' class="rp-urgent"' : ''}>${escapeHtml(m[1].replace('⚠️ ', ''))}</td><td>${escapeHtml(line.slice(m[0].length))}</td></tr>`;
+    }).join('');
+    const summaryHtml = (summaryRows ? `<table class="rp-table rp-summary">${summaryRows}</table>` : '<div class="rp-muted">ไม่มีข้อความสรุป</div>')
+        + `<div class="rp-muted" style="margin-top:2mm">ที่มา: ${customSummary ? 'ข้อความที่ Analyst ตรวจทาน/แก้ไขแล้ว' : 'ร่างอัตโนมัติจากกฎของระบบ (ยังไม่ได้แก้ไขโดย Analyst)'}</div>`;
+
+    // 2. ตัวชี้วัด
+    const kpis = rpKpis([
+        { label: 'Ticket ทั้งหมด (Total Incidents)', value: String(d.total), sub: 'ในช่วงเวลาที่รายงาน', tone: 'neutral' },
+        { label: 'ภัยคุกคามจริง (True Positive)', value: String(d.tp), sub: `${d.tpPct}% ของ Ticket ทั้งหมด`, tone: 'red' },
+        { label: 'แจ้งเตือนผิดพลาด (False Positive)', value: String(d.fp), sub: `${d.fpPct}% ของ Ticket ทั้งหมด`, tone: 'green' },
+        { label: 'ความเสี่ยงสูง (Critical + High)', value: String(highRisk), sub: `Critical ${d.sev.critical} · High ${d.sev.high}`, tone: 'orange' },
+        { label: 'รอ Analyst ตรวจสอบ (Needs Review)', value: String(d.needReview), sub: `${rpPct(d.needReview, d.total)} ของ Ticket ทั้งหมด`, tone: 'yellow' },
+        { label: 'ระดับปานกลาง / ต่ำ (Medium / Low)', value: `${d.sev.medium} / ${d.sev.low}`, sub: 'ตาม Internal Severity', tone: 'sky' }
+    ]);
+    const sevRows = [['critical', 'Critical', 'วิกฤต', '4 ชม.'], ['high', 'High', 'ร้ายแรง', '8 ชม.'], ['medium', 'Medium', 'ปานกลาง', '24 ชม.'], ['low', 'Low', 'ต่ำ', '48 ชม.']]
+        .map(([key, en, th, sla]) => [rpSevCell(key, `${en} (${th})`), rpTone(RP_SEV_TONE[key], String(d.sev[key]), true), rpPct(d.sev[key], d.total), sla]);
+    const sevTable = `<div class="rp-avoid"><div class="rp-sub">สัดส่วนตามระดับความรุนแรงภายใน (Internal Severity)</div>`
+        + `${rpTable([{ th: 'ระดับ', w: '37%' }, { th: 'จำนวน Ticket', w: '21%', num: true }, { th: 'สัดส่วน', w: '18%', num: true }, { th: 'SLA ตามระเบียบ', w: '24%', num: true }], sevRows)}</div>`;
+
+    // 3-4. กราฟ (ถ่ายตอนอยู่ในธีมสว่าง)
+    const viewSel = document.getElementById('trendViewMode');
+    const viewText = viewSel && viewSel.selectedIndex >= 0 ? viewSel.options[viewSel.selectedIndex].text : '';
+    const charts = rpFigure(rpChartImage(trendChartInstance, 'v'), `ภาพที่ 1 แนวโน้มภัยคุกคามจริงเทียบกับการแจ้งเตือนผิดพลาด${viewText ? ` (มุมมอง ${viewText})` : ''}`)
+        + rpFigure(rpChartImage(severityChartInstance, 'donut'), 'ภาพที่ 2 สัดส่วน Ticket ตามระดับความรุนแรงภายใน', true);
+    const mitre = rpFigure(rpChartImage(topPoliciesChartInstance, 'h'), 'ภาพที่ 3 MITRE ATT&CK Tactic / Technique ที่พบบ่อย (สูงสุด 10 อันดับ)');
+
+    // 5. เป้าหมายที่ถูกโจมตีบ่อย
+    const assetCols = [{ th: 'ลำดับ', w: '16%', num: true }, { th: 'ชื่อ', w: '60%' }, { th: 'Ticket', w: '24%', num: true }];
+    const assetRows = (list, tone) => list.map(([name, n], i) => [String(i + 1), rpTone(tone, name), String(n)]);
+    const assets = `<div class="rp-grid2">
+        <div class="rp-avoid"><div class="rp-sub">บัญชีผู้ใช้ (Top Users)</div>${rpTable(assetCols, assetRows(d.users, 'sky'), 'ไม่มีข้อมูล User')}</div>
+        <div class="rp-avoid"><div class="rp-sub">เครื่อง (Top Hosts)</div>${rpTable(assetCols, assetRows(d.hosts, 'yellow'), 'ไม่มีข้อมูล Host')}</div></div>`;
+
+    // 6. ข้อเสนอแนะ (การ์ดเดียวกับใน Dashboard)
+    const { custom: customCards, cards } = snap.cards;
+    const cardBorder = { red: '#dc2626', amber: '#f1a805', sky: '#0284c7', emerald: '#059669', white: '#0c1d38' };   // = dash-acc-* ของธีม Light
+    const cardsHtml = cards.length ? cards.map((c, i) => {
+        const content = c.html !== undefined ? c.html : escapeHtml(c.text);   // การ์ดอัตโนมัติมี html (escape แล้ว) การ์ดที่แก้เองเป็นข้อความล้วน
+        const { finding, proposal } = dashSplitProposal(content);
+        return `<div class="rp-card" style="border-left-color:${cardBorder[c.color] || cardBorder.sky}">
+            <div class="rp-card-title">${i + 1}. ${escapeHtml(c.title)}</div>
+            <div style="white-space:pre-wrap">${finding}</div>
+            ${proposal ? `<div class="rp-card-prop" style="white-space:pre-wrap"><b>ข้อเสนอ</b>${proposal}</div>` : ''}</div>`;
+    }).join('') : '<div class="rp-muted">ไม่มีข้อเสนอแนะในช่วงนี้</div>';
+    const cardsNote = `<div class="rp-muted">ที่มา: ${customCards ? 'การ์ดที่ Analyst แก้ไขแล้ว' : 'สร้างอัตโนมัติจากกฎของระบบ เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน'}</div>`;
+
+    // 7. หมายเหตุ
+    const notesHtml = rpNotes([
+        'ระดับความรุนแรงในรายงานนี้เป็น Internal Severity ตามตารางที่ 1 ของระเบียบบริษัท ซึ่งตัดสินจากผลกระทบต่อบริการ ไม่ใช่ระดับที่ vendor ประเมิน',
+        'ระดับ High / Critical นับเฉพาะ Ticket ที่ Analyst ยืนยันผลกระทบต่อบริการแล้ว ระบบเสนอได้สูงสุดระดับ Medium',
+        'ผล True Positive / False Positive ตัดสินจากกฎของระบบตามชื่อเหตุการณ์ และใช้ผลที่ Analyst แก้ไข (Override) แทนเมื่อมี',
+        `Ticket ที่ติดธงรอตรวจสอบ (${d.needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลัง Analyst ยืนยัน`
+    ]);
+
+    const html = rpCover({
+            kicker: 'รายงานภายในฝ่ายความปลอดภัยไซเบอร์',
+            titleTh: 'รายงานสรุปการตรวจสอบเหตุการณ์ความปลอดภัย',
+            titleEn: 'Internal SOC Incident Validation Report',
+            period, docNo, scope: `Incident จาก vendor ที่ผ่านการตรวจสอบทั้งหมด ${d.total} Ticket`
+        })
+        + rpSection(1, 'บทสรุป', 'Summary', summaryHtml)
+        + rpSection(2, 'ตัวชี้วัดหลัก', 'Key Metrics', kpis + sevTable)
+        + rpSection(3, 'แนวโน้มและสัดส่วน', 'Trend & Distribution', charts)
+        + rpSection(4, 'เทคนิคการโจมตีที่พบ', 'MITRE ATT&CK', mitre)
+        + rpSection(5, 'เป้าหมายที่พบบ่อย', 'Top Targeted Assets', assets)
+        + rpSection(6, 'ข้อเสนอแนะ', 'Recommendations', cardsHtml + cardsNote)
+        + rpSection(7, 'หมายเหตุและขอบเขตข้อมูล', 'Notes & Scope', notesHtml);
+    return {
+        html, footer: rpFooter(docNo),
+        title: `DTGO_SOC_Internal_Report_${d.start || 'all'}_${d.end || rpToday()}`,
+        header: `รายงานสรุปการตรวจสอบเหตุการณ์ความปลอดภัย · ${period}`
+    };
+}
+
+// ---------- รายงาน Executive (Tab Executive) ----------
+function rpExportExecutive() {
+    rpRun((printing) => {
+        execForceValues = printing;   // PDF แสดงตัวเลขบนกราฟเสมอ (บนกระดาษเลื่อนเมาส์ดูไม่ได้)
+        execRedrawCharts();
+    }, rpBuildExecutive);
+}
+
+// สถานะรวมของเหตุการณ์ เป็นข้อความสีแบบป้ายสถานะในหน้าเว็บ (หลักเดียวกับ execEventStatusHtml)
+function rpEventStatus(g) {
+    if (g.st.closed === g.count) return rpTone(RP_STATUS_TONE.closed, 'ปิดแล้ว', true);
+    if (g.st.pending === g.count) return rpTone(RP_STATUS_TONE.pending, 'รอดำเนินการ', true);
+    return rpTone(RP_STATUS_TONE.in_progress, g.st.closed > 0 ? `กำลังดำเนินการ (ปิดแล้ว ${g.st.closed}/${g.count})` : 'กำลังดำเนินการ', true);
+}
+
+// ประกอบเนื้อหารายงาน Executive ของเดือนที่แสดงอยู่ (นับตาม Vendor Severity เหมือนหน้าเว็บ)
+function rpBuildExecutive() {
+    const st = execChartState;
+    if (!st || !document.getElementById('execChartsView')) return { error: 'ยังไม่มีข้อมูลของเดือนที่เลือก จึงยังสร้างรายงานไม่ได้' };
+    const ym = st.ym;
+    const prevYm = execShiftMonth(ym, -1);
+    const items = st.items;
+    const prevItems = execAllItems.filter(it => execMonthOf(it) === prevYm);
+    const cur = execCountByBucket(items);
+    const prev = execCountByBucket(prevItems);
+    const closed = execClosedStats(items);
+    const needReview = items.filter(it => it.needs_review).length;
+    const verdictOf = it => it.override_verdict || it.verdict;
+    const tp = items.filter(it => verdictOf(it) === 'True Positive').length;
+    const fp = items.filter(it => verdictOf(it) === 'False Positive').length;
+    const severe = cur.critical + cur.high;
+    const unknownSev = items.length - closed.counted;
+    const [y, m] = ym.split('-').map(Number);
+    const period = `1 - ${new Date(y, m, 0).getDate()} ${rpThaiMonth(ym)}`;
+    const docNo = `SOC-EXE-${ym.replace('-', '')}`;
+
+    // 1. บทสรุปผู้บริหาร: ประโยคสรุปอัตโนมัติ + "ผลเดือน" ที่ Analyst พิมพ์ไว้
+    const overview = `เดือน${rpThaiMonth(ym)} มี Ticket ทั้งหมด ${items.length} รายการ (${rpDelta(items.length, prevItems.length)}) `
+        + `เป็นระดับ Critical + High ${severe} รายการ ปิดงานแล้ว ${closed.text}% (${closed.closed} จาก ${closed.counted} Ticket) `
+        + `และรอ Analyst ตรวจสอบ ${needReview} Ticket`;
+    const hl = execNotes ? String(execNotes.highlights || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [];
+    const keynote = execNotes ? String(execNotes.keynote || '').trim() : '';
+    const notesBlock = (hl.length || keynote)
+        ? `<div class="rp-sub">ผลการดำเนินงานประจำเดือน (Monthly Highlights)</div>`
+          + (hl.length ? rpNotes(hl) : '')
+          + (keynote ? `<div class="rp-card" style="margin-top:3mm"><div class="rp-card-title">ประเด็นสำคัญ (Keynote)</div><div style="white-space:pre-wrap">${escapeHtml(keynote)}</div></div>` : '')
+        : '';
+    const kpis = rpKpis([
+        { label: 'Ticket ทั้งหมด (Total)', value: String(items.length), sub: rpDelta(items.length, prevItems.length), tone: 'neutral' },
+        { label: 'Critical + High', value: String(severe), sub: `Critical ${cur.critical} · High ${cur.high} · ${rpDelta(severe, prev.critical + prev.high)}`, tone: 'orange' },
+        { label: 'ปิดงานแล้ว (Closed)', value: `${closed.text}%`, sub: `${closed.closed} จาก ${closed.counted} Ticket`, tone: 'purple' },
+        { label: 'ภัยคุกคามจริง (True Positive)', value: rpPct(tp, items.length), sub: `${tp} จาก ${items.length} Ticket`, tone: 'red' },
+        { label: 'แจ้งเตือนผิดพลาด (False Positive)', value: rpPct(fp, items.length), sub: `${fp} จาก ${items.length} Ticket`, tone: 'green' },
+        { label: 'รอ Analyst ตรวจสอบ', value: String(needReview), sub: 'ตัวเลขอาจเปลี่ยนหลังยืนยัน', tone: 'yellow' }
+    ]);
+    const summary = `<p style="margin:0 0 4mm">${escapeHtml(overview)}</p>${kpis}${notesBlock}`;
+
+    // 2. ภาพรวมตามระดับความรุนแรง
+    const sevRows = EXEC_SEVERITIES.map(s => {
+        const n = cur[s.key], p = prev[s.key];
+        const diff = n - p;
+        const diffText = diff === 0 ? '0' : `${diff > 0 ? '+' : ''}${diff}`;
+        return [rpSevCell(s.key, `${s.label} (${s.th})`), rpTone(RP_SEV_TONE[s.key], String(n), true), rpPct(n, closed.counted), String(p),
+            diff > 0 ? rpTone('red', diffText) : (diff < 0 ? rpTone('green', diffText) : diffText)];   // เพิ่มขึ้น = แดง ลดลง = เขียว (เหมือนการ์ดเทียบเดือนก่อน)
+    });
+    const sevHtml = `<div class="rp-avoid">${rpTable([{ th: 'ระดับ (Vendor Severity)', w: '32%' }, { th: 'เดือนนี้', w: '15%', num: true }, { th: 'สัดส่วน', w: '16%', num: true },
+        { th: execMonthShort(prevYm), w: '18%', num: true }, { th: 'เปลี่ยนแปลง', w: '19%', num: true }], sevRows)}</div>`
+        + (unknownSev > 0 ? `<div class="rp-muted" style="margin-top:1mm">มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในตารางและกราฟ)</div>` : '')
+        + `<div style="margin-top:4mm"></div>`
+        + rpFigure(rpChartImage(execChartInstances.execChartSeverity, 'donut'), 'ภาพที่ 1 สัดส่วน Ticket ตามระดับความรุนแรง', true)
+        + rpFigure(rpChartImage(execChartInstances.execChartDaily), `ภาพที่ 2 จำนวน Ticket รายวัน เดือน${rpThaiMonth(ym)}`);
+
+    // 3. แนวโน้มและการจัดการ
+    const span = st.history.length;
+    const trendHtml = rpFigure(rpChartImage(execChartInstances.execChartHistory), `ภาพที่ 3 จำนวน Ticket รายเดือนแยกตามระดับ (${span} เดือน)`)
+        + rpFigure(rpChartImage(execChartInstances.execChartStatus), `ภาพที่ 4 สถานะการจัดการ Ticket รายเดือน (${span} เดือน) เป็นสถานะปัจจุบันของ Ticket ในแต่ละเดือน`);
+
+    // 4. Top 5
+    const sevCols = [{ th: 'ลำดับ', w: '10%', num: true }, { th: 'ชื่อ', w: '42%' }, { th: 'รวม', w: '12%', num: true },
+        { th: 'Crit.', w: '9%', num: true, tone: 'red' }, { th: 'High', w: '9%', num: true, tone: 'orange' }, { th: 'Med.', w: '9%', num: true, tone: 'yellow' }, { th: 'Low', w: '9%', num: true, tone: 'green' }];
+    const sevGroupRows = g => g.rows.map((r, i) => [String(i + 1), rpTone('sky', r.name), { html: `<b>${r.total}</b>` }, String(r.sev.critical), String(r.sev.high), String(r.sev.medium), String(r.sev.low)]);
+    const users = execGroupBySeverity(st.buckets, it => execAssetName(it.account_name || it.username));
+    const hosts = execGroupBySeverity(st.buckets, it => execAssetName(it.hostname));
+    const topHtml = rpFigure(rpChartImage(execChartInstances.execChartEvents), `ภาพที่ 5 Top ${EXEC_TOP_N} เหตุการณ์ที่พบบ่อย แยกตามระดับ`)
+        + rpFigure(rpChartImage(execChartInstances.execChartSystems), `ภาพที่ 6 Top ${EXEC_TOP_N} ระบบต้นทาง (Log Source)${st.systems.missing ? ` · ไม่ระบุระบบ ${st.systems.missing} Ticket` : ''}`)
+        + `<div class="rp-avoid"><div class="rp-sub">บัญชีผู้ใช้ที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Users)</div>${rpTable(sevCols, sevGroupRows(users), 'ไม่มีข้อมูล User')}</div>`
+        + `<div class="rp-avoid"><div class="rp-sub">เครื่องที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Hosts)</div>${rpTable(sevCols, sevGroupRows(hosts), 'ไม่มีข้อมูล Host')}</div>`;
+
+    // 5. รายละเอียดเหตุการณ์ตามระดับ (ตารางเดียวกับส่วนรายละเอียดในหน้าเว็บ)
+    const evCols = [{ th: 'เหตุการณ์', w: '30%' }, { th: 'จำนวน', w: '10%', num: true }, { th: 'ระบบ', w: '15%' },
+        { th: 'เครื่อง', w: '17%' }, { th: 'ทีม', w: '12%' }, { th: 'สถานะ', w: '16%' }];
+    const detailHtml = EXEC_SEVERITIES.filter(s => st.buckets[s.key].length > 0).map(s => {
+        const events = execTopEvents(st.buckets[s.key]);
+        const rest = events.slice(EXEC_TOP_N);
+        const stc = execStatusCounts(st.buckets[s.key]);
+        const rows = events.slice(0, EXEC_TOP_N).map(g => [g.name, String(g.count), execSystemText(g), execHostText(g), execTeamText(g), rpEventStatus(g)]);
+        return `<div class="rp-sub">${rpSevCell(s.key, `ระดับ ${s.label} (${s.th})`).html}: ${st.buckets[s.key].length} Ticket</div>`
+            + `<div class="rp-muted" style="margin-bottom:1.5mm">${rpTone(RP_STATUS_TONE.closed, `ปิดแล้ว ${stc.closed}`).html} · ${rpTone(RP_STATUS_TONE.in_progress, `กำลังดำเนินการ ${stc.in_progress}`).html} · ${rpTone(RP_STATUS_TONE.pending, `รอดำเนินการ ${stc.pending}`).html}</div>`
+            + rpTable(evCols, rows)
+            + (rest.length ? `<div class="rp-muted" style="margin-top:1.5mm">และอีก ${rest.length} เหตุการณ์ (รวม ${rest.reduce((a, g) => a + g.count, 0)} Ticket)</div>` : '');
+    }).join('') || '<div class="rp-muted">ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้</div>';
+
+    // 6. คำอธิบายเหตุการณ์
+    let inferred = 0;
+    const glossRows = execGlossaryNames.map(name => {
+        const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(name)] : null;
+        if (item && item.source === 'inferred') inferred++;
+        const tag = item && item.source === 'inferred' ? '<span class="rp-tag">คาดการณ์</span>' : '';
+        return [name, { html: (item ? escapeHtml(item.description) : '<span class="rp-muted">ยังไม่มีคำอธิบาย</span>') + tag }];
+    });
+    const glossHtml = rpTable([{ th: 'เหตุการณ์', w: '34%' }, { th: 'คืออะไร', w: '66%' }], glossRows, 'ไม่มีเหตุการณ์ในเดือนนี้');
+
+    // 7. หมายเหตุ
+    const noteLines = [
+        'รายงานผู้บริหารนับตามระดับความรุนแรงที่ vendor ประเมิน (Vendor Severity)',
+        'สถานะของเดือนก่อนหน้าในกราฟเปรียบเทียบเป็นสถานะปัจจุบันของ Ticket ไม่ใช่สถานะ ณ สิ้นเดือนนั้น',
+        `Ticket ที่รอ Analyst ตรวจสอบ (${needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลังยืนยัน`
+    ];
+    if (unknownSev > 0) noteLines.push(`มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง จึงไม่นับในตารางและกราฟตามระดับ`);
+    if (inferred > 0) noteLines.push(`คำอธิบายที่มีป้าย "คาดการณ์" (${inferred} รายการ) ไม่มีใน Rule Set ของ vendor อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยัน`);
+
+    const html = rpCover({
+            kicker: 'รายงานประจำเดือนสำหรับผู้บริหาร',
+            titleTh: 'รายงานสรุปสถานการณ์ความปลอดภัยไซเบอร์',
+            titleEn: 'Monthly Cybersecurity Executive Report',
+            period, docNo, scope: `Incident จาก vendor ประจำเดือน${rpThaiMonth(ym)} ทั้งหมด ${items.length} Ticket`
+        })
+        + rpSection(1, 'บทสรุปผู้บริหาร', 'Executive Summary', summary)
+        + rpSection(2, 'ภาพรวมตามระดับความรุนแรง', 'Severity Overview', sevHtml)
+        + rpSection(3, 'แนวโน้มและการจัดการ', 'Trends & Handling', trendHtml)
+        + rpSection(4, `${EXEC_TOP_N} อันดับแรก`, `Top ${EXEC_TOP_N} Overview`, topHtml)
+        + rpSection(5, 'รายละเอียดเหตุการณ์ตามระดับ', 'Severity Breakdown', detailHtml)
+        + rpSection(6, 'คำอธิบายเหตุการณ์', 'Event Glossary', glossHtml)
+        + rpSection(7, 'หมายเหตุและขอบเขตข้อมูล', 'Notes & Scope', rpNotes(noteLines));
+    return {
+        html, footer: rpFooter(docNo),
+        title: `DTGO_SOC_Executive_Report_${ym}`,
+        header: `รายงานสรุปสถานการณ์ความปลอดภัยไซเบอร์ · ${rpThaiMonth(ym)}`
+    };
+}

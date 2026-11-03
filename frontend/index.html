@@ -28,11 +28,6 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"
         integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0"
         crossorigin="anonymous"></script>
-    <!-- html2pdf.js CDN สำหรับ Export Custom PDF -->
-    <!-- html2pdf: แปลงหน้า Executive Report เป็นไฟล์ PDF -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"
-        integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg=="
-        crossorigin="anonymous"></script>
 
     <!-- JS MODULES -->
     <script src="js/config.js"></script>
@@ -46,6 +41,7 @@
     <script src="js/executive.js"></script>
     <script src="js/execcharts.js"></script>
     <script src="js/execpresent.js"></script>
+    <script src="js/reportpdf.js"></script>
     <script src="js/ipcheck.js"></script>
     <script src="js/admin.js"></script>
     <script src="js/ui.js"></script>
@@ -368,7 +364,7 @@
                     <button onclick="resetDashDateFilter()"
                         class="px-2.5 py-1 bg-sky-950 hover:bg-sky-900 text-sky-300 border border-sky-700 rounded transition-colors">All</button>
                     <!-- ปุ่ม Export PDF -->
-                    <button onclick="downloadCustomInternalReport()"
+                    <button onclick="rpExportInternal()" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)"
                         class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-mono text-xs font-bold transition-all shadow-lg flex items-center gap-1.5 cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -813,7 +809,7 @@
                     <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
                         <button id="execValuesBtn" onclick="execToggleValues()" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)"><i class="ic ic-hash"></i> แสดงตัวเลข</button>
                         <button id="execPresentBtn" onclick="execPresentToggle()" title="โหมดพรีเซนต์: แบ่งเป็นหน้าสไลด์ ใช้ลูกศรซ้าย/ขวาเปลี่ยนหน้า Esc ออก" class="px-3 py-1 rounded border font-mono text-xs bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-monitor"></i> โหมดพรีเซนต์</button>
-                        <button id="execPdfBtn" onclick="execExportPdf()" title="ส่งออกมุมมองกราฟเป็น PDF (A4 แนวนอน)"><i class="ic ic-file"></i> ส่งออก PDF</button>
+                        <button id="execPdfBtn" onclick="rpExportExecutive()" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)"><i class="ic ic-file"></i> ส่งออก PDF</button>
                         <span id="execCompareWrap">
                             <span class="text-slate-400">เปรียบเทียบ:</span>
                             <select id="execCompareSelect" onchange="renderExecutiveReport()" title="เปรียบเทียบกี่เดือน รวมเดือนที่เลือก เช่น 12 = เดือนที่เลือกและถอยไปอีก 11 เดือน (กราฟสถานะและกราฟเทียบย้อนหลัง)"
