@@ -12,12 +12,12 @@
 - Frontend: HTML + vanilla JS + Tailwind (CDN) + Chart.js ใน `frontend/`
   ลำดับโหลดสคริปต์: config → auth (ล็อกอิน ครอบ fetch เด้งหน้าล็อกอินเมื่อ 401) → history → historycase → historybulk (ทั้ง 3 ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน แยกจาก history.js เดิม) → dashinsights → charts → dashnotes → executive → execcharts (กราฟของ Tab Executive) → execpresent (โหมดพรีเซนต์ แบ่ง Tab Executive เป็นสไลด์ 4 หน้า) → ipcheck → admin (หน้าต่างจัดการบัญชี + Audit Log) → ui → app (ธีมสี Dark/Light: ตัวแปรสีและกฎสีทั้งแอปอยู่ใน `css/theme.css` โหลดหลัง `style.css`, ตัวสลับและสีกราฟอยู่ใน `config.js`)
   ลำดับ CSS: style → theme → icons → typography (`css/icons.css` = ไอคอนเส้นแทน emoji ใช้เป็น `<i class="ic ic-ชื่อ"></i>`) smoke test เช็กลำดับ JS/CSS ทั้งหมดนี้ให้
-  ทรัพยากรภายนอกที่หน้าเว็บโหลด (ต้องมีอินเทอร์เน็ต): Tailwind (cdn.tailwindcss.com), Chart.js (cdn.jsdelivr.net), html2pdf (cdnjs), ฟอนต์ Google Fonts (JetBrains Mono, Sarabun) smoke test อนุญาตเฉพาะโดเมนเหล่านี้ ถ้าจะเพิ่มโดเมนใหม่ต้องถามเจ้าของและแก้รายการใน smoke_test.py
+  ทรัพยากรภายนอกที่หน้าเว็บโหลด (ต้องมีอินเทอร์เน็ต): Tailwind (cdn.tailwindcss.com), Chart.js 4.6.1 (cdn.jsdelivr.net), html2pdf 0.10.1 (cdnjs) (สองตัวนี้ล็อกเวอร์ชัน + `integrity` (SRI) แล้ว 3 พ.ย. 2026 อัปเกรดต้องเปลี่ยน URL กับค่า integrity คู่กัน smoke test เช็กให้), ฟอนต์ Google Fonts (JetBrains Mono, Sarabun) smoke test อนุญาตเฉพาะโดเมนเหล่านี้ ถ้าจะเพิ่มโดเมนใหม่ต้องถามเจ้าของและแก้รายการใน smoke_test.py
 - รันจากโฟลเดอร์โปรเจกต์: `python main.py` (เปิดที่ http://127.0.0.1:8000 ควรเปิดผ่านที่อยู่นี้ ไม่ใช่ดับเบิลคลิกไฟล์ index.html)
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 289 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 290 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`)
   smoke_test.py บังคับ stdout เป็น UTF-8 เอง (คอนโซลไทย cp874 พิมพ์ ✅/❌ ไม่ได้ เคยทำให้เทสล้มทั้งที่โค้ดไม่ผิด) ใช้เวลารันราว 15 วินาที
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
@@ -175,7 +175,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 289 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 290 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ
@@ -209,7 +209,7 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 เพิ่ม `requirements.txt`, ลบ `config.py` (ไม่มีใครใช้) และ import `pypdf` ที่ไม่ใช้, ติดตั้ง Node.js,
 **ระบบล็อกอิน (21 ต.ค. 2026):** role Admin/Manager/Analyst/Viewer + `ROLE_PERMS`, ตรวจสิทธิ์ทุก endpoint, จัดการบัญชี, เปลี่ยน/รีเซ็ตรหัสผ่าน (รหัสชั่วคราว บังคับเปลี่ยน), ล็อกบัญชีเมื่อใส่รหัสผิด, session หมดอายุเมื่อไม่ใช้งาน,
 Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง host/port/cookie Secure ผ่าน `.env` เตรียมขึ้น server, smoke test เพิ่มเป็น 249 ข้อ (ปัจจุบัน 277);
-**2FA Google Authenticator (29 ต.ค. 2026):** ล็อกอิน 2 ขั้น, ตั้งค่า+รหัสสำรอง, Admin รีเซ็ต 2FA, `create_admin.py --reset-2fa`, เทส 277 ข้อ (ปัจจุบัน 289);
+**2FA Google Authenticator (29 ต.ค. 2026):** ล็อกอิน 2 ขั้น, ตั้งค่า+รหัสสำรอง, Admin รีเซ็ต 2FA, `create_admin.py --reset-2fa`, เทส 277 ข้อ (ปัจจุบัน 290);
 แก้เมนูผู้ใช้ถูกกล่องกระจกของเนื้อหาทับ (หัวเว็บ `.glass-shell` ใน theme.css ต้องมี `z-index: 40` เพราะ backdrop-filter ทำให้แต่ละกล่องเป็นชั้นของตัวเอง ห้ามเอาออก)
 
 ## งานค้าง (เรียงตามความสำคัญ ยังไม่ได้ตัดสินใจทำ)
@@ -239,7 +239,7 @@ Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง h
     (ก) (แก้แล้ว 19 ต.ค. 2026: History กรองธงรอตรวจสอบแยกประเภทได้) ธง `needs_review` 271 จาก 529 Ticket (51%) แต่ส่วนใหญ่คือกลุ่ม Excel (189) และข้อมูลไม่ครบ (68) ส่วนที่เป็นความเสี่ยงจริงมีแค่ 14 Ticket ควรดูกลุ่ม "ความเสี่ยง" ก่อน
     (ข) AI: (แก้แล้ว 19 ต.ค. 2026: ไม่มี `OPENROUTER_API_KEY` = ข้ามทันที ตั้ง `ai_status='skipped'`) ที่ยังเหลือ: key มีแต่ผิด/หมดอายุ/provider ล่ม ยังลองครบ 4 ครั้ง กรณีเลวร้ายสุด (แต่ละครั้งรอ timeout 90 วิ x 4 + รอระหว่างครั้ง ~15 วิ) หนึ่งคำขอวิเคราะห์ค้างได้ราว 6 นาที (ควรลด timeout ถ้าพบว่าช้าจริง)
     (ค) MITRE ที่เดาจากคำใน policy (ใช้เมื่อ vendor ไม่ใส่ช่อง MITRE) หยาบ เพราะจับด้วย substring เช่น "disable" -> T1218, "cmd"/"script"/"execution" -> T1059, "password reset" -> T1110 ควรตรวจก่อนนำตัวเลข MITRE ไปรายงาน
-    (ง) CDN: Tailwind และ Chart.js ไม่ล็อกเวอร์ชัน (เวอร์ชันเปลี่ยนเองได้ ทำให้หน้าตา/กราฟเปลี่ยนโดยไม่รู้ตัว) และไม่มี SRI; ทั้งหมดรวม Google Fonts ต้องมีอินเทอร์เน็ต (smoke test แสดง ℹ️ ให้)
+    (ง) CDN: (Chart.js / html2pdf ล็อกเวอร์ชัน + SRI แล้ว 3 พ.ย. 2026) ที่ยังเหลือ: Tailwind CDN ไม่ล็อกเวอร์ชันและทำ SRI ไม่ได้ (ต้องเปลี่ยนเป็นไฟล์ CSS ที่ build เก็บในโปรเจกต์) และยังไม่มี header CSP; ทั้งหมดรวม Google Fonts ต้องมีอินเทอร์เน็ต (smoke test แสดง ℹ️ ให้)
     (จ) `upload-file`: (จำกัดชนิดไฟล์แล้ว 30 ต.ค. 2026 และตรวจกรณีไม่มีชื่อไฟล์) ที่ยังเหลือ: ไม่จำกัดขนาดสำหรับคนที่ล็อกอินแล้ว (เจ้าของสั่ง; คนไม่ล็อกอินจำกัด 1 MB แล้ว 3 พ.ย. 2026) และตรวจแค่นามสกุล ไม่ตรวจเนื้อไฟล์จริง (ผูกแค่ 127.0.0.1 ยืนยันแล้ว จึงเสี่ยงต่ำตอนใช้คนเดียว)
     (ฉ) `db_manager.py` ปิดการเชื่อมต่อด้วย `conn.close()` เอง 18 จุด ไม่ใช้ context manager (ถ้าเกิด error ก่อนถึงบรรทัดปิด การเชื่อมต่อจะค้าง) และ endpoint เป็น `async` แต่เรียก SQLite แบบ blocking
     (ช) `edited_fields` มี 271 Ticket น่าจะมาจากการเติมค่าจากไฟล์ Export ผ่าน `update_incident_details` ไม่ใช่ Analyst แก้เอง จึงแยกไม่ได้ว่าใครแก้ (เกี่ยวกับข้อ 8 audit trail)

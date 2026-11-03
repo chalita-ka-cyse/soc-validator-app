@@ -23,11 +23,16 @@
     <script>try { if (localStorage.getItem('soc_theme') === 'light') document.documentElement.classList.add('light'); } catch (e) {}</script>
 
     <!-- Chart.js CDN สำหรับวาดกราฟ CISO Dashboard -->
-    <!-- Chart.js: วาดกราฟทั้งหมดของ Dashboard และ Executive -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js: วาดกราฟทั้งหมดของ Dashboard และ Executive (ล็อกเวอร์ชัน + integrity: ถ้าไฟล์บน CDN ถูกแก้ เบราว์เซอร์จะไม่ยอมโหลด)
+         อัปเกรดเวอร์ชัน = ต้องเปลี่ยน URL และค่า integrity คู่กันเสมอ (คำนวณ sha384 ของไฟล์ใหม่) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"
+        integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0"
+        crossorigin="anonymous"></script>
     <!-- html2pdf.js CDN สำหรับ Export Custom PDF -->
     <!-- html2pdf: แปลงหน้า Executive Report เป็นไฟล์ PDF -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"
+        integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg=="
+        crossorigin="anonymous"></script>
 
     <!-- JS MODULES -->
     <script src="js/config.js"></script>

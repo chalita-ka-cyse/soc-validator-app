@@ -1519,6 +1519,12 @@ def main():
         # สคริปต์/สไตล์จากภายนอกอนุญาตเฉพาะ CDN ที่ใช้อยู่ (กันมีคนเพิ่มสคริปต์จากโดเมนแปลกปลอมเข้ามา)
         _cdn_ok = {"cdn.tailwindcss.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"}
         _ext = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(https?://[^"]+)"', html)
+        _ext_scripts = re.findall(r'<script\s[^>]*src="https?://[^"]+"[^>]*>', html)
+        _no_sri = [t[:80] for t in _ext_scripts if "cdn.tailwindcss.com" not in t
+                   and not (re.search(r'integrity="sha(384|512)-[A-Za-z0-9+/=]{40,}"', t) and 'crossorigin="anonymous"' in t
+                            and re.search(r'src="[^"]*[@/]v?\d+\.\d+\.\d+', t))]
+        check("หน้าเว็บ: สคริปต์จาก CDN (ยกเว้น Tailwind ที่ทำ SRI ไม่ได้) ล็อกเวอร์ชัน + มี integrity + crossorigin",
+              len(_ext_scripts) >= 3 and not _no_sri, f"{_no_sri}")
         _bad_hosts = sorted({re.match(r"https?://([^/]+)", u).group(1) for u in _ext} - _cdn_ok)
         check("หน้าเว็บ: ทรัพยากรจากภายนอกมาจาก CDN ที่อนุญาตเท่านั้น (Tailwind / jsDelivr / cdnjs / Google Fonts)", not _bad_hosts, f"โดเมนนอกรายการ: {_bad_hosts}")
         _unpinned = [u for u in _ext if "fonts.g" not in u and not re.search(r"[@/]v?\d+\.\d+", u)]
