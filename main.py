@@ -38,7 +38,8 @@ db_manager.init_db()
 db_manager.backup_database()   # สำรอง DB วันละครั้งตอนเปิดโปรแกรม (ไม่ล้มถ้าสำรองไม่ได้)
 auth.init_auth_tables()        # ตารางล็อกอิน (users / sessions / audit_log)
 
-app = FastAPI(title="Log Validation API")
+# ปิดหน้า /docs /redoc /openapi.json (คนที่ไม่ล็อกอินจะเห็นรายการ API ทั้งหมด)
+app = FastAPI(title="Log Validation API", docs_url=None, redoc_url=None, openapi_url=None)
 
 # ไม่เปิด CORS: หน้าเว็บกับ API อยู่เซิร์ฟเวอร์เดียวกัน (เว็บอื่นจึงอ่านข้อมูลผ่านเบราว์เซอร์ไม่ได้)
 
@@ -86,6 +87,12 @@ async def read_root():
 # -----------------------------------------------
 # 🚀 API Endpoints
 # -----------------------------------------------
+def _server_error(message: str) -> HTTPException:
+    """error 500: พิมพ์รายละเอียดลงเทอร์มินัลที่รัน main.py แต่ตอบหน้าเว็บด้วยข้อความกลาง ๆ (ไม่เผยชื่อตาราง/path/ข้อความ error ภายใน)"""
+    import traceback
+    traceback.print_exc()
+    return HTTPException(status_code=500, detail=f"{message} (ดูรายละเอียดในหน้าต่างเทอร์มินัลที่รันโปรแกรม)")
+
 class LogPayload(BaseModel):
     raw_log: str
     manual_incident_id: Optional[str] = None
@@ -109,9 +116,7 @@ async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.requ
         result = await process_log_analysis(payload.raw_log, payload.manual_incident_id, from_image=payload.from_image)
     except Exception as e:
         # ปล่อยให้หลุดจะได้ 500 ข้อความธรรมดาที่หน้าเว็บอ่านไม่ได้ จึงพิมพ์ traceback ลงเทอร์มินัลและตอบเป็น JSON
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"วิเคราะห์ Log ไม่สำเร็จ: {type(e).__name__}: {str(e)[:150]}")
+        raise _server_error("วิเคราะห์ Log ไม่สำเร็จ")
 
     existing_incident = db_manager.get_incident_by_id(result["incident_id"])
     
@@ -124,8 +129,8 @@ async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.requ
 
     try:
         db_manager.save_incident(result)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"บันทึกลง Database ไม่สำเร็จ: {e}")
+    except Exception:
+        raise _server_error("บันทึกลง Database ไม่สำเร็จ")
     auth.audit(user, "analyze", result["incident_id"], "วิเคราะห์ซ้ำ" if is_duplicate else "Ticket ใหม่")
 
     # เคสที่เคยถูก Analyst Override: แสดง severity ตามที่บันทึกจริงใน DB ไม่ใช่ค่าจากการวิเคราะห์รอบใหม่
@@ -156,10 +161,8 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
         extracted_text = await extract_text_from_file(contents, file.filename)
     except PdfPasswordError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"อ่านไฟล์ไม่สำเร็จ: {type(e).__name__}: {str(e)[:150]}")
+    except Exception:
+        raise _server_error("อ่านไฟล์ไม่สำเร็จ")
     print(f"[timing] {file.filename}: อ่านไฟล์/OCR {time.perf_counter() - _t0:.1f}s")
     is_image = ext in ("png", "jpg", "jpeg")
     payload = LogPayload(raw_log=extracted_text, manual_incident_id=manual_incident_id, from_image=is_image)
@@ -184,8 +187,8 @@ async def override_verdict(payload: OverridePayload, user: dict = Depends(auth.r
             payload.remark_detail,
             payload.service_impact or None
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
     if change is None:
         raise HTTPException(status_code=404, detail=f"Incident {payload.incident_id} not found")
     auth.audit(user, "override_verdict", payload.incident_id,
@@ -209,8 +212,8 @@ async def update_case_status(payload: CaseStatusPayload, user: dict = Depends(au
             payload.acknowledged_at, payload.resolved_at)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
     if result is None:
         raise HTTPException(status_code=404, detail=f"Incident {payload.incident_id} not found")
     auth.audit(user, "case_status", payload.incident_id, f"สถานะ={payload.status}; ทีม={payload.assigned_team or '-'}")
@@ -226,8 +229,8 @@ async def get_policy_descriptions(user: dict = Depends(auth.require("view"))):
     """คำอธิบายเหตุการณ์ทั้งหมด (ค่าเริ่มต้น + ที่ Analyst แก้) คีย์ = ชื่อที่ normalize แล้ว"""
     try:
         return {"items": policy_info.get_all()}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
 
 # บันทึกคำอธิบายเหตุการณ์ที่ Analyst แก้ (หรือลบเพื่อกลับไปใช้ค่าเริ่มต้น)
 @app.put("/api/v1/policy-descriptions")
@@ -333,8 +336,8 @@ async def save_dashboard_notes(payload: DashboardNotesPayload, user: dict = Depe
         saved = db_manager.save_dashboard_notes(payload.start, payload.end, payload.summary_text, cards)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
     auth.audit(user, "dashboard_notes", f"{payload.start or '-'} ถึง {payload.end or '-'}")
     return saved
 
@@ -359,8 +362,8 @@ async def update_incident_details(incident_id: str, payload: IncidentDetailsPayl
         row = db_manager.update_incident_details(incident_id, changes, payload.mark_reviewed)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
     if row is None:
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
     edited = [k for k, v in changes.items() if v is not None]
@@ -390,8 +393,8 @@ async def update_case_status_bulk(payload: BulkCaseStatusPayload, user: dict = D
             payload.acknowledged_at, payload.resolved_at)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
     auth.audit(user, "case_status_bulk", f"{len(payload.incident_ids)} Ticket",
                f"สถานะ={payload.status}; ทีม={'คงเดิม' if payload.keep_team else (payload.assigned_team or '-')}")
     return result
@@ -409,8 +412,8 @@ async def clear_review_bulk(payload: BulkReviewPayload, user: dict = Depends(aut
         raise HTTPException(status_code=400, detail="too many incidents (max 2000 per request)")
     try:
         result = db_manager.mark_reviewed_bulk(payload.incident_ids, user.get("username") or "")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
     auth.audit(user, "review_clear_bulk", f"{len(payload.incident_ids)} Ticket",
                f"ปลดธง {len(result['updated'])}; ไม่ติดธงอยู่แล้ว {len(result['already'])}")
     return result
@@ -424,8 +427,8 @@ async def get_all_incidents(response: Response, compact: bool = False,
         incidents = db_manager.get_all_incidents(compact=compact, limit=limit, offset=offset)
         response.headers["X-Total-Count"] = str(db_manager.count_incidents())
         return incidents
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
 
 @app.get("/api/v1/incidents/{incident_id}")
 async def get_incident(incident_id: str, user: dict = Depends(auth.require("view"))):
@@ -483,5 +486,7 @@ if __name__ == "__main__":
         threading.Timer(1.5, open_browser).start()
 
     # .exe (PyInstaller) ใช้ reload ไม่ได้ และต้องส่งตัวแอปตรงๆ แทนชื่อ "main:app"
+    # reload (โหลดโค้ดใหม่อัตโนมัติเมื่อไฟล์ .py เปลี่ยน) เปิดเฉพาะเมื่อตั้ง SOC_DEV=1 ใน .env (โหมดนักพัฒนา) ใช้งานจริง/ขึ้น server ห้ามเปิด
     frozen = getattr(sys, "frozen", False)
-    uvicorn.run(app if frozen else "main:app", host=APP_HOST, port=APP_PORT, reload=not frozen)
+    dev_reload = not frozen and os.getenv("SOC_DEV", "0") == "1"
+    uvicorn.run("main:app" if dev_reload else app, host=APP_HOST, port=APP_PORT, reload=dev_reload)

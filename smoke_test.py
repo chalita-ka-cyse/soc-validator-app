@@ -637,6 +637,15 @@ def main():
         app_main.process_log_analysis = _orig_pl
     check("parse-and-validate: วิเคราะห์ล้มแบบไม่คาดคิด -> 500 แต่ตอบเป็น JSON มี detail 'วิเคราะห์ Log ไม่สำเร็จ'",
           pv_bad.status_code == 500 and "วิเคราะห์ Log ไม่สำเร็จ" in (pv_bad.json().get("detail") or ""), f"{pv_bad.status_code} {pv_bad.text[:80]}")
+    check("error 500 ไม่ส่งข้อความ error ภายในกลับหน้าเว็บ (ดูในเทอร์มินัลแทน)",
+          "จำลองวิเคราะห์ล้ม" not in pv_bad.text and "RuntimeError" not in pv_bad.text, pv_bad.text[:120])
+    main_src = open(os.path.join(BASE, "main.py"), encoding="utf-8").read()
+    check("main.py: ไม่มี detail=str(e) ใน error 500 (ใช้ _server_error แทน)",
+          not re.search(r"status_code=500, detail=(str\(e\)|f\"[^\"]*\{(e|str\(e\))[^\"]*\")", main_src))
+    check("ปิดหน้าเอกสาร API (/docs /redoc /openapi.json ตอบ 404 แม้ล็อกอินแล้ว)",
+          all(client.get(p).status_code == 404 for p in ("/docs", "/redoc", "/openapi.json")))
+    check("main.py: reload เปิดเฉพาะ SOC_DEV=1 (ใช้งานจริงไม่เปิด)",
+          'os.getenv("SOC_DEV", "0") == "1"' in main_src and "reload=not frozen" not in main_src)
 
     # --- รายการเคสแบบ compact / แบ่งช่วง / ดึงเคสเดียวแบบเต็ม ---
     full_list = client.get("/api/v1/incidents").json()
