@@ -20,7 +20,7 @@ from backend import ip_check as ip_check_service
 from backend import export_xlsx
 from backend import policy_info
 from backend import system_status
-from backend.ocr_service import extract_text_from_file, PdfPasswordError
+from backend.ocr_service import extract_text_from_file, FileRejectedError
 from backend.log_parser import process_log_analysis
 
 # -----------------------------------------------
@@ -46,9 +46,21 @@ app = FastAPI(title="Log Validation API", docs_url=None, redoc_url=None, openapi
 # โฮสต์เพิ่มเติมที่ยอมรับเป็น Origin ของคำขอเขียนข้อมูล (คั่นด้วยจุลภาค) ปกติไม่ต้องตั้ง ใช้เมื่ออยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์
 ALLOWED_ORIGIN_HOSTS = {h.strip() for h in os.getenv("SOC_ALLOWED_ORIGINS", "").split(",") if h.strip()}
 
-# ด่านตรวจทุกคำขอ: กัน CSRF ตรวจ Origin ของคำขอที่แก้ข้อมูล และใส่ security header ในคำตอบ
+# คนที่ยังไม่ล็อกอินส่งข้อมูลได้ไม่เกินขนาดนี้ (FastAPI อ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ จึงต้องกันที่ด่านนี้) ล็อกอินแล้วไม่จำกัด (เจ้าของสั่ง)
+ANON_MAX_BODY_BYTES = 1024 * 1024
+
+# ด่านตรวจทุกคำขอ: กันข้อมูลใหญ่จากคนไม่ล็อกอิน, กัน CSRF ตรวจ Origin ของคำขอที่แก้ข้อมูล และใส่ security header ในคำตอบ
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        # ไม่บอกขนาดล่วงหน้า (chunked) หรือใหญ่เกิน -> ต้องมี session ที่ใช้ได้ ไม่งั้นตอบ 401 ทันทีโดยไม่อ่านข้อมูล
+        length = request.headers.get("content-length")
+        try:
+            too_big = int(length) > ANON_MAX_BODY_BYTES if length is not None else "chunked" in request.headers.get("transfer-encoding", "").lower()
+        except ValueError:
+            too_big = True
+        if too_big and not auth.user_from_token(request.cookies.get(auth.SESSION_COOKIE), touch=False):
+            return JSONResponse({"detail": "กรุณาเข้าสู่ระบบก่อนส่งข้อมูลหรือไฟล์ขนาดใหญ่"}, status_code=401)
     # กัน CSRF ซ้ำอีกชั้นนอกจาก cookie SameSite=Strict: คำขอที่แก้ข้อมูลต้องมาจากหน้าเว็บของเซิร์ฟเวอร์นี้เอง
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         origin = request.headers.get("origin")
@@ -159,7 +171,7 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
     contents = await file.read()
     try:
         extracted_text = await extract_text_from_file(contents, file.filename)
-    except PdfPasswordError as e:
+    except FileRejectedError as e:   # PDF มีรหัสผ่าน / หน้าเกิน: ข้อความไทยที่ตั้งใจบอกผู้ใช้
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
         raise _server_error("อ่านไฟล์ไม่สำเร็จ")

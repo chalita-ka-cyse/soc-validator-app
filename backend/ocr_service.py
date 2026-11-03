@@ -103,8 +103,17 @@ def _pdf_table_text(page) -> str:
 # PDF ที่มีตัวอักษรดิจิทัลรวมตั้งแต่ค่านี้ขึ้นไป ถือว่าไม่ใช่ภาพสแกน: หน้าที่ตัวอักษรน้อยจะไม่ถูกส่งเข้า OCR (ประหยัดเวลา 15-20 วินาทีต่อหน้า)
 OCR_SKIP_IF_DIGITAL_CHARS = 200
 
-class PdfPasswordError(ValueError):
+# จำนวนหน้าสูงสุดของ PDF ที่รับ (กัน PDF หลายพันหน้าทำให้อ่าน/OCR ค้างนาน; รายงาน vendor ปกติไม่กี่หน้า)
+PDF_MAX_PAGES = 20
+
+class FileRejectedError(ValueError):
+    """ไฟล์ที่ระบบไม่รับด้วยเหตุผลที่บอกผู้ใช้ได้ (ข้อความไทยส่งกลับหน้าเว็บเป็น 400) main.py ดักตัวนี้"""
+
+class PdfPasswordError(FileRejectedError):
     """PDF ถูกป้องกันด้วยรหัสผ่านที่ต้องใส่ก่อนเปิดอ่าน (อ่านข้อความไม่ได้ ต้องให้ผู้ส่งปลดรหัสก่อน)"""
+
+class PdfTooManyPagesError(FileRejectedError):
+    """PDF มีจำนวนหน้าเกิน PDF_MAX_PAGES"""
 
 # ดึงข้อความจาก PDF (ข้อความจริงก่อน ถ้าเป็นภาพสแกนค่อยใช้ OCR) หรือรูป ด้วย EasyOCR
 async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
@@ -118,6 +127,8 @@ async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
         # (เดิมไม่ตรวจ ทำให้ page.get_text ล้มด้วย "document closed or encrypted" ซึ่งอ่านไม่รู้เรื่อง)
         if doc.needs_pass and not doc.authenticate(""):
             raise PdfPasswordError("PDF ไฟล์นี้ถูกป้องกันด้วยรหัสผ่าน อ่านข้อความไม่ได้ กรุณาปลดรหัส (หรือขอไฟล์ที่ไม่มีรหัสผ่าน) แล้วอัปโหลดใหม่")
+        if doc.page_count > PDF_MAX_PAGES:
+            raise PdfTooManyPagesError(f"PDF ไฟล์นี้มี {doc.page_count} หน้า เกินที่รับได้ ({PDF_MAX_PAGES} หน้า) กรุณาแบ่งไฟล์แล้วอัปโหลดใหม่")
         # 1. ดึงข้อความดิจิทัลของทุกหน้าก่อน (ถ้าเป็น PDF แบบพิมพ์ตัวอักษร) หน้าที่ตัวอักษรน้อย (ภาพ/แบนเนอร์) เก็บไว้ตัดสินใจทีหลัง
         parts = []          # ข้อความต่อหน้า (ตามลำดับหน้า) None = รอตัดสินใจเรื่อง OCR
         low_pages = []      # (ลำดับหน้า, หน้า) ที่ตัวอักษรน้อย

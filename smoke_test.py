@@ -59,7 +59,11 @@ os.environ["SOC_DB_PATH"] = os.path.join(_TMP, "smoke.db")
 _fake_ocr = types.ModuleType("backend.ocr_service")
 
 
-class _FakePdfPasswordError(ValueError):
+class _FakeFileRejectedError(ValueError):
+    pass
+
+
+class _FakePdfPasswordError(_FakeFileRejectedError):
     pass
 
 
@@ -74,6 +78,7 @@ async def _fake_extract(file_bytes, filename):
 
 _fake_ocr.extract_text_from_file = _fake_extract
 _fake_ocr.PdfPasswordError = _FakePdfPasswordError
+_fake_ocr.FileRejectedError = _FakeFileRejectedError
 sys.modules["backend.ocr_service"] = _fake_ocr
 
 # 3) กันเรียกเครือข่ายจริง
@@ -158,6 +163,13 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
                 unguarded.append(f"{m} {short}={code}")
     check("ล็อกอิน: ทุกเส้นทางจริงใต้ /api/v1 (ไล่จาก app.routes) นอกจากชุดสาธารณะ ตอบ 401 เมื่อไม่ล็อกอิน", not unguarded, "; ".join(unguarded))
     check("ล็อกอิน: /auth/status เป็นสาธารณะและบอกว่ามีบัญชีแล้ว", anon.get(f"{api}/auth/status").json() == {"has_users": True})
+    _big = anon.post(f"{api}/upload-file", files={"file": ("big.txt", b"x" * (2 * 1024 * 1024), "text/plain")})
+    check("ยังไม่ล็อกอิน: ส่งข้อมูลเกิน 1 MB -> 401 จากด่านขนาด (ไม่อ่านไฟล์ทั้งก้อน)",
+          _big.status_code == 401 and "ขนาดใหญ่" in (_big.json().get("detail") or ""), f"{_big.status_code} {_big.text[:80]}")
+    _chunked = anon.post(f"{api}/auth/login", content=iter([b'{"username":"a",', b'"password":"b"}']),
+                         headers={"content-type": "application/json"})
+    check("ยังไม่ล็อกอิน: ส่งแบบไม่บอกขนาด (chunked) -> 401 จากด่านขนาด",
+          _chunked.status_code == 401 and "ขนาดใหญ่" in (_chunked.json().get("detail") or ""), f"{_chunked.status_code} {_chunked.text[:80]}")
 
     # --- ล็อกอินผิด / ถูก + cookie ---
     _, bad_pw = login_as("smoke_admin", "wrong-password-123")
@@ -642,6 +654,9 @@ def main():
     main_src = open(os.path.join(BASE, "main.py"), encoding="utf-8").read()
     check("main.py: ไม่มี detail=str(e) ใน error 500 (ใช้ _server_error แทน)",
           not re.search(r"status_code=500, detail=(str\(e\)|f\"[^\"]*\{(e|str\(e\))[^\"]*\")", main_src))
+    _big_in = client.put("/api/v1/executive-notes/2026-01", json={"highlights": "x" * (2 * 1024 * 1024), "keynote": ""})
+    check("ล็อกอินแล้ว: ส่งข้อมูลเกิน 1 MB ผ่านด่านขนาด (ไม่จำกัดตามที่เจ้าของสั่ง ได้ 400 จากตัว endpoint เรื่องข้อความยาวแทน)",
+          _big_in.status_code == 400 and "too long" in _big_in.text, f"{_big_in.status_code} {_big_in.text[:80]}")
     check("ปิดหน้าเอกสาร API (/docs /redoc /openapi.json ตอบ 404 แม้ล็อกอินแล้ว)",
           all(client.get(p).status_code == 404 for p in ("/docs", "/redoc", "/openapi.json")))
     check("main.py: reload เปิดเฉพาะ SOC_DEV=1 (ใช้งานจริงไม่เปิด)",
@@ -1357,6 +1372,21 @@ def main():
         _txt_cp874 = loop.run_until_complete(_real_ocr.extract_text_from_file("ผู้ใช้ admin".encode("cp874"), "b.json"))
         check("OCR: ไฟล์ .txt/.json อ่านเป็นข้อความได้ (UTF-8 มี BOM และ cp874 ของ Windows ไทย) ไม่ผ่าน OCR",
               _txt_utf8 == "Hostname: เซิร์ฟเวอร์-01" and _txt_cp874 == "ผู้ใช้ admin", f"{_txt_utf8!r} / {_txt_cp874!r}")
+        _max = _real_ocr.PDF_MAX_PAGES
+        _many = _fitz.open()
+        for _i in range(_max + 1):
+            _many.new_page().insert_text((50, 80), f"Incident ID: DTGO-INC-900700 page {_i} smoke text " * 3)
+        _pdf_over = _many.tobytes()
+        _many.delete_page(_max)
+        _pdf_limit = _many.tobytes()
+        try:
+            loop.run_until_complete(_real_ocr.extract_text_from_file(_pdf_over, "many.pdf"))
+            _over_ok = False
+        except _real_ocr.PdfTooManyPagesError as _e:
+            _over_ok = isinstance(_e, _real_ocr.FileRejectedError) and "หน้า" in str(_e)
+        _limit_text = loop.run_until_complete(_real_ocr.extract_text_from_file(_pdf_limit, "limit.pdf"))
+        check(f"OCR: PDF เกิน {_max} หน้า -> PdfTooManyPagesError (ข้อความไทย), PDF {_max} หน้าพอดีอ่านได้ปกติ",
+              _max == 20 and _over_ok and "DTGO-INC-900700" in _limit_text, f"max={_max} over_ok={_over_ok}")
         theme_css = open(os.path.join(fe, "css", "theme.css"), encoding="utf-8").read()
         check("Dashboard: Summary เต็มความกว้างแล้ว Recommended ต่อด้านล่าง, การ์ด 5 สี (ขาว=ดำในธีมสว่าง), กล่องข้อความขยายตามเนื้อหา",
               html.count('lg:col-span-12 cyber-panel p-5 rounded-xl') >= 2 and "white:" in dn and "dash-card-white" in theme_css

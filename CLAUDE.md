@@ -17,7 +17,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 285 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 289 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`)
   smoke_test.py บังคับ stdout เป็น UTF-8 เอง (คอนโซลไทย cp874 พิมพ์ ✅/❌ ไม่ได้ เคยทำให้เทสล้มทั้งที่โค้ดไม่ผิด) ใช้เวลารันราว 15 วินาที
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
@@ -76,7 +76,7 @@
 - ค่าใน `.env` (ไม่ตั้งก็ใช้ค่าเริ่มต้น): `SOC_REQUIRE_2FA`=1, `SOC_SESSION_IDLE_MINUTES`=30, `SOC_SESSION_MAX_HOURS`=12, `SOC_MAX_FAILED_LOGINS`=5, `SOC_LOCK_MINUTES`=15,
   `SOC_HOST`=127.0.0.1 / `SOC_PORT`=8000 (ตอนขึ้น server เปลี่ยน host), `SOC_DEV`=0 (=1 เปิด reload โหลดโค้ดใหม่อัตโนมัติ เฉพาะตอนพัฒนา ห้ามเปิดบน server), **`SOC_COOKIE_SECURE=1` เมื่อเปิดผ่าน HTTPS** (ต้องตั้งตอนขึ้น server), `SOC_TRUST_PROXY=1` ถ้าอยู่หลัง reverse proxy (จด IP จริงใน audit)
 - **ก่อนขึ้น server ต้องทำ:** ติดต่อ IT เรื่อง HTTPS/โดเมน, เครื่อง server ออกอินเทอร์เน็ตได้ไหม (OpenRouter / AbuseIPDB / VirusTotal / CDN), ที่เก็บ+สำรอง DB, และตัดสินใจเรื่องขนาดไฟล์ `upload-file` (งานค้างข้อ 9.6 จ)
-  จำกัดชนิดไฟล์แล้ว (30 ต.ค. 2026, `ALLOWED_UPLOAD_EXTS` ใน main.py: pdf/png/jpg/jpeg/json/txt ตรวจจากนามสกุล ชนิดอื่น/ไม่มีนามสกุล = 400; ช่องเลือกไฟล์ในหน้าเว็บตรงกัน) แต่ **เจ้าของสั่งไม่จำกัดขนาด** และ endpoint ยังอ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ (FastAPI อ่าน body ก่อนรัน dependency) คนที่ไม่ล็อกอินจึงส่งไฟล์ใหญ่มากินเมมได้ ถ้าจะเปิดให้เครือข่ายเข้าถึง ควรให้ reverse proxy/IT จำกัดขนาดคำขอแทน
+  จำกัดชนิดไฟล์แล้ว (30 ต.ค. 2026, `ALLOWED_UPLOAD_EXTS` ใน main.py: pdf/png/jpg/jpeg/json/txt ตรวจจากนามสกุล ชนิดอื่น/ไม่มีนามสกุล = 400; ช่องเลือกไฟล์ในหน้าเว็บตรงกัน) แต่ **เจ้าของสั่งไม่จำกัดขนาดสำหรับคนที่ล็อกอินแล้ว** ส่วนคนที่ยังไม่ล็อกอิน middleware ใน main.py ตอบ 401 ทันทีถ้าข้อมูลเกิน 1 MB หรือส่งแบบไม่บอกขนาด (chunked) (`ANON_MAX_BODY_BYTES`, 3 พ.ย. 2026; เพราะ FastAPI อ่าน body ก่อนรัน dependency ตรวจสิทธิ์) ถ้าเปิดให้เครือข่ายเข้าถึง ยังควรให้ reverse proxy/IT จำกัดขนาดคำขอรวมอีกชั้น
 - Audit Log จดแล้ว: ล็อกอิน/ล็อกอินพลาด/ล็อกบัญชี/ออกจากระบบ, จัดการบัญชี, เปลี่ยน-รีเซ็ตรหัสผ่าน, วิเคราะห์ Log, Override, ตั้งสถานะ (ทีละหลาย Ticket จดเป็นจำนวน), แก้รายละเอียด Ticket (ชื่อฟิลด์ที่แก้),
   Export, IP Check (จำนวน), แก้ข้อความ Dashboard/Executive/คำอธิบายเหตุการณ์ **ยังไม่มีคอลัมน์ "ผู้แก้" ทั่วไปในตาราง `vendor_incidents`** (มีเฉพาะ `reviewed_by` / `reviewed_at` ของการปลดธง; ที่เหลือดูได้จาก audit_log เท่านั้น และ Ticket เดิมก่อน 21 ต.ค. 2026 ไม่มีประวัติ)
 
@@ -162,7 +162,9 @@
 - **PDF ที่ตั้งรหัสผ่านเปิดอ่าน (พบ 27 ต.ค. 2026 กับ DTGO-INC-000545):** อ่านข้อความไม่ได้ (PyMuPDF ล้มด้วย "document closed or encrypted") `ocr_service.extract_text_from_file` (อ่าน .txt/.json ตรงโดยไม่ผ่าน OCR: UTF-8 มี/ไม่มี BOM แล้วลอง cp874) จึงตรวจ `doc.needs_pass` (ลองรหัสว่างก่อน)
   แล้ว raise `PdfPasswordError` -> `/upload-file` ตอบ 400 ข้อความไทย "PDF ไฟล์นี้ถูกป้องกันด้วยรหัสผ่าน..." ให้ปลดรหัสก่อนอัปโหลดใหม่ (เจ้าของยืนยันแล้วว่าปลดรหัสแล้ววิเคราะห์ได้ปกติ) PDF ที่ล็อกแค่เจ้าของ (เปิดอ่านได้) อ่านได้ตามปกติ
   error ที่ไม่คาดคิดในขั้นอ่านไฟล์/วิเคราะห์ของ `upload-file` และ `parse-and-validate` พิมพ์ traceback ลงเทอร์มินัลที่รัน `python main.py` และตอบ 500 เป็น JSON (`detail`) หน้าเว็บ (`app.js`) อ่าน error แบบไม่พังแม้ตอบไม่ใช่ JSON (เดิมขึ้น "Unexpected token 'I'")
-  smoke test แทน `backend.ocr_service` ด้วยตัวปลอม (กันโหลด EasyOCR) ตัวปลอมต้องมี `extract_text_from_file` และ `PdfPasswordError` ด้วย ไม่งั้น `main.py` import ไม่ผ่าน และมีเช็กกับ OCR ตัวจริงด้วย PDF สังเคราะห์ที่ใส่รหัสผ่าน
+  **PDF รับได้ไม่เกิน 20 หน้า** (3 พ.ย. 2026 เจ้าของกำหนด, `PDF_MAX_PAGES` ใน ocr_service.py) เกิน = `PdfTooManyPagesError` -> 400 ข้อความไทยให้แบ่งไฟล์ (`bulk_import_pdf.py` ข้ามไฟล์นั้นและจดในรายงาน)
+  error ที่บอกผู้ใช้ได้สืบจาก `FileRejectedError` (main.py ดักตัวนี้เป็น 400)
+  smoke test แทน `backend.ocr_service` ด้วยตัวปลอม (กันโหลด EasyOCR) ตัวปลอมต้องมี `extract_text_from_file`, `PdfPasswordError` และ `FileRejectedError` ด้วย ไม่งั้น `main.py` import ไม่ผ่าน และมีเช็กกับ OCR ตัวจริงด้วย PDF สังเคราะห์ที่ใส่รหัสผ่าน
 - ชื่อไฟล์รูปแบบ `incident-report-DTGO-INC-000001.pdf` และอาจมีฉบับแก้ไข `...-v2.pdf` (ใช้ฉบับ v ล่าสุด)
 - โฟลเดอร์ `datafortest/` ถูกลบแล้ว (12 ต.ค. 2026 เจ้าของสั่ง ไม่ได้ใช้) ถ้าจะทดสอบนำเข้า PDF ให้ใช้ `bulk_import_pdf.py --folder PATH --dry-run` กับโฟลเดอร์นอกโปรเจกต์ (ห้ามอ่านเนื้อหา PDF จริง)
 - เคสตัวอย่างที่เป็นบทเรียน: DTGO-INC-000001 = TP (brute force จาก IP ภายนอก), 000002 = Remote logon เข้า Domain Controller
@@ -173,7 +175,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 285 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 289 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ
@@ -207,7 +209,7 @@ Tab Executive (เลือกเดือน, Top 5, ข้อความร�
 เพิ่ม `requirements.txt`, ลบ `config.py` (ไม่มีใครใช้) และ import `pypdf` ที่ไม่ใช้, ติดตั้ง Node.js,
 **ระบบล็อกอิน (21 ต.ค. 2026):** role Admin/Manager/Analyst/Viewer + `ROLE_PERMS`, ตรวจสิทธิ์ทุก endpoint, จัดการบัญชี, เปลี่ยน/รีเซ็ตรหัสผ่าน (รหัสชั่วคราว บังคับเปลี่ยน), ล็อกบัญชีเมื่อใส่รหัสผิด, session หมดอายุเมื่อไม่ใช้งาน,
 Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง host/port/cookie Secure ผ่าน `.env` เตรียมขึ้น server, smoke test เพิ่มเป็น 249 ข้อ (ปัจจุบัน 277);
-**2FA Google Authenticator (29 ต.ค. 2026):** ล็อกอิน 2 ขั้น, ตั้งค่า+รหัสสำรอง, Admin รีเซ็ต 2FA, `create_admin.py --reset-2fa`, เทส 277 ข้อ (ปัจจุบัน 285);
+**2FA Google Authenticator (29 ต.ค. 2026):** ล็อกอิน 2 ขั้น, ตั้งค่า+รหัสสำรอง, Admin รีเซ็ต 2FA, `create_admin.py --reset-2fa`, เทส 277 ข้อ (ปัจจุบัน 289);
 แก้เมนูผู้ใช้ถูกกล่องกระจกของเนื้อหาทับ (หัวเว็บ `.glass-shell` ใน theme.css ต้องมี `z-index: 40` เพราะ backdrop-filter ทำให้แต่ละกล่องเป็นชั้นของตัวเอง ห้ามเอาออก)
 
 ## งานค้าง (เรียงตามความสำคัญ ยังไม่ได้ตัดสินใจทำ)
@@ -238,7 +240,7 @@ Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง h
     (ข) AI: (แก้แล้ว 19 ต.ค. 2026: ไม่มี `OPENROUTER_API_KEY` = ข้ามทันที ตั้ง `ai_status='skipped'`) ที่ยังเหลือ: key มีแต่ผิด/หมดอายุ/provider ล่ม ยังลองครบ 4 ครั้ง กรณีเลวร้ายสุด (แต่ละครั้งรอ timeout 90 วิ x 4 + รอระหว่างครั้ง ~15 วิ) หนึ่งคำขอวิเคราะห์ค้างได้ราว 6 นาที (ควรลด timeout ถ้าพบว่าช้าจริง)
     (ค) MITRE ที่เดาจากคำใน policy (ใช้เมื่อ vendor ไม่ใส่ช่อง MITRE) หยาบ เพราะจับด้วย substring เช่น "disable" -> T1218, "cmd"/"script"/"execution" -> T1059, "password reset" -> T1110 ควรตรวจก่อนนำตัวเลข MITRE ไปรายงาน
     (ง) CDN: Tailwind และ Chart.js ไม่ล็อกเวอร์ชัน (เวอร์ชันเปลี่ยนเองได้ ทำให้หน้าตา/กราฟเปลี่ยนโดยไม่รู้ตัว) และไม่มี SRI; ทั้งหมดรวม Google Fonts ต้องมีอินเทอร์เน็ต (smoke test แสดง ℹ️ ให้)
-    (จ) `upload-file`: (จำกัดชนิดไฟล์แล้ว 30 ต.ค. 2026 และตรวจกรณีไม่มีชื่อไฟล์) ที่ยังเหลือ: ไม่จำกัดขนาด (เจ้าของสั่ง) และตรวจแค่นามสกุล ไม่ตรวจเนื้อไฟล์จริง (ผูกแค่ 127.0.0.1 ยืนยันแล้ว จึงเสี่ยงต่ำตอนใช้คนเดียว)
+    (จ) `upload-file`: (จำกัดชนิดไฟล์แล้ว 30 ต.ค. 2026 และตรวจกรณีไม่มีชื่อไฟล์) ที่ยังเหลือ: ไม่จำกัดขนาดสำหรับคนที่ล็อกอินแล้ว (เจ้าของสั่ง; คนไม่ล็อกอินจำกัด 1 MB แล้ว 3 พ.ย. 2026) และตรวจแค่นามสกุล ไม่ตรวจเนื้อไฟล์จริง (ผูกแค่ 127.0.0.1 ยืนยันแล้ว จึงเสี่ยงต่ำตอนใช้คนเดียว)
     (ฉ) `db_manager.py` ปิดการเชื่อมต่อด้วย `conn.close()` เอง 18 จุด ไม่ใช้ context manager (ถ้าเกิด error ก่อนถึงบรรทัดปิด การเชื่อมต่อจะค้าง) และ endpoint เป็น `async` แต่เรียก SQLite แบบ blocking
     (ช) `edited_fields` มี 271 Ticket น่าจะมาจากการเติมค่าจากไฟล์ Export ผ่าน `update_incident_details` ไม่ใช่ Analyst แก้เอง จึงแยกไม่ได้ว่าใครแก้ (เกี่ยวกับข้อ 8 audit trail)
 10. (เสร็จแล้ว: ติดตั้ง Node.js แล้ว) ถ้าต้องการตรวจหน้าเว็บจริงอัตโนมัติ ให้พิจารณา Playwright
