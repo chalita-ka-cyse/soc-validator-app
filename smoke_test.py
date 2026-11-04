@@ -772,6 +772,18 @@ def main():
     check("bulk: รายการว่าง -> 400", bulk([], "closed").status_code == 400)
     check("bulk: สถานะแปลก -> 400", bulk([a], "done").status_code == 400)
 
+    # คงสถานะเดิม เปลี่ยนเฉพาะทีม: สถานะและเวลาของแต่ละเคสต้องไม่เปลี่ยน
+    set_status(a, "closed", "Infra", "2026-01-01 00:00", "2026-01-02 00:00")
+    set_status(b, "in_progress", "Infra", "2026-03-01 00:00")
+    j = bulk([a, b], "keep", team="Security")
+    ra, rb = db.get_incident_by_id(a), db.get_incident_by_id(b)
+    check("bulk: status=keep เปลี่ยนเฉพาะทีม ไม่แตะสถานะ/เวลา",
+          j.status_code == 200 and ra["status"] == "closed" and rb["status"] == "in_progress"
+          and ra["assigned_team"] == "Security" and rb["assigned_team"] == "Security"
+          and ra["resolved_at"] == "2026-01-02 00:00:00" and rb["resolved_at"] is None
+          and rb["acknowledged_at"] == "2026-03-01 00:00:00", j.text[:120])
+    check("bulk: status=keep + keep_team (ไม่มีอะไรเปลี่ยน) -> 400", bulk([a], "keep", keep=True).status_code == 400)
+
     # --- ปลดธงรอตรวจสอบหลายเคส ---
     _c = db.get_connection()
     _c.execute("UPDATE vendor_incidents SET needs_review = 1, review_reasons = 'ทดสอบธง' WHERE incident_id IN (?, ?);", (a, b))
@@ -1752,15 +1764,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-    # คงสถานะเดิม เปลี่ยนเฉพาะทีม: สถานะและเวลาของแต่ละเคสต้องไม่เปลี่ยน
-    set_status(a, "closed", "Infra", "2026-01-01 00:00", "2026-01-02 00:00")
-    set_status(b, "in_progress", "Infra", "2026-03-01 00:00")
-    j = bulk([a, b], "keep", team="Security")
-    ra, rb = db.get_incident_by_id(a), db.get_incident_by_id(b)
-    check("bulk: status=keep เปลี่ยนเฉพาะทีม ไม่แตะสถานะ/เวลา",
-          j.status_code == 200 and ra["status"] == "closed" and rb["status"] == "in_progress"
-          and ra["assigned_team"] == "Security" and rb["assigned_team"] == "Security"
-          and ra["resolved_at"] == "2026-01-02 00:00:00" and rb["resolved_at"] is None
-          and rb["acknowledged_at"] == "2026-03-01 00:00:00", j.text[:120])
-    check("bulk: status=keep + keep_team (ไม่มีอะไรเปลี่ยน) -> 400", bulk([a], "keep", keep=True).status_code == 400)
