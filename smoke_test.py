@@ -1743,7 +1743,23 @@ def main():
           and "updateVerdictBadges(data.verdict, !!data.needs_review)" in ui_src
           and 'innerText = "รอตรวจสอบ"' in ui_src)
 
-    # --- git: .gitignore ต้องกันไฟล์ลับ/ข้อมูลจริง และห้ามให้ git แปลง line ending ---
+    # --- db_manager: ทุกฟังก์ชันที่เปิดการเชื่อมต่อ DB ต้องปิดใน finally (กันการเชื่อมต่อค้างเมื่อเกิด error) ---
+    import ast
+    dbm_tree = ast.parse(open(os.path.join(BASE, "backend", "db_manager.py"), encoding="utf-8").read())
+
+    def _calls(node, names):
+        return any(isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", None)) in names
+                   for n in ast.walk(node))
+
+    unsafe = []
+    for fn in [n for n in ast.walk(dbm_tree) if isinstance(n, ast.FunctionDef)]:
+        if fn.name == "get_connection" or not _calls(fn, {"get_connection", "connect"}):
+            continue
+        if not any(isinstance(t, ast.Try) and any(_calls(f, {"close"}) for f in t.finalbody) for t in ast.walk(fn)):
+            unsafe.append(fn.name)
+    check("db_manager: ทุกฟังก์ชันที่เปิดการเชื่อมต่อ DB ปิดใน finally", not unsafe, f"ไม่ปลอดภัย: {unsafe}")
+
+    # --- git:.gitignore ต้องกันไฟล์ลับ/ข้อมูลจริง และห้ามให้ git แปลง line ending ---
     gi_path = os.path.join(BASE, ".gitignore")
     gi = open(gi_path, encoding="utf-8").read().splitlines() if os.path.isfile(gi_path) else []
     gi = {ln.strip() for ln in gi if ln.strip() and not ln.strip().startswith("#")}

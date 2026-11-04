@@ -74,6 +74,14 @@ def backup_database(keep: int = BACKUP_KEEP_DAYS, tag: str = ""):
 # สร้างตารางและเพิ่มคอลัมน์ใหม่ให้ DB เก่าอัตโนมัติ (เรียกตอนเปิดแอป)
 def init_db():
     conn = get_connection()
+    try:
+        _create_tables(conn)
+    finally:
+        conn.close()   # ปิดเสมอแม้สร้างตารางไม่สำเร็จ
+    print(f"✅ [Database] Ready -> {os.path.abspath(DB_NAME)}")
+
+# สร้างตาราง/เพิ่มคอลัมน์ที่ยังไม่มี (เรียกจาก init_db เท่านั้น)
+def _create_tables(conn):
     cursor = conn.cursor()
     try:
         # WAL: อ่านและเขียนพร้อมกันได้ และทนต่อไฟล์เสียหายตอนปิดเครื่องกะทันหันมากกว่าโหมดเดิม (ตั้งครั้งเดียวติดไปกับไฟล์ DB)
@@ -229,9 +237,6 @@ def init_db():
     );
     """)
     conn.commit()
-
-    conn.close()
-    print(f"✅ [Database] Ready -> {os.path.abspath(DB_NAME)}")
 
 def _effective_internal_severity(row: dict, verdict: str) -> str:
     """
@@ -761,10 +766,10 @@ def save_dashboard_notes(start, end, summary_text, cards) -> dict:
 # ดึง Ticket เดียวตามรหัส (ไม่พบคืน None)
 def get_incident_by_id(incident_id: str):
     conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM vendor_incidents WHERE incident_id = ?;", (incident_id,))
-    row = cursor.fetchone()
-    conn.close()
+    try:
+        row = conn.execute("SELECT * FROM vendor_incidents WHERE incident_id = ?;", (incident_id,)).fetchone()
+    finally:
+        conn.close()
     return dict(row) if row else None
 
 def get_incidents_by_ids(incident_ids):
