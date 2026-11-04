@@ -17,7 +17,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 304 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 305 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`)
   smoke_test.py บังคับ stdout เป็น UTF-8 เอง (คอนโซลไทย cp874 พิมพ์ ✅/❌ ไม่ได้ เคยทำให้เทสล้มทั้งที่โค้ดไม่ผิด) ใช้เวลารันราว 15 วินาที
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
@@ -127,7 +127,7 @@
   - ฟิลด์ที่แก้ได้ในหน้ารายละเอียดเคส (`INCIDENT_EDITABLE_FIELDS`: policy_name, vendor_severity, event_timestamp, hostname, account_name, log_source,
     source_address, destination_address) -> `update_incident_details()` จด `edited_fields` / `edited_at` / `original_values` (ค่าเดิมจาก PDF)
     ON CONFLICT ใช้ `_keep_if_edited()` คงค่าที่แก้ไว้ และแก้ vendor_severity/hostname จะคำนวณ internal_severity ใหม่ (`needs_review` ของเคสที่เคยแก้จะไม่ถูกตั้งกลับ)
-- สถานะเคส: `pending` (รอดำเนินการ) / `in_progress` / `closed` ทีม: `Security` / `Infra` / `Support` / `Security / Infra`
+- สถานะเคส: `pending` (รอดำเนินการ) / `in_progress` / `closed` ทีม: `Security` / `Infra` / `Support` / `DevOps` / `Security / Infra` (รายชื่ออยู่ที่ `CASE_TEAMS` ใน db_manager.py เพิ่มทีมต้องเพิ่มใน index.html 2 จุด + historycase.js ด้วย smoke test เช็กให้)
   กฎเวลา: pending ล้างเวลา, in_progress ตั้งเวลารับทราบ (ค่าที่ให้ > ค่าเดิม > เวลาปัจจุบัน), closed ตั้งเวลาปิดเพิ่ม และเวลาปิดห้ามก่อนเวลารับทราบ
   **เคสที่ปิดจากไฟล์ Export ของ vendor ไม่มีเวลารับทราบ/ปิด (NULL)** การคำนวณ SLA/MTTR ในอนาคตต้องข้ามเคสพวกนี้ (ห้ามสร้างเวลาปลอม)
 - **ต้นทุน AI (เพิ่ม 21 ต.ค. 2026):** คอลัมน์ `ai_cost_usd` (USD) / `ai_tokens` / `ai_model` ขอจาก OpenRouter ด้วย `usage: {include: true}` (ต้นทุนจริงต่อคำขอ)
@@ -188,7 +188,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 304 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 305 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ

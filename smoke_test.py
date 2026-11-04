@@ -1431,6 +1431,14 @@ def main():
               'id="verdictSelectFilter"' in html and hist.count("verdictSelectFilter") >= 4 and "override_verdict || item.verdict" in hist)
         check("หน้าประวัติมีตัวกรองทีม (teamSelectFilter ใน html + history.js ทั้งกรอง/รีเซ็ต)",
               'id="teamSelectFilter"' in html and hist.count("teamSelectFilter") >= 4 and "'NONE'" in hist)
+        # รายชื่อทีมต้องตรงกันทุกที่: backend (CASE_TEAMS) + ตัวกรอง + ตั้งหลาย Ticket + ฟอร์มในหน้ารายละเอียด
+        _hc = open(os.path.join(BASE, "frontend", "js", "historycase.js"), encoding="utf-8").read()
+        _team_sel = lambda sid: re.findall(r'<option value="([^"]+)"', html.split(f'id="{sid}"')[1].split("</select>")[0])
+        _missing = [(where, t) for t in db.CASE_TEAMS for where, ok in (
+            ("teamSelectFilter", t in _team_sel("teamSelectFilter")), ("bulkTeamSelect", t in _team_sel("bulkTeamSelect")),
+            ("historycase.js", f"opt('{t}'" in _hc)) if not ok]
+        check("ทีม: ทุกทีมใน CASE_TEAMS (รวม DevOps) มีในตัวกรอง History, หน้าต่างตั้งหลาย Ticket และฟอร์มสถานะในหน้ารายละเอียด",
+              "DevOps" in db.CASE_TEAMS and not _missing, str(_missing))
         check("หน้ารายละเอียดเคสแสดง Threat Intel (AbuseIPDB / VirusTotal)",
               "src_abuse_score" in hist and "vt_malicious_count" in hist and "INTEL_STATUS_TH" in hist)
         check("หน้าประวัติมีมุมมอง Severity Internal/Vendor/เปรียบเทียบ",

@@ -447,7 +447,7 @@ def update_verdict_override(incident_id: str, new_verdict: str, remark_category:
         conn.close()
 
 CASE_STATUSES = ("pending", "in_progress", "closed")
-CASE_TEAMS = ("Security", "Infra", "Support", "Security / Infra")
+CASE_TEAMS = ("Security", "Infra", "Support", "DevOps", "Security / Infra")
 STATUS_KEEP = "keep"  # ใช้กับตั้งหลาย Ticket เท่านั้น = คงสถานะเดิมของแต่ละ Ticket
 
 def _norm_dt(value):
