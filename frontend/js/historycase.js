@@ -158,6 +158,12 @@ function closeCaseDetail() {
     });
 })();
 
+// ปุ่ม "เปลี่ยนผ่าน Override" ในโหมดแก้: บันทึก Override แล้วหน้ารายละเอียดจะวาดใหม่ ข้อมูลในฟอร์มที่ยังไม่บันทึกจะหาย จึงถามก่อน
+function caseOverrideFromEdit() {
+    if (!confirm('ข้อมูลที่แก้ในฟอร์มนี้ยังไม่ได้บันทึก ถ้าบันทึก Override ข้อมูลนั้นจะหาย\nต้องการเปิดหน้าต่าง Override ต่อไหม?')) return;
+    openOverrideModal(String(caseDetailId || ''));
+}
+
 // อ่านค่าเดิมจาก PDF ที่เก็บไว้ก่อน Analyst แก้ไข
 function caseOriginalValues(item) {
     try { return JSON.parse(item.original_values || '{}'); } catch (e) { return {}; }
@@ -189,12 +195,17 @@ function renderCaseDetail(editing, msg) {
                 ? `<div class="text-[11px] text-slate-500 mt-1">ค่าเดิมจาก PDF: ${escapeHtml(f.type === 'datetime' ? formatDateTime(original[f.key]) : (original[f.key] || '—'))}</div>` : '';
             return `<div class="${f.wide ? 'md:col-span-2' : ''}"><label class="block text-xs font-mono text-slate-300 mb-1">${f.label}</label>${input}${was}</div>`;
         }).join('');
+        // Internal Severity คำนวณตามระเบียบ แก้ตรงๆ ไม่ได้ ต้องเปลี่ยนผ่าน Override (ยืนยัน Verdict + ผลกระทบต่อบริการ)
+        const sevBox = `<div><label class="block text-xs font-mono text-slate-300 mb-1">Internal Severity (คำนวณตามระเบียบ)</label>
+            <div class="flex items-center gap-2"><div class="${inputCls} flex-1">${escapeHtml(item.internal_severity || '—')}</div>
+            <button type="button" onclick="caseOverrideFromEdit()" class="px-3 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono whitespace-nowrap"><i class="ic ic-scale"></i> เปลี่ยนผ่าน Override</button></div>
+            <div class="text-[11px] text-slate-500 mt-1">เปลี่ยนได้โดยยืนยัน Verdict + ผลกระทบต่อบริการ</div></div>`;
         const reviewBox = item.needs_review
             ? `<label class="flex items-start gap-2 text-xs font-mono text-amber-300 mt-3"><input type="checkbox" id="cdf_mark_reviewed" checked class="accent-sky-500 mt-0.5">
                 ตรวจแล้ว ปลดธง "รอตรวจสอบ" ของ Ticket นี้<br><span class="text-slate-500">(เหตุผลที่ติดธง: ${escapeHtml(item.review_reasons || '—')})</span></label>` : '';
         body.innerHTML = `
             <div class="text-[11px] font-mono text-slate-500 mb-3">บันทึกแล้วจะทับค่าเดิม Internal Severity จะคำนวณใหม่อัตโนมัติ ฟิลด์ที่แก้จะไม่ถูกทับเมื่อนำเข้า PDF ซ้ำ</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${fields}</div>${reviewBox}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${fields}${sevBox}</div>${reviewBox}
             <div class="flex items-center gap-2 mt-4">
                 <button onclick="saveCaseDetail()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
                 <button onclick="renderCaseDetail(false)" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ยกเลิก</button>
@@ -205,9 +216,13 @@ function renderCaseDetail(editing, msg) {
 
     const row = (label, valueHtml, wide) => `<div class="${wide ? 'md:col-span-2' : ''}"><div class="text-[11px] font-mono text-slate-500">${label}</div><div class="text-sm text-slate-200 break-words">${valueHtml}</div></div>`;
     const tag = key => edited.includes(key) ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">แก้ไขแล้ว</span>' : '';
+    const IP_LIST_FIELDS = ['source_address', 'destination_address'];   // DB เก็บหลาย IP คั่นด้วย comma แสดง 1 IP ต่อ 1 บรรทัด
     const fieldRows = CASE_EDIT_FIELDS.map(f => {
         const v = f.type === 'datetime' ? formatDateTime(item[f.key] || '') : (item[f.key] || '');
-        return row(f.label + tag(f.key), escapeHtml(v || '—'), f.wide);
+        const html = IP_LIST_FIELDS.includes(f.key) && v
+            ? String(v).split(',').map(s => s.trim()).filter(Boolean).map(escapeHtml).join('<br>')
+            : escapeHtml(v || '—');
+        return row(f.label + tag(f.key), html || '—', f.wide);
     }).join('');
     const finalVerdict = item.override_verdict || item.verdict || '—';
     const reviewHtml = item.needs_review
@@ -226,15 +241,33 @@ function renderCaseDetail(editing, msg) {
     const vtTotal = Number(item.vt_total_engines || 0);
     const vtCls = vtMal >= 5 ? 'text-red-400' : vtMal >= 1 ? 'text-amber-400' : 'text-emerald-400';
     const country = item.src_country && !['N/A', 'Unknown'].includes(item.src_country) ? ` · ${escapeHtml(item.src_country)}` : '';
-    const intelHtml = `
-        <div class="border-t border-slate-800 mt-4 pt-4">
-            <div class="text-[11px] font-mono text-slate-500 mb-2">Threat Intelligence · ${escapeHtml(INTEL_STATUS_TH[item.intel_status] || 'ไม่ทราบสถานะ')}</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+    // Ticket ที่วิเคราะห์หลังมีฟีเจอร์นี้เก็บผลแยกทีละ IP (ip_intel_details) แสดง 1 IP ต่อ 1 บรรทัด; Ticket เก่าแสดงค่าสูงสุดแบบเดิม
+    let ipIntel = [];
+    try { ipIntel = JSON.parse(item.ip_intel_details || '[]'); } catch (e) { ipIntel = []; }
+    if (!Array.isArray(ipIntel)) ipIntel = [];
+    const ipIntelLine = d => {
+        const ip = `<span class="font-mono text-slate-200">${escapeHtml(d.ip || '')}</span>`;
+        if (d.type !== 'public') return `<div>${ip} <span class="text-slate-500">· IP ภายใน ไม่ตรวจ Threat Intel</span></div>`;
+        const a = Number(d.abuse_score || 0), m = Number(d.vt_malicious || 0), t = Number(d.vt_total || 0);
+        const aCls = a >= 75 ? 'text-red-400' : a >= 25 ? 'text-amber-400' : 'text-emerald-400';
+        const mCls = m >= 5 ? 'text-red-400' : m >= 1 ? 'text-amber-400' : 'text-emerald-400';
+        const c = d.country && !['N/A', 'Unknown', 'Unknown Country'].includes(d.country) ? ` · ${escapeHtml(d.country)}` : '';
+        const st = d.status === 'partial' ? ' <span class="text-amber-400">[ตรวจได้บางส่วน]</span>'
+            : d.status === 'unavailable' ? ' <span class="text-amber-400">[ตรวจไม่สำเร็จ ผล 0 ไม่ได้แปลว่าสะอาด]</span>' : '';
+        return `<div>${ip}${c} · AbuseIPDB <span class="${aCls} font-bold">${a}%</span> · VirusTotal <span class="${mCls} font-bold">${m}</span> / ${t}${st}</div>`;
+    };
+    const intelBody = ipIntel.length
+        ? `<div class="text-sm text-slate-300 space-y-1">${ipIntel.map(ipIntelLine).join('')}</div>`
+        : `<div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
                 ${row('AbuseIPDB (Abuse Confidence Score)', intelChecked
                     ? `<span class="${abuseCls} font-bold">${abuse}%</span>${country}` : '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
                 ${row('VirusTotal (engine ที่ตรวจพบ malicious)', intelChecked && vtTotal > 0
                     ? `<span class="${vtCls} font-bold">${vtMal}</span> / ${vtTotal} engines` : '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
-            </div>
+            </div>`;
+    const intelHtml = `
+        <div class="border-t border-slate-800 mt-4 pt-4">
+            <div class="text-[11px] font-mono text-slate-500 mb-2">Threat Intelligence · ${escapeHtml(INTEL_STATUS_TH[item.intel_status] || 'ไม่ทราบสถานะ')}${ipIntel.length ? ' · ผลแยกทีละ IP (ณ ตอนวิเคราะห์)' : ''}</div>
+            ${intelBody}
         </div>`;
     const editedInfo = item.edited_at
         ? `<div class="text-[11px] font-mono text-slate-500">แก้ไขล่าสุด ${escapeHtml(formatDateTime(item.edited_at))}</div>` : '';

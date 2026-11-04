@@ -16,6 +16,20 @@ VIRUSTOTAL_KEYS = [k.strip() for k in os.getenv("VIRUSTOTAL_API_KEYS", os.getenv
 ABUSEIPDB_API_KEY = ABUSEIPDB_KEYS[0] if ABUSEIPDB_KEYS else ""
 VIRUSTOTAL_API_KEY = VIRUSTOTAL_KEYS[0] if VIRUSTOTAL_KEYS else ""
 
+# VirusTotal แบบฟรีจำกัด 4 ครั้ง/นาที ต่อ key จึงหมุนใช้ทุก key (ใน .env: VIRUSTOTAL_API_KEYS=key1,key2,...)
+# แต่ละคำขอเริ่มที่ key ถัดไป ถ้า key นั้นโดนจำกัด (429) หรือใช้ไม่ได้ (401/403) ลอง key ถัดไปจนครบ
+_vt_next = 0
+
+
+def _vt_key_order() -> list:
+    """ลำดับ key ที่จะลองสำหรับคำขอนี้ (เริ่มที่ key ถัดจากคำขอก่อน แล้ววนรอบ)"""
+    global _vt_next
+    if not VIRUSTOTAL_KEYS:
+        return []
+    start = _vt_next % len(VIRUSTOTAL_KEYS)
+    _vt_next += 1
+    return VIRUSTOTAL_KEYS[start:] + VIRUSTOTAL_KEYS[:start]
+
 
 def is_public_ip(ip_str: str) -> bool:
     """เช็คว่า IP เป็น Public IP (External) หรือไม่"""
@@ -166,16 +180,21 @@ async def check_virustotal(ip: str) -> dict:
     
     if not is_public_ip(ip):
         return {**default_res, "status": "skipped_private_ip"}
-    if not VIRUSTOTAL_API_KEY:
+    if not VIRUSTOTAL_KEYS:
         return {**default_res, "status": "no_api_key"}
 
-    headers = {"x-apikey": VIRUSTOTAL_API_KEY}
     url = f"https://www.virustotal.com/api/v3/ip_addresses/{ip.strip()}"
 
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
-            response = await client.get(url, headers=headers)
-            if response.status_code == 200:
+            response = None
+            for key in _vt_key_order():
+                response = await client.get(url, headers={"x-apikey": key})
+                if response.status_code not in (401, 403, 429):
+                    break   # ได้คำตอบแล้ว (สำเร็จหรือ error อื่น) ไม่ต้องลอง key อื่น
+            else:
+                print(f"VT: ทุก key ถูกจำกัดจำนวนครั้งหรือใช้ไม่ได้ ตรวจ {ip} ไม่สำเร็จ (HTTP {response.status_code})")
+            if response is not None and response.status_code == 200:
                 data = response.json()
                 attributes = data.get("data", {}).get("attributes", {})
                 stats = attributes.get("last_analysis_stats", {})

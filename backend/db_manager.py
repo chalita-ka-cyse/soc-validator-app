@@ -198,6 +198,7 @@ def _create_tables(conn):
         "original_values TEXT",
         "reviewed_by TEXT",
         "reviewed_at TEXT",
+        "ip_intel_details TEXT",   # JSON ผล Threat Intel แยกทีละ IP (NULL = Ticket ก่อนมีฟีเจอร์นี้ เก็บแค่ค่าสูงสุด)
     ]:
         try:
             cursor.execute(f"ALTER TABLE vendor_incidents ADD COLUMN {col_def};")
@@ -275,7 +276,8 @@ def save_incident(data: dict):
         vt_malicious_count, vt_suspicious_count, vt_total_engines, vt_risk_score,
         verdict, verdict_reason, risk_analysis, first_action, recommended_actions, created_at,
         mitre_tactic, mitre_technique,
-        needs_review, review_reasons, time_source, intel_status, ai_status, ai_cost_usd, ai_tokens, ai_model, is_core_system, is_business_disrupted
+        needs_review, review_reasons, time_source, intel_status, ai_status, ai_cost_usd, ai_tokens, ai_model, is_core_system, is_business_disrupted,
+        ip_intel_details
     ) VALUES (
         :incident_id, :event_id, :policy_name, :vendor_severity, :internal_severity,
         :event_timestamp, :vendor_notified_at, :internal_checked_at, :sla_vendor_minutes, :sla_status,
@@ -286,7 +288,8 @@ def save_incident(data: dict):
         :vt_malicious_count, :vt_suspicious_count, :vt_total_engines, :vt_risk_score,
         :verdict, :verdict_reason, :risk_analysis, :first_action, :recommended_actions, :created_at,
         :mitre_tactic, :mitre_technique,
-        :needs_review, :review_reasons, :time_source, :intel_status, :ai_status, :ai_cost_usd, :ai_tokens, :ai_model, :is_core_system, :is_business_disrupted
+        :needs_review, :review_reasons, :time_source, :intel_status, :ai_status, :ai_cost_usd, :ai_tokens, :ai_model, :is_core_system, :is_business_disrupted,
+        :ip_intel_details
     )
     ON CONFLICT(incident_id) DO UPDATE SET
         -- ฟิลด์ที่ Analyst แก้ได้ (ดู INCIDENT_EDITABLE_FIELDS) ถ้าแก้ไว้แล้วจะคงค่าที่แก้ ไม่ถูกวิเคราะห์ซ้ำทับ
@@ -310,6 +313,7 @@ def save_incident(data: dict):
         src_country = excluded.src_country,
         vt_malicious_count = excluded.vt_malicious_count,
         vt_total_engines = excluded.vt_total_engines,
+        ip_intel_details = excluded.ip_intel_details,
         -- เคสที่เคยแก้/ตรวจแล้ว: ธงปลดได้อย่างเดียว (ข้อมูลใหม่ครบแล้วธงหาย) แต่ไม่ถูกติดกลับถ้า Analyst ปลดไปแล้ว
         needs_review = CASE WHEN edited_at IS NOT NULL THEN (needs_review AND excluded.needs_review) ELSE excluded.needs_review END,
         review_reasons = CASE WHEN edited_at IS NOT NULL THEN
@@ -379,7 +383,8 @@ def save_incident(data: dict):
         "ai_tokens": int(data.get("ai_tokens") or 0),
         "ai_model": data.get("ai_model", "") or "",
         "is_core_system": int(bool(data.get("is_core_system", 0))),
-        "is_business_disrupted": int(bool(data.get("is_business_disrupted", 0)))
+        "is_business_disrupted": int(bool(data.get("is_business_disrupted", 0))),
+        "ip_intel_details": json.dumps(data["ip_intel_details"], ensure_ascii=False) if data.get("ip_intel_details") else None
     }
 
     try:

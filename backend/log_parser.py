@@ -355,11 +355,11 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
 
     # 🎯 7. & 8. Extract IPs & Multi-IP Threat Intel Check (สแกนพร้อมกันทีเดียว)
     ip_pattern = r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b'
-    found_ips = list(set(re.findall(ip_pattern, log_text)))
+    found_ips = list(dict.fromkeys(re.findall(ip_pattern, log_text)))   # ไม่ซ้ำ เรียงตามลำดับที่พบใน log
     valid_ips = [ip for ip in found_ips if ip not in ["127.0.0.1", "0.0.0.0"]]
 
-    # คัดเฉพาะ Public IPs สูงสุด 5-10 ตัวแรกมาเช็ค API ขนานกัน
-    ips_to_check = [ip for ip in valid_ips if is_public_ip(ip)][:5]
+    # ตรวจทุก Public IP พร้อมกัน (VirusTotal หมุนใช้หลาย key ดู threat_intel.py) IP ภายในไม่ต้องตรวจ
+    ips_to_check = [ip for ip in valid_ips if is_public_ip(ip)]
     
     intel_tasks = []
     for ip in ips_to_check:
@@ -370,7 +370,7 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
     intel_results = await asyncio.gather(*intel_tasks) if intel_tasks else []
     _t_intel = time.perf_counter() - _t_intel
 
-    ip_details_list = []
+    intel_by_ip = {}
     intel_statuses = []
     best_abuse, best_country, best_vt_mal, best_vt_total = 0, "N/A", 0, 0
     is_any_ip_malicious = False
@@ -384,7 +384,8 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         vt_mal = vt_data.get("vt_malicious_count", 0)
         vt_total = vt_data.get("vt_total_engines", 0)
 
-        intel_statuses += [abuse_data.get("status", "ok"), vt_data.get("status", "ok")]
+        ip_statuses = [abuse_data.get("status", "ok"), vt_data.get("status", "ok")]
+        intel_statuses += ip_statuses
         if abuse_score >= best_abuse:
             best_abuse, best_country = abuse_score, country
         best_vt_mal = max(best_vt_mal, vt_mal)
@@ -393,20 +394,33 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         if abuse_data.get("is_malicious") or vt_data.get("is_malicious"):
             is_any_ip_malicious = True
 
-        # 🎯 ฟอร์แมตรายตัว: IP (Country) (Abuse: X%, VT: Y/Z)
-        ip_details_list.append(f"{ip} ({country}) (Abuse: {abuse_score}%, VT: {vt_mal}/{vt_total})")
+        ok_count = sum(st == "ok" for st in ip_statuses)
+        intel_by_ip[ip] = {"ip": ip, "type": "public", "country": country, "abuse_score": abuse_score,
+                           "vt_malicious": vt_mal, "vt_total": vt_total,
+                           "status": "ok" if ok_count == 2 else "partial" if ok_count else "unavailable"}
 
-    if ip_details_list:
-        src_ip_display = ", ".join(ip_details_list)
-        if len(valid_ips) > len(ips_to_check):
-            src_ip_display += f" (+{len(valid_ips) - len(ips_to_check)} more IPs)"
-    else:
-        if valid_ips:
-            src_ip_display = ", ".join(valid_ips)
-        elif found_ips:
-            src_ip_display = ", ".join(found_ips) + " (Loopback/Internal)"
+    # 🎯 ผลแยกทีละ IP (เก็บลง DB ให้หน้ารายละเอียด Ticket) + ข้อความแสดง 1 IP ต่อ 1 บรรทัด: IP (Country) (Abuse: X%, VT: Y/Z)
+    ip_intel_details, ip_lines = [], []
+    for ip in valid_ips:
+        info = intel_by_ip.get(ip)
+        if info:
+            line = f"{ip} ({info['country']}) (Abuse: {info['abuse_score']}%, VT: {info['vt_malicious']}/{info['vt_total']})"
+            if info["status"] == "partial":
+                line += " [ตรวจได้บางส่วน]"
+            elif info["status"] == "unavailable":
+                line += " [ตรวจไม่สำเร็จ]"
         else:
-            src_ip_display = "N/A"
+            info = {"ip": ip, "type": "internal"}
+            line = f"{ip} (IP ภายใน ไม่ตรวจ Threat Intel)"
+        ip_intel_details.append(info)
+        ip_lines.append(line)
+
+    if ip_lines:
+        src_ip_display = "\n".join(ip_lines)
+    elif found_ips:
+        src_ip_display = ", ".join(found_ips) + " (Loopback/Internal)"
+    else:
+        src_ip_display = "N/A"
 
     all_src_ips_str = ", ".join(valid_ips or found_ips) if (valid_ips or found_ips) else "N/A"
 
@@ -587,7 +601,8 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "hostname": hostname,
         "username": account_name,
         "account_name": account_name,
-        "source_ip": src_ip_display,        # 👈 แสดงรายชื่อ IP พร้อม Score ทุกตัว
+        "source_ip": src_ip_display,        # 👈 แสดงรายชื่อ IP พร้อม Score ทุกตัว (1 บรรทัดต่อ 1 IP)
+        "ip_intel_details": ip_intel_details,  # 👈 ผล Threat Intel แยกทีละ IP
         "destination_ip": "N/A",
         "source_address": all_src_ips_str,  # 👈 บันทึก IP ทั้งหมดลง DB
         "destination_address": "N/A",

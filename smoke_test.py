@@ -1291,6 +1291,63 @@ def main():
           r_v4["verdict"] == "False Positive" and r_v4["needs_review"] == 1 and "Threat Intel พบ IP" in r_v4["review_reasons"],
           f"{r_v4['verdict']} / {r_v4['review_reasons']}")
 
+    # --- หลาย IP: ตรวจทุก IP สาธารณะ (ไม่ตัดที่ 5) แสดง 1 IP ต่อบรรทัดตามลำดับใน log, IP ภายในมีป้าย, เก็บผลแยกทีละ IP ลง DB ---
+    _checked_ips = []
+
+    async def _count_abuse(ip):
+        _checked_ips.append(ip)
+        return {"abuse_score": 0, "country": "X", "is_malicious": False, "status": "ok"}
+
+    async def _ok_vt(ip):
+        return {"vt_malicious_count": 0, "vt_total_engines": 90, "country": "X", "is_malicious": False, "status": "ok"}
+
+    _pub = [f"8.8.{i}.{i}" for i in range(1, 8)]   # 7 IP สาธารณะ (เกิน 5)
+    _multi_log = ("Policyname: Routine housekeeping\nHostname: pc1\nSeverity: Low\nUsername: u\n"
+                  f"Source Address: {_pub[0]}\nInternal: 192.168.31.101\n" + "\n".join(f"Peer: {ip}" for ip in _pub[1:]))
+    _lp.check_abuseipdb, _lp.check_virustotal = _count_abuse, _ok_vt
+    try:
+        r_mi = loop.run_until_complete(process_log_analysis(_multi_log))
+    finally:
+        _lp.check_abuseipdb, _lp.check_virustotal = _orig_abuse, _orig_vt
+    _mi_lines = r_mi["source_ip"].split("\n")
+    check("หลาย IP: ตรวจ Threat Intel ทุก IP สาธารณะ (7 ตัว ไม่ตัดที่ 5) และไม่ตรวจ IP ภายใน",
+          sorted(_checked_ips) == sorted(_pub), str(_checked_ips))
+    check("หลาย IP: Source IP แสดง 1 IP ต่อบรรทัดตามลำดับใน log, IP ภายในมีป้าย, ไม่มีข้อความ '+N more IPs'",
+          len(_mi_lines) == 8 and _mi_lines[0].startswith(_pub[0]) and _mi_lines[1].startswith("192.168.31.101")
+          and "IP ภายใน" in _mi_lines[1] and "more IPs" not in r_mi["source_ip"], r_mi["source_ip"])
+    _mi_save = {**r_mi, "incident_id": "DTGO-INC-900077"}
+    db.save_incident(_mi_save)
+    _mi_db = json.loads(db.get_incident_by_id("DTGO-INC-900077").get("ip_intel_details") or "[]")
+    check("หลาย IP: บันทึกผล Threat Intel แยกทีละ IP ลงคอลัมน์ ip_intel_details (ครบ 8 IP, IP ภายในเป็น type internal)",
+          [d.get("ip") for d in _mi_db] == [_pub[0], "192.168.31.101"] + _pub[1:]
+          and _mi_db[1].get("type") == "internal" and all(d.get("type") == "public" for d in _mi_db if d["ip"] in _pub),
+          str(_mi_db)[:300])
+
+    # --- VirusTotal หมุนใช้หลาย key: คำขอถัดไปเริ่มที่ key ถัดไป และ key ที่โดนจำกัด (429) ข้ามไปใช้ key ถัดไป ---
+    import backend.threat_intel as _ti_vt
+    _vt_used = []
+
+    class _VtResp:
+        def __init__(self, code):
+            self.status_code = code
+
+        def json(self):
+            return {"data": {"attributes": {"last_analysis_stats": {"malicious": 1, "harmless": 9}, "country": "NL"}}}
+
+    async def _fake_vt_get(self, url, headers=None, **kw):
+        _vt_used.append(headers.get("x-apikey"))
+        return _VtResp(429 if headers.get("x-apikey") == "k2" else 200)
+
+    _vt_saved = (httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next)
+    httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = _fake_vt_get, ["k1", "k2", "k3"], 0
+    try:
+        _vt_r = [loop.run_until_complete(_ti_vt.check_virustotal("8.8.8.8")) for _ in range(3)]
+    finally:
+        httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = _vt_saved
+    check("VirusTotal: หมุนใช้ key ทีละตัว และ key ที่ตอบ 429 ข้ามไปใช้ key ถัดไปจนได้ผล",
+          _vt_used == ["k1", "k2", "k3", "k3"] and all(r["status"] == "ok" and r["vt_total_engines"] == 10 for r in _vt_r),
+          f"{_vt_used} / {[r['status'] for r in _vt_r]}")
+
     conn = db.get_connection()
     conn.execute("UPDATE vendor_incidents SET sla_vendor_minutes = 240 WHERE incident_id = 'DTGO-INC-900003'")
     conn.commit()
@@ -1367,6 +1424,9 @@ def main():
         check("หน้ารายละเอียดเคสมีปุ่มแก้ Verdict (openOverrideModal(caseId) + หน้าต่าง Override อยู่เหนือหน้ารายละเอียด)",
               "openOverrideModal(${escapeHtml" in hist and "overrideFromHistory" in ui
               and 'id="overrideModal"' in html and "z-[60]" in html.split('id="overrideModal"')[1][:200])
+        check("ฟอร์มแก้ไข Ticket แสดง Internal Severity + ปุ่มเปลี่ยนผ่าน Override (ไม่ให้แก้ค่าตรงๆ)",
+              "${sevBox}" in hist and "function caseOverrideFromEdit" in hist
+              and "openOverrideModal(String(caseDetailId" in hist and "cdf_internal_severity" not in hist)
         check("หน้าประวัติมีตัวกรอง Verdict (verdictSelectFilter ใน html + history.js ทั้งกรอง/รีเซ็ต)",
               'id="verdictSelectFilter"' in html and hist.count("verdictSelectFilter") >= 4 and "override_verdict || item.verdict" in hist)
         check("หน้าประวัติมีตัวกรองทีม (teamSelectFilter ใน html + history.js ทั้งกรอง/รีเซ็ต)",
