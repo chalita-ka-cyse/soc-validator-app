@@ -162,6 +162,7 @@ def init_auth_tables():
                 ip TEXT
             )""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(id DESC)")
+        _seal_existing_secrets(conn)
 
 
 # -----------------------------------------------
@@ -508,6 +509,67 @@ def login(username: str, password: str, ip: str = "") -> tuple:
 # -----------------------------------------------
 # 2FA (TOTP)
 # -----------------------------------------------
+# เข้ารหัส totp_secret ก่อนเก็บลง DB ด้วยกุญแจ SOC_SECRET_KEY ใน .env (Fernet = AES-128-CBC + HMAC จากไลบรารี cryptography)
+# ไฟล์ DB/ไฟล์สำรองหลุดไปอย่างเดียว (ไม่มี .env) จะเอา secret ไปสร้างรหัส 2FA ไม่ได้
+# ไม่ตั้งกุญแจ = เก็บข้อความธรรมดาเหมือนเดิม + เตือนตอนเปิดแอป (เจ้าของเลือก 4 พ.ย. 2026); ค่าที่ไม่มีคำนำหน้า enc:v1: = ข้อความธรรมดาแบบเดิม อ่านได้เสมอ
+# กุญแจหาย/เปลี่ยน = ถอดรหัสไม่ได้ ทุกบัญชีต้องรีเซ็ต 2FA (create_admin.py --reset-2fa)
+_ENC_PREFIX = "enc:v1:"
+_KEY_HELP = 'สร้างกุญแจด้วย: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" แล้วใส่ SOC_SECRET_KEY=... ใน .env'
+
+
+def _load_fernet():
+    key = os.getenv("SOC_SECRET_KEY", "").strip()
+    if not key:
+        return None
+    try:
+        from cryptography.fernet import Fernet
+        return Fernet(key.encode("ascii"))
+    except ImportError:
+        print("⚠️ [2FA] ไม่พบไลบรารี cryptography (pip install cryptography) จึงยังเก็บ secret ของ 2FA เป็นข้อความธรรมดา")
+    except (ValueError, UnicodeEncodeError):
+        print(f"⚠️ [2FA] SOC_SECRET_KEY ใน .env รูปแบบไม่ถูกต้อง จึงไม่ได้ใช้ {_KEY_HELP}")
+    return None
+
+
+_FERNET = _load_fernet()
+
+
+def _seal_secret(secret: str) -> str:
+    """แปลง secret เป็นค่าที่เก็บลง DB (เข้ารหัสถ้ามีกุญแจ)"""
+    return _ENC_PREFIX + _FERNET.encrypt(secret.encode("ascii")).decode("ascii") if _FERNET else secret
+
+
+def _open_secret(stored: Optional[str]) -> Optional[str]:
+    """อ่าน secret จาก DB (ถอดรหัสถ้าเข้ารหัสไว้) ถอดไม่ได้ (ไม่มีกุญแจ/กุญแจผิด) -> None = ยืนยันรหัสไม่ผ่าน"""
+    if not stored or not stored.startswith(_ENC_PREFIX):
+        return stored
+    if _FERNET is None:
+        print("⚠️ [2FA] secret ถูกเข้ารหัสไว้ แต่ไม่มี SOC_SECRET_KEY ที่ใช้ได้ใน .env จึงตรวจรหัส 2FA ไม่ได้")
+        return None
+    try:
+        return _FERNET.decrypt(stored[len(_ENC_PREFIX):].encode("ascii")).decode("ascii")
+    except Exception:
+        print("⚠️ [2FA] ถอดรหัส secret ไม่ได้ (SOC_SECRET_KEY ไม่ตรงกับตอนเข้ารหัส) ใส่กุญแจเดิม หรือรีเซ็ต 2FA ของบัญชีนั้น")
+        return None
+
+
+def _seal_existing_secrets(conn):
+    """ตอนเปิดแอป: เข้ารหัส secret ที่ยังเป็นข้อความธรรมดา (ถ้ามีกุญแจ) หรือเตือนถ้ายังไม่มีกุญแจ"""
+    if _FERNET is None:
+        n_plain = conn.execute("SELECT COUNT(*) FROM users WHERE totp_secret IS NOT NULL AND totp_secret NOT LIKE 'enc:v1:%'").fetchone()[0]
+        n_enc = conn.execute("SELECT COUNT(*) FROM users WHERE totp_secret LIKE 'enc:v1:%'").fetchone()[0]
+        if n_enc:
+            print(f"⚠️ [2FA] มี {n_enc} บัญชีที่ secret ถูกเข้ารหัสไว้ แต่ไม่มี SOC_SECRET_KEY ที่ใช้ได้ บัญชีเหล่านี้จะล็อกอินขั้น 2FA ไม่ผ่าน")
+        if n_plain:
+            print(f"⚠️ [2FA] ยังไม่ได้ตั้ง SOC_SECRET_KEY: secret ของ 2FA {n_plain} บัญชีเก็บเป็นข้อความธรรมดา {_KEY_HELP}")
+        return
+    rows = conn.execute("SELECT id, totp_secret FROM users WHERE totp_secret IS NOT NULL AND totp_secret NOT LIKE 'enc:v1:%'").fetchall()
+    for r in rows:
+        conn.execute("UPDATE users SET totp_secret = ? WHERE id = ?", (_seal_secret(r["totp_secret"]), r["id"]))
+    if rows:
+        print(f"🔐 [2FA] เข้ารหัส secret ที่ยังเป็นข้อความธรรมดาแล้ว {len(rows)} บัญชี")
+
+
 def _totp_code(secret_b32: str, step: int) -> str:
     key = base64.b32decode(secret_b32 + "=" * (-len(secret_b32) % 8), casefold=True)
     digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
@@ -570,7 +632,7 @@ def setup_2fa(user: dict) -> dict:
         if row["totp_enabled"]:
             raise ValueError("บัญชีนี้เปิด 2FA แล้ว ถ้าเปลี่ยนโทรศัพท์หรือเครื่องหาย ให้ Admin รีเซ็ต 2FA ให้")
         secret = base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
-        conn.execute("UPDATE users SET totp_secret = ?, totp_last_step = 0 WHERE id = ?", (secret, user["id"]))
+        conn.execute("UPDATE users SET totp_secret = ?, totp_last_step = 0 WHERE id = ?", (_seal_secret(secret), user["id"]))
     label = quote(TOTP_ISSUER) + ":" + quote(user["username"])
     uri = f"otpauth://totp/{label}?secret={secret}&issuer={quote(TOTP_ISSUER)}&algorithm=SHA1&digits=6&period=30"
     return {"secret": secret, "uri": uri, "qr": _qr_data_uri(uri)}
@@ -587,7 +649,7 @@ def confirm_2fa(user: dict, code: str) -> list:
             raise ValueError("บัญชีนี้เปิด 2FA แล้ว")
         if not row["totp_secret"]:
             raise ValueError("ยังไม่ได้เริ่มตั้งค่า กรุณากดเริ่มตั้งค่า 2FA ใหม่")
-        step = verify_totp(row["totp_secret"], code, 0)
+        step = verify_totp(_open_secret(row["totp_secret"]), code, 0)
         if step is None:
             raise ValueError("รหัสไม่ถูกต้อง ตรวจว่าเวลาในโทรศัพท์ตรงและพิมพ์รหัสล่าสุดจากแอป")
         conn.execute("UPDATE users SET totp_enabled = 1, totp_last_step = ? WHERE id = ?", (step, user["id"]))
@@ -615,7 +677,7 @@ def verify_second_factor(mfa_token: str, code: str, ip: str = "") -> tuple:
             step = None
             used_backup = False
             if re.fullmatch(r"\d{6}", clean):
-                step = verify_totp(row["totp_secret"], clean, row["totp_last_step"])
+                step = verify_totp(_open_secret(row["totp_secret"]), clean, row["totp_last_step"])
             elif clean:
                 b = conn.execute("SELECT id FROM backup_codes WHERE user_id = ? AND code_hash = ? AND used_at IS NULL",
                                  (row["id"], _backup_hash(clean))).fetchone()

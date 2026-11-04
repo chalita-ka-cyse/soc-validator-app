@@ -54,6 +54,9 @@ sys.path.insert(0, BASE)
 # 1) DB ชั่วคราว (ต้องตั้งก่อน import backend)
 _TMP = tempfile.mkdtemp()
 os.environ["SOC_DB_PATH"] = os.path.join(_TMP, "smoke.db")
+# กุญแจเข้ารหัส secret ของ 2FA สำหรับเทสเท่านั้น (ตั้งก่อน load_dotenv ค่าใน .env จริงจึงไม่ถูกใช้)
+from cryptography.fernet import Fernet as _Fernet  # noqa: E402
+os.environ["SOC_SECRET_KEY"] = _Fernet.generate_key().decode()
 
 # 2) กันโหลด EasyOCR
 _fake_ocr = types.ModuleType("backend.ocr_service")
@@ -506,6 +509,30 @@ def twofa_tests(TestClient, app_main, db, auth_mod, client):
         su2 = c8.post(f"{api}/auth/2fa/setup").json()
         c8.post(f"{api}/auth/2fa/confirm", json={"code": code_for("smoke_tf", su2["secret"])})
         check("2FA: หลังรีเซ็ตตั้งค่าใหม่ได้ (secret ใหม่ไม่ซ้ำเดิม) แล้วใช้งานได้", su2["secret"] != secret and c8.get(f"{api}/incidents").status_code == 200)
+
+        # --- secret เข้ารหัสใน DB (SOC_SECRET_KEY) ---
+        stored = get_db("SELECT totp_secret FROM users WHERE username='smoke_tf'")[0]
+        check("2FA: secret ใน DB เข้ารหัสแล้ว (enc:v1: ไม่มี secret จริงอยู่) และถอดกลับได้ค่าเดิม",
+              stored.startswith("enc:v1:") and su2["secret"] not in stored and auth_mod._open_secret(stored) == su2["secret"])
+        # ข้อมูลเดิมที่เป็นข้อความธรรมดา: อ่านได้ และเปิดแอป (init_auth_tables) แล้วถูกเข้ารหัสอัตโนมัติ ล็อกอินด้วยแอปเดิมได้
+        set_db("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE username = 'smoke_admin'")
+        plain_ok = auth_mod._open_secret("JBSWY3DPEHPK3PXP") == "JBSWY3DPEHPK3PXP"
+        auth_mod.init_auth_tables()
+        migrated = get_db("SELECT totp_secret FROM users WHERE username='smoke_admin'")[0]
+        check("2FA: secret ข้อความธรรมดาแบบเดิมอ่านได้ และเปิดแอปแล้วถูกเข้ารหัสอัตโนมัติ (ค่าเดิม ไม่ต้องสแกน QR ใหม่)",
+              plain_ok and migrated.startswith("enc:v1:") and auth_mod._open_secret(migrated) == "JBSWY3DPEHPK3PXP")
+        # ไม่มีกุญแจ: เก็บข้อความธรรมดาแบบเดิม (เจ้าของเลือก) / ค่าที่เข้ารหัสไว้ถอดไม่ได้ -> ตรวจรหัสไม่ผ่าน ไม่ล้ม / กุญแจผิดก็เช่นกัน
+        saved_fernet = auth_mod._FERNET
+        try:
+            auth_mod._FERNET = None
+            no_key = auth_mod._seal_secret("ABC") == "ABC" and auth_mod._open_secret(stored) is None
+            auth_mod._FERNET = _Fernet(_Fernet.generate_key())
+            wrong_key = auth_mod._open_secret(stored) is None
+        finally:
+            auth_mod._FERNET = saved_fernet
+        req = open(os.path.join(BASE, "requirements.txt"), encoding="utf-8").read()
+        check("2FA: ไม่มีกุญแจ = เก็บข้อความธรรมดา, ค่าที่เข้ารหัสไว้แต่ไม่มีกุญแจ/กุญแจผิด = ตรวจไม่ผ่าน (ไม่ล้ม), cryptography อยู่ใน requirements.txt",
+              no_key and wrong_key and "cryptography==" in req and auth_mod.verify_totp(None, "123456") is None)
 
         # --- สคริปต์ create_admin --reset-2fa และปิดการบังคับด้วย SOC_REQUIRE_2FA=0 ---
         cli_ok = auth_mod.reset_2fa_cli("smoke_tf")
