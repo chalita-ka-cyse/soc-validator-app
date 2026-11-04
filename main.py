@@ -163,7 +163,7 @@ ALLOWED_UPLOAD_EXTS = {"pdf", "png", "jpg", "jpeg", "json", "txt"}  # ชนิ�
 async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None),
                       user: dict = Depends(auth.require("analyze"))):
     _t0 = time.perf_counter()
-    # รับเฉพาะชนิดไฟล์ที่ระบบอ่านได้ (ไม่จำกัดขนาด ตามที่เจ้าของเลือก) ตรวจจากนามสกุล
+    # รับเฉพาะชนิดไฟล์ที่ระบบอ่านได้ (ไม่จำกัดขนาด ตามที่เจ้าของเลือก) ตรวจจากนามสกุล; เนื้อไฟล์จริงตรวจต่อใน ocr_service.check_file_signature
     fname = (file.filename or "").strip()
     ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
     if ext not in ALLOWED_UPLOAD_EXTS:

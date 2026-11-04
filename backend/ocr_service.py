@@ -115,10 +115,35 @@ class PdfPasswordError(FileRejectedError):
 class PdfTooManyPagesError(FileRejectedError):
     """PDF มีจำนวนหน้าเกิน PDF_MAX_PAGES"""
 
+class FileTypeMismatchError(FileRejectedError):
+    """เนื้อไฟล์ไม่ตรงกับนามสกุล (ไฟล์เสีย หรือถูกเปลี่ยนนามสกุล)"""
+
+# ไบต์ขึ้นต้นของไฟล์แต่ละชนิด (magic bytes) ตรวจเนื้อไฟล์จริงนอกจากนามสกุล
+_PDF_SIG = b"%PDF-"
+_IMAGE_SIGS = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")   # PNG / JPEG (รับทั้งคู่ไม่ว่านามสกุลเป็นแบบไหน: รูปที่ตั้งนามสกุลสลับกันอ่านได้ปกติ)
+_BINARY_SIGS = (_PDF_SIG, *_IMAGE_SIGS, b"PK\x03\x04", b"MZ", b"\x7fELF", b"GIF8", b"Rar!", b"7z\xbc\xaf")   # ไฟล์ไบนารีที่ไม่ใช่ข้อความ
+
+def check_file_signature(file_bytes: bytes, file_ext: str):
+    """ตรวจว่าเนื้อไฟล์ตรงกับนามสกุล ไม่ตรง -> FileTypeMismatchError
+    PDF: มี %PDF- ใน 1024 ไบต์แรก (มาตรฐานยอมให้มีข้อมูลนำหน้า) / รูป: ขึ้นต้นแบบ PNG หรือ JPEG
+    txt/json: ห้ามขึ้นต้นแบบไฟล์ไบนารีที่รู้จัก (ไม่ห้ามตัวอักษร NUL เพราะข้อความที่ดึงจาก PDF ของ vendor มี NUL ได้)"""
+    head = file_bytes[:1024]
+    if file_ext == "pdf":
+        ok = _PDF_SIG in head
+    elif file_ext in ("png", "jpg", "jpeg"):
+        ok = head.startswith(_IMAGE_SIGS)
+    elif file_ext in ("txt", "json"):
+        ok = not head.startswith(_BINARY_SIGS)
+    else:
+        return
+    if not ok:
+        raise FileTypeMismatchError(f"เนื้อไฟล์ไม่ตรงกับนามสกุล .{file_ext} (ไฟล์อาจเสียหรือถูกเปลี่ยนนามสกุล) กรุณาตรวจไฟล์แล้วอัปโหลดใหม่")
+
 # ดึงข้อความจาก PDF (ข้อความจริงก่อน ถ้าเป็นภาพสแกนค่อยใช้ OCR) หรือรูป ด้วย EasyOCR
 async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
     extracted_text = ""
     file_ext = filename.lower().split('.')[-1]
+    check_file_signature(file_bytes, file_ext)
     loop = asyncio.get_event_loop()
 
     if file_ext == "pdf":

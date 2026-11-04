@@ -1399,6 +1399,27 @@ def main():
         _limit_text = loop.run_until_complete(_real_ocr.extract_text_from_file(_pdf_limit, "limit.pdf"))
         check(f"OCR: PDF เกิน {_max} หน้า -> PdfTooManyPagesError (ข้อความไทย), PDF {_max} หน้าพอดีอ่านได้ปกติ",
               _max == 20 and _over_ok and "DTGO-INC-900700" in _limit_text, f"max={_max} over_ok={_over_ok}")
+        # เนื้อไฟล์ต้องตรงกับนามสกุล (magic bytes): ไฟล์ปลอมนามสกุลต้องได้ FileRejectedError (400 ข้อความไทย) ไม่ใช่ error 500
+        _png = b"\x89PNG\r\n\x1a\n" + b"\0" * 20
+        _bad = []
+        for _bytes, _name in [(b"MZ\x90\0 exe", "evil.pdf"), (b"hello", "fake.png"), (_png, "x.pdf"), (b"%PDF-1.7", "x.jpg"),
+                              (b"MZ\x90\0 exe", "evil.txt"), (b"PK\x03\x04 zip", "a.json"), (b"", "empty.pdf")]:
+            try:
+                _real_ocr.check_file_signature(_bytes, _name.rsplit(".", 1)[-1])
+                _bad.append(_name)
+            except _real_ocr.FileTypeMismatchError as _e:
+                if not (isinstance(_e, _real_ocr.FileRejectedError) and "นามสกุล" in str(_e)):
+                    _bad.append(_name)
+        _good = []
+        for _bytes, _name in [(_pdf_limit, "ok.pdf"), (_png, "ok.png"), (_png, "shot.jpg"), (b"\xff\xd8\xff\xe0", "ok.JPEG"),
+                              ("Hostname: x\0y".encode("utf-8"), "nul.txt"), (b"", "empty.txt"), (b'{"a":1}', "ok.json")]:
+            try:
+                _real_ocr.check_file_signature(_bytes, _name.rsplit(".", 1)[-1].lower())
+            except Exception:
+                _good.append(_name)
+        check("อัปโหลด: ตรวจเนื้อไฟล์ตรงนามสกุล (ไฟล์ปลอม -> ข้อความไทย, PDF/PNG/JPG จริง และข้อความที่มี NUL ผ่าน) และเรียกใน extract_text_from_file",
+              not _bad and not _good and "check_file_signature(file_bytes, file_ext)" in ocr_src,
+              f"ไม่ถูกปฏิเสธ: {_bad} / ถูกปฏิเสธผิด: {_good}")
         theme_css = open(os.path.join(fe, "css", "theme.css"), encoding="utf-8").read()
         check("Dashboard: Summary เต็มความกว้างแล้ว Recommended ต่อด้านล่าง, การ์ด 5 สี (ขาว=ดำในธีมสว่าง), กล่องข้อความขยายตามเนื้อหา",
               html.count('lg:col-span-12 cyber-panel p-5 rounded-xl') >= 2 and "white:" in dn and "dash-card-white" in theme_css
