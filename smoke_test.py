@@ -655,8 +655,15 @@ def main():
     check("main.py: ไม่มี detail=str(e) ใน error 500 (ใช้ _server_error แทน)",
           not re.search(r"status_code=500, detail=(str\(e\)|f\"[^\"]*\{(e|str\(e\))[^\"]*\")", main_src))
     _big_in = client.put("/api/v1/executive-notes/2026-01", json={"highlights": "x" * (2 * 1024 * 1024), "keynote": ""})
-    check("ล็อกอินแล้ว: ส่งข้อมูลเกิน 1 MB ผ่านด่านขนาด (ไม่จำกัดตามที่เจ้าของสั่ง ได้ 400 จากตัว endpoint เรื่องข้อความยาวแทน)",
+    check("ล็อกอินแล้ว: ส่งข้อมูลเกิน 1 MB (แต่ไม่เกินเพดาน) ผ่านด่านขนาด ได้ 400 จากตัว endpoint เรื่องข้อความยาวแทน",
           _big_in.status_code == 400 and "too long" in _big_in.text, f"{_big_in.status_code} {_big_in.text[:80]}")
+    # เพดานรวม 30 MB (เจ้าของกำหนด 4 พ.ย. 2026) ตรวจจาก Content-Length ก่อนอ่านข้อมูล: แจ้งขนาดเกินโดยไม่ต้องส่งข้อมูลจริง 30 MB
+    _over = client.post("/api/v1/upload-file", content=b"x", headers={"content-length": str(30 * 1024 * 1024 + 1)})
+    _chunk_in = client.post("/api/v1/upload-file", content=iter([b"a", b"b"]))
+    check("ล็อกอินแล้ว: ส่งเกิน 30 MB -> 413 ข้อความไทย, ส่งแบบไม่บอกขนาด (chunked) -> 411 (ตรวจก่อนอ่านข้อมูล)",
+          _over.status_code == 413 and "30 MB" in (_over.json().get("detail") or "") and _chunk_in.status_code == 411
+          and re.search(r"^MAX_UPLOAD_MB = 30\b", main_src, re.M),
+          f"{_over.status_code} {_over.text[:80]} / {_chunk_in.status_code}")
     check("ปิดหน้าเอกสาร API (/docs /redoc /openapi.json ตอบ 404 แม้ล็อกอินแล้ว)",
           all(client.get(p).status_code == 404 for p in ("/docs", "/redoc", "/openapi.json")))
     check("main.py: reload เปิดเฉพาะ SOC_DEV=1 (ใช้งานจริงไม่เปิด)",

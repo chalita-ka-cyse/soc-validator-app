@@ -46,8 +46,11 @@ app = FastAPI(title="Log Validation API", docs_url=None, redoc_url=None, openapi
 # โฮสต์เพิ่มเติมที่ยอมรับเป็น Origin ของคำขอเขียนข้อมูล (คั่นด้วยจุลภาค) ปกติไม่ต้องตั้ง ใช้เมื่ออยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์
 ALLOWED_ORIGIN_HOSTS = {h.strip() for h in os.getenv("SOC_ALLOWED_ORIGINS", "").split(",") if h.strip()}
 
-# คนที่ยังไม่ล็อกอินส่งข้อมูลได้ไม่เกินขนาดนี้ (FastAPI อ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ จึงต้องกันที่ด่านนี้) ล็อกอินแล้วไม่จำกัด (เจ้าของสั่ง)
+# คนที่ยังไม่ล็อกอินส่งข้อมูลได้ไม่เกินขนาดนี้ (FastAPI อ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ จึงต้องกันที่ด่านนี้)
 ANON_MAX_BODY_BYTES = 1024 * 1024
+# เพดานรวมของทุกคน รวมคนที่ล็อกอินแล้ว (เจ้าของกำหนด 4 พ.ย. 2026 กันไฟล์ใหญ่มากทำให้หน่วยความจำเต็ม; PDF รายงาน vendor ปกติเล็กกว่านี้มาก)
+MAX_UPLOAD_MB = 30
+MAX_BODY_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 # ด่านตรวจทุกคำขอ: กันข้อมูลใหญ่จากคนไม่ล็อกอิน, กัน CSRF ตรวจ Origin ของคำขอที่แก้ข้อมูล และใส่ security header ในคำตอบ
 @app.middleware("http")
@@ -61,6 +64,12 @@ async def security_middleware(request: Request, call_next):
             too_big = True
         if too_big and not auth.user_from_token(request.cookies.get(auth.SESSION_COOKIE), touch=False):
             return JSONResponse({"detail": "กรุณาเข้าสู่ระบบก่อนส่งข้อมูลหรือไฟล์ขนาดใหญ่"}, status_code=401)
+        # ล็อกอินแล้ว: ยังต้องบอกขนาดล่วงหน้า (หน้าเว็บบอกเสมอ) และไม่เกินเพดานรวม ตรวจก่อนอ่านข้อมูลเข้าหน่วยความจำ
+        if too_big:
+            if length is None or not length.isdigit():
+                return JSONResponse({"detail": "คำขอต้องระบุขนาดข้อมูล (Content-Length)"}, status_code=411)
+            if int(length) > MAX_BODY_BYTES:
+                return JSONResponse({"detail": f"ไฟล์ใหญ่เกิน {MAX_UPLOAD_MB} MB กรุณาลดขนาดหรือแบ่งไฟล์แล้วอัปโหลดใหม่"}, status_code=413)
     # กัน CSRF ซ้ำอีกชั้นนอกจาก cookie SameSite=Strict: คำขอที่แก้ข้อมูลต้องมาจากหน้าเว็บของเซิร์ฟเวอร์นี้เอง
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         origin = request.headers.get("origin")
@@ -163,7 +172,7 @@ ALLOWED_UPLOAD_EXTS = {"pdf", "png", "jpg", "jpeg", "json", "txt"}  # ชนิ�
 async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None),
                       user: dict = Depends(auth.require("analyze"))):
     _t0 = time.perf_counter()
-    # รับเฉพาะชนิดไฟล์ที่ระบบอ่านได้ (ไม่จำกัดขนาด ตามที่เจ้าของเลือก) ตรวจจากนามสกุล; เนื้อไฟล์จริงตรวจต่อใน ocr_service.check_file_signature
+    # รับเฉพาะชนิดไฟล์ที่ระบบอ่านได้ (ขนาดจำกัดที่ด่าน middleware: MAX_UPLOAD_MB) ตรวจจากนามสกุล; เนื้อไฟล์จริงตรวจต่อใน ocr_service.check_file_signature
     fname = (file.filename or "").strip()
     ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
     if ext not in ALLOWED_UPLOAD_EXTS:
