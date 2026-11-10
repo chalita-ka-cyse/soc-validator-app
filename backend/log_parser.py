@@ -53,6 +53,9 @@ def looks_like_label(val: str) -> bool:
 
 # คำในชื่อ policy ที่ทำให้ระบบตัดสินเป็น True Positive (กฎ keyword ตาม CLAUDE.md แก้เมื่อมีกฎใหม่เท่านั้น)
 VERDICT_POLICY_KEYWORDS = ("credential dumper", "failed ssh", "brute force", "vssadmin", "petitpotam", "ntlm relay")
+# IP สาธารณะในเคสที่ AbuseIPDB ให้คะแนน >= ค่านี้ (%) = ตัดสิน True Positive แม้ชื่อ policy ไม่ตรงกฎ (เจ้าของกำหนด 10 พ.ย. 2026)
+# ยังติดธงรอตรวจสอบ เพราะระบบแยกไม่ได้ว่า IP เป็นต้นทางหรือปลายทาง; คะแนนต่ำกว่านี้แต่ is_malicious = ติดธงอย่างเดียว (FP)
+INTEL_TP_ABUSE_SCORE = 75
 
 def extract_labeled(labels: str, text: str, default=None, value_pattern: str = r"[^\r\n]+"):
     """
@@ -192,6 +195,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
     if payload.get("log_source") and str(payload["log_source"]).strip() not in ("", "N/A", "Unknown"):
         src_type = log_source_type(payload["log_source"])
         src_line = f"- Log Source: {_prompt_text(payload['log_source'], 100)}" + (f" (ชนิด: {src_type[1]})" if src_type else " (ไม่อยู่ในตารางชนิด Log Source)") + "\n"
+    verdict_basis_note = (f" (ตัดสินจาก Threat Intel: มี IP ที่ AbuseIPDB >= {INTEL_TP_ABUSE_SCORE}% ไม่ใช่จากชื่อ policy)"
+                          if payload.get("verdict_basis") == "threat_intel" else "")
     user_prompt = f"""วิเคราะห์เคสต่อไปนี้ (ข้อมูลทั้งหมดอยู่ในบล็อก <log_data>):
 <log_data>
 - Incident ID: {_prompt_text(payload['incident_id'], 80)}
@@ -199,7 +204,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - Event Details/Description: {_prompt_text(payload.get('detailed_desc', 'N/A'), 1200)}
 {src_line}- Hostname: {_prompt_text(payload['hostname'], 200)}
 - User: {_prompt_text(payload['username'], 200)}
-{account_lines}- Verdict (ผลเบื้องต้นจากกฎของระบบ ไม่ใช่การยืนยันขั้นสุดท้าย): {_prompt_text(payload['verdict'], 40)}
+{account_lines}- Verdict (ผลเบื้องต้นจากกฎของระบบ ไม่ใช่การยืนยันขั้นสุดท้าย): {_prompt_text(payload['verdict'], 40)}{verdict_basis_note}
 - Vendor Severity: {_prompt_text(payload['vendor_severity'], 40)}
 - Calculated Internal Severity: {_prompt_text(payload['internal_severity'], 40)} ({policy_info['level_th']})
 - Threat Intel Status: {_prompt_text(payload.get('intel_status', 'unknown'), 40)} (ok = ตรวจ IP สาธารณะสำเร็จ, no_public_ip = ไม่มี IP สาธารณะให้ตรวจ, unavailable/partial = ตรวจไม่สำเร็จ)
@@ -438,13 +443,22 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
 
     # 🎯 Verdict Check
     # ตัดสินจากชื่อ policy เท่านั้น (เดิมค้นทั้ง log ทำให้คำใน Description/Recommendation ของ vendor ดัน FP เป็น TP)
-    # Threat Intel ไม่ตัดสิน verdict เอง: IP ที่ถูกรายงานแต่ไม่มีกฎตรง จะติดธงให้คนตรวจแทน (ดูด้านล่าง)
+    # Threat Intel ตัดสิน TP ได้เฉพาะเมื่อ AbuseIPDB >= INTEL_TP_ABUSE_SCORE (และติดธงให้คนยืนยัน)
+    # IP ที่ถูกรายงานแต่คะแนนต่ำกว่านั้น จะติดธงให้คนตรวจแทน (ดูด้านล่าง)
     policy_lower = policy_name.lower()
     is_malicious = any(k in policy_lower for k in VERDICT_POLICY_KEYWORDS)
+    try:
+        intel_tp = (not is_malicious) and float(best_abuse or 0) >= INTEL_TP_ABUSE_SCORE
+    except (TypeError, ValueError):
+        intel_tp = False
 
-    verdict = "True Positive" if is_malicious else "False Positive"
+    verdict = "True Positive" if (is_malicious or intel_tp) else "False Positive"
+    verdict_basis = "threat_intel" if intel_tp else "policy_rule"
 
-    if verdict == "False Positive" and is_any_ip_malicious:
+    if intel_tp:
+        # ขึ้นต้น "Threat Intel พบ IP" เพื่อให้ตัวกรอง History จัดเป็นธงประเภท "ความเสี่ยง" (REVIEW_RISK_PATTERNS ใน history.js)
+        review_reasons.append(f"Threat Intel พบ IP ที่ AbuseIPDB {best_abuse}% (>= {INTEL_TP_ABUSE_SCORE}%) แต่ชื่อ policy ไม่ตรงกฎ TP (ระบบตัดสิน TP จาก Threat Intel) ตรวจยืนยันว่า IP เป็นต้นทางการโจมตีจริง")
+    elif verdict == "False Positive" and is_any_ip_malicious:
         review_reasons.append("Threat Intel พบ IP ที่ถูกรายงานว่าเป็นอันตราย แต่ชื่อ policy ไม่ตรงกฎ TP (ระบบตัดสิน FP) ตรวจซ้ำ")
     if verdict == "False Positive" and re.search(r"domain\s*controller", log_text, re.IGNORECASE):
         review_reasons.append("Log กล่าวถึง Domain Controller แต่ระบบตัดสินเป็น False Positive ตรวจซ้ำ")
@@ -570,6 +584,7 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "actor_account": actor_account,
         "group_name": group_name,
         "verdict": verdict,
+        "verdict_basis": verdict_basis,
         "vendor_severity": vendor_severity,
         "internal_severity": internal_severity,
         "detailed_desc": detailed_desc,

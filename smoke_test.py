@@ -1275,21 +1275,51 @@ def main():
     import backend.log_parser as _lp
     _orig_abuse, _orig_vt = _lp.check_abuseipdb, _lp.check_virustotal
 
+    _abuse_score_now = {"v": 90}
+
     async def _bad_abuse(ip):
-        return {"abuse_score": 90, "country": "X", "is_malicious": True, "status": "ok"}
+        return {"abuse_score": _abuse_score_now["v"], "country": "X", "is_malicious": True, "status": "ok"}
 
     async def _bad_vt(ip):
         return {"vt_malicious_count": 5, "vt_total_engines": 90, "country": "X", "is_malicious": True, "status": "ok"}
 
-    _lp.check_abuseipdb, _lp.check_virustotal = _bad_abuse, _bad_vt
+    _orig_ai = _lp.generate_ai_analysis
+    _ai_payloads = []
+
+    async def _spy_ai(payload):
+        _ai_payloads.append(payload)
+        return await _orig_ai(payload)
+
+    _lp.check_abuseipdb, _lp.check_virustotal, _lp.generate_ai_analysis = _bad_abuse, _bad_vt, _spy_ai
     try:
+        _abuse_score_now["v"] = 90
         r_v4 = loop.run_until_complete(process_log_analysis(
             "Policyname: Routine housekeeping\nHostname: pc1\nSeverity: Low\nUsername: u\nSource Address: 8.8.4.4"))
+        _abuse_score_now["v"] = 74
+        r_v4b = loop.run_until_complete(process_log_analysis(
+            "Policyname: Routine housekeeping\nHostname: pc2\nSeverity: Low\nUsername: u\nSource Address: 8.8.4.4"))
+        _abuse_score_now["v"] = 75
+        r_v4c = loop.run_until_complete(process_log_analysis(
+            "Policyname: Routine housekeeping\nHostname: pc3\nSeverity: Low\nUsername: u\nSource Address: 8.8.4.4"))
     finally:
-        _lp.check_abuseipdb, _lp.check_virustotal = _orig_abuse, _orig_vt
-    check("verdict: IP อันตรายอย่างเดียวไม่ตัดสินเป็น TP แต่ติดธงรอตรวจสอบ",
-          r_v4["verdict"] == "False Positive" and r_v4["needs_review"] == 1 and "Threat Intel พบ IP" in r_v4["review_reasons"],
+        _lp.check_abuseipdb, _lp.check_virustotal, _lp.generate_ai_analysis = _orig_abuse, _orig_vt, _orig_ai
+    check("verdict: AbuseIPDB >= 75% (90%) ตัดสินเป็น TP แม้ชื่อ policy ไม่ตรงกฎ และยังติดธงรอตรวจสอบประเภทความเสี่ยง",
+          r_v4["verdict"] == "True Positive" and r_v4["needs_review"] == 1
+          and "Threat Intel พบ IP" in r_v4["review_reasons"] and "ระบบตัดสิน TP จาก Threat Intel" in r_v4["review_reasons"],
           f"{r_v4['verdict']} / {r_v4['review_reasons']}")
+    check("verdict: AbuseIPDB ตรงเกณฑ์พอดี 75% = TP",
+          r_v4c["verdict"] == "True Positive", f"{r_v4c['verdict']}")
+    check("verdict: AbuseIPDB 74% (ต่ำกว่าเกณฑ์) ยังเป็น FP แต่ติดธงรอตรวจสอบแบบเดิม",
+          r_v4b["verdict"] == "False Positive" and r_v4b["needs_review"] == 1
+          and "ระบบตัดสิน FP" in r_v4b["review_reasons"],
+          f"{r_v4b['verdict']} / {r_v4b['review_reasons']}")
+    check("verdict: บอก AI ว่า TP มาจาก Threat Intel (verdict_basis) และ TP จากชื่อ policy/FP ไม่ใช่",
+          len(_ai_payloads) == 3 and _ai_payloads[0].get("verdict_basis") == "threat_intel"
+          and _ai_payloads[1].get("verdict_basis") == "policy_rule"
+          and "verdict_basis_note" in open(os.path.join(BASE, "backend", "log_parser.py"), encoding="utf-8").read(),
+          str([p.get("verdict_basis") for p in _ai_payloads]))
+    check("verdict: เกณฑ์ TP จาก Threat Intel ตั้งไว้ที่ INTEL_TP_ABUSE_SCORE = 75",
+          getattr(_lp, "INTEL_TP_ABUSE_SCORE", None) == 75)
 
     # --- หลาย IP: ตรวจทุก IP สาธารณะ (ไม่ตัดที่ 5) แสดง 1 IP ต่อบรรทัดตามลำดับใน log, IP ภายในมีป้าย, เก็บผลแยกทีละ IP ลง DB ---
     _checked_ips = []
