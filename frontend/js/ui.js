@@ -212,12 +212,16 @@ function openOverrideModal(caseId) {
         const cur = item.override_verdict || item.verdict;
         document.getElementById('modalVerdictSelect').value = cur === 'True Positive' ? 'True Positive' : 'False Positive';
         document.getElementById('modalImpactSelect').value = item.service_impact || '';
-        document.getElementById('modalDetailInput').value = '';
         toggleImpactSelect();
     } else {
         if (!window.globalReportData) return;
         overrideTargetId = window.globalReportData.incident_id;
     }
+    // ล้างเหตุผล/รายละเอียดที่ค้างจาก Ticket ก่อน ทุกครั้งที่เปิด (ทั้งจาก Tab 1 และ History)
+    const catSel = document.getElementById('modalCategorySelect');
+    if (catSel) catSel.selectedIndex = 0;
+    const detailInput = document.getElementById('modalDetailInput');
+    if (detailInput) detailInput.value = '';
     const modal = document.getElementById('overrideModal');
     if (modal) modal.classList.remove('hidden');
 }
