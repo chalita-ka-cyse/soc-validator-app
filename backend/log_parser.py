@@ -11,6 +11,7 @@ from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
 from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
 from backend.log_source_ref import log_source_type
+from backend.port_ref import extract_ports, ports_prompt_line, annotate_ports
 
 # 🎯 โหลด environment variables จากไฟล์ .env
 from dotenv import load_dotenv  # โหลดค่าจากไฟล์ .env
@@ -169,6 +170,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
     - ใช้เฉพาะภาษาไทยและอังกฤษเท่านั้น ห้ามมีตัวอักษรภาษาอื่น (เช่น จีน ญี่ปุ่น เกาหลี) ทั้งใน analysis และ recommendations
     - ถ้ามีบรรทัด Log Source พร้อมชนิด (เช่น Firewall, Microsoft Windows, Cloud Application Audit) ให้ใช้ชนิดนั้นเป็นบริบทว่า log มาจากระบบประเภทใด
       และวิเคราะห์ให้เหมาะกับชนิดนั้น (เช่น Firewall = ดู traffic/การอนุญาต-บล็อก, Windows/AD = ดู logon/บัญชี/สิทธิ์) ห้ามเดาชนิดของ Log Source ที่ไม่มีระบุ
+    - ทุกครั้งที่กล่าวถึงเลขพอร์ต ให้เขียนความหมายในวงเล็บตามบรรทัด "พอร์ตที่พบใน log" เช่น พอร์ต 22 (SSH / SFTP), พอร์ต 443 (HTTPS)
+      ห้ามเดาชื่อบริการของพอร์ตที่ไม่มีในบรรทัดนั้น พอร์ตต้นทาง/พอร์ตชั่วคราวของผู้เชื่อมต่อไม่ได้บอกว่าเครื่องปลายทางเปิดบริการอะไร ห้ามสรุปว่าเป็นบริการ
     - ถ้าคำอธิบายจาก vendor ระบุผลกระทบรุนแรงหรือขัดกับผลเบื้องต้น ให้ระบุความขัดแย้งนั้น และตั้งค่า conflicts_with_verdict เป็น true
 
     ตอบกลับเป็น JSON เท่านั้น (ห้ามมี Markdown หรือคำอื่น):
@@ -195,6 +198,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
     if payload.get("log_source") and str(payload["log_source"]).strip() not in ("", "N/A", "Unknown"):
         src_type = log_source_type(payload["log_source"])
         src_line = f"- Log Source: {_prompt_text(payload['log_source'], 100)}" + (f" (ชนิด: {src_type[1]})" if src_type else " (ไม่อยู่ในตารางชนิด Log Source)") + "\n"
+    log_ports = extract_ports(payload.get("raw_log", ""))   # {พอร์ต: src/dst/None} ใช้ทั้งใน prompt และเติมวงเล็บในคำตอบ
+    port_line = f"- พอร์ตที่พบใน log (ความหมายจากตารางพอร์ตของระบบ): {ports_prompt_line(log_ports)}\n" if log_ports else ""
     verdict_basis_note = (f" (ตัดสินจาก Threat Intel: มี IP ที่ AbuseIPDB >= {INTEL_TP_ABUSE_SCORE}% ไม่ใช่จากชื่อ policy)"
                           if payload.get("verdict_basis") == "threat_intel" else "")
     user_prompt = f"""วิเคราะห์เคสต่อไปนี้ (ข้อมูลทั้งหมดอยู่ในบล็อก <log_data>):
@@ -209,7 +214,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - Calculated Internal Severity: {_prompt_text(payload['internal_severity'], 40)} ({policy_info['level_th']})
 - Threat Intel Status: {_prompt_text(payload.get('intel_status', 'unknown'), 40)} (ok = ตรวจ IP สาธารณะสำเร็จ, no_public_ip = ไม่มี IP สาธารณะให้ตรวจ, unavailable/partial = ตรวจไม่สำเร็จ)
 - IP ที่พบใน log: {_prompt_text(payload.get('ip_summary', 'N/A'), 800)}
-- คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
+{port_line}- คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
 </log_data>"""
     spent = {"cost": 0.0, "tokens": 0}   # ต้นทุน AI สะสมทุกครั้งที่ OpenRouter ตอบ 200 (รวมครั้งที่คำตอบใช้ไม่ได้ ซึ่งคิดเงินแล้ว)
 
@@ -269,6 +274,9 @@ async def generate_ai_analysis(payload: dict) -> dict:
             clean_content = re.sub(r"^```(?:json)?\s*", "", content, flags=re.MULTILINE)
             clean_content = re.sub(r"\s*```$", "", clean_content, flags=re.MULTILINE).strip()
             parsed_json = sanitize_ai_result(json.loads(clean_content), mapped_tactic, mapped_technique)
+            # AI ลืมบอกความหมายพอร์ต: เติมวงเล็บจากตารางเอง (ผลตรงกันทุกครั้ง ไม่ขึ้นกับว่า AI ทำตามคำสั่งไหม)
+            parsed_json["analysis"] = annotate_ports(parsed_json["analysis"], log_ports)
+            parsed_json["recommendations"] = [annotate_ports(r, log_ports) for r in parsed_json["recommendations"]]
             parsed_json["ai_cost_usd"] = round(spent["cost"], 6)
             parsed_json["ai_tokens"] = spent["tokens"]
             parsed_json["ai_model"] = attempt_models[attempt]

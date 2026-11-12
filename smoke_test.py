@@ -1233,6 +1233,39 @@ def main():
         httpx.AsyncClient.post, asyncio.sleep = _post_before, _sleep_before
     check("Log Source: ชื่อและชนิดถูกใส่ใน prompt ที่ส่งให้ AI", bool(_sent_prompts) and "DTGO_Huawei_FW" in _sent_prompts[0] and "Firewall" in _sent_prompts[0])
 
+    # --- ตารางพอร์ต: ดึงพอร์ตจาก log, บอกความหมายใน prompt, เติมวงเล็บในคำตอบ AI ที่ลืมบอก ---
+    from backend.port_ref import extract_ports as _xp, annotate_ports as _ap, describe_port as _dp, TEXT_SOURCE as _TSRC, TEXT_UNKNOWN as _TUNK
+    _plog = "Failed password for invalid user btc from 148.135.0.242 port 36000 ssh2\ndstport=443 srcport=51515 Destination Port: 22 Report 99"
+    _pp = _xp(_plog)
+    check("Port: ดึงพอร์ตและบทบาทจาก log ได้ (SSH 'from IP port N' = ต้นทาง, dstport/Destination Port = ปลายทาง) ไม่จับคำว่า Report",
+          _pp == {36000: "src", 443: "dst", 51515: "src", 22: "dst"}, str(_pp))
+    check("Port: ความหมายจากตาราง (22 SSH, 53 DNS, 443 HTTPS) / พอร์ตไม่รู้จักเลขต่ำ = ไม่ใช่พอร์ตมาตรฐาน / พอร์ตต้นทาง = ไม่บอกบริการ",
+          "SSH" in _dp(22) and _dp(53) == "DNS" and _dp(443) == "HTTPS" and _dp(12345) == _TUNK and _dp(36000, "src") == _TSRC)
+    _pa = _ap("จาก IP พอร์ต 36000 และ port 443 กับ พอร์ต 22 (SSH) ฝ่าย support 80", _pp)
+    check("Port: เติมวงเล็บหลังเลขพอร์ตที่ยังไม่มี ไม่เติมซ้ำ และไม่จับคำว่า support",
+          f"พอร์ต 36000 ({_TSRC})" in _pa and "port 443 (HTTPS)" in _pa and "พอร์ต 22 (SSH) ฝ่าย" in _pa and "support 80 (" not in _pa, _pa)
+    _port_prompts = []
+    class _PortResp(_FakeResp):
+        def json(self):
+            content = json.dumps({"analysis": "พบการเชื่อมต่อจากพอร์ต 36000 ไปยังพอร์ต 22", "recommendations": ["บล็อก port 443", "b", "c"],
+                                  "mitre_tactic": "X", "mitre_technique": "Y", "conflicts_with_verdict": False}, ensure_ascii=False)
+            return {"choices": [{"message": {"content": content}}]}
+    async def _port_post(self, url, **kw):
+        _port_prompts.append(json.dumps(kw.get("json", {}), ensure_ascii=False))
+        return _PortResp()
+    try:
+        _lpm.OPENROUTER_API_KEY = "test-key"
+        httpx.AsyncClient.post = _port_post
+        _port_ai = loop.run_until_complete(_lpm.generate_ai_analysis(dict(_ai_payload, raw_log=_plog)))
+    finally:
+        _lpm.OPENROUTER_API_KEY = _saved_ai_key
+        httpx.AsyncClient.post = _post_before
+    check("Port: prompt ที่ส่งให้ AI มีบรรทัดพอร์ตพร้อมความหมาย และคำสั่งให้เขียนวงเล็บ",
+          bool(_port_prompts) and "พอร์ตที่พบใน log" in _port_prompts[0] and "443 (HTTPS)" in _port_prompts[0] and "พอร์ต 22 (SSH / SFTP)" in _port_prompts[0])
+    check("Port: คำตอบ AI ที่ไม่บอกความหมายพอร์ต ถูกเติมวงเล็บให้ทั้งบทวิเคราะห์และข้อเสนอแนะ",
+          f"พอร์ต 36000 ({_TSRC})" in _port_ai.get("analysis", "") and "พอร์ต 22 (SSH / SFTP)" in _port_ai.get("analysis", "")
+          and _port_ai.get("recommendations", [""])[0] == "บล็อก port 443 (HTTPS)", f"{_port_ai.get('analysis')} / {_port_ai.get('recommendations')}")
+
     # --- ต้นทุน AI: ขอ usage จาก OpenRouter, เก็บต้นทุน/token/โมเดล, ล้ม/ข้าม = 0, วิเคราะห์ซ้ำสะสมในแถวเดียว ---
     check("AI cost: คำขอ OpenRouter ขอ usage (ต้นทุนจริง) กลับมาด้วย",
           ((_LAST_POST.get("json") or {}).get("usage") or {}).get("include") is True, str(_LAST_POST.get("json", {}).get("usage")))
