@@ -199,6 +199,8 @@ def _create_tables(conn):
         "reviewed_by TEXT",
         "reviewed_at TEXT",
         "ip_intel_details TEXT",   # JSON ผล Threat Intel แยกทีละ IP (NULL = Ticket ก่อนมีฟีเจอร์นี้ เก็บแค่ค่าสูงสุด)
+        "raw_evidence TEXT",              # JSON Raw Log ที่ vendor ส่งมาภายหลัง (ไฟล์/ผู้แนบ/เวลา/สรุป/Threat Intel) เขียนได้เฉพาะ save_raw_evidence
+        "analysis_before_evidence TEXT",  # บทวิเคราะห์ AI เดิมก่อนแนบ Raw Log ครั้งแรก (เก็บไว้ดูย้อนหลัง)
     ]:
         try:
             cursor.execute(f"ALTER TABLE vendor_incidents ADD COLUMN {col_def};")
@@ -304,11 +306,12 @@ def save_incident(data: dict):
         {_keep_if_edited("destination_address")},
         internal_severity = excluded.internal_severity,
         verdict = excluded.verdict,
-        risk_analysis = excluded.risk_analysis,
-        mitre_tactic = excluded.mitre_tactic,
-        mitre_technique = excluded.mitre_technique,
+        -- Ticket ที่แนบ Raw Log แล้ว (raw_evidence) คงบทวิเคราะห์/คำแนะนำ/MITRE ที่วิเคราะห์ร่วมกับ Raw Log ไว้
+        risk_analysis = CASE WHEN raw_evidence IS NOT NULL THEN risk_analysis ELSE excluded.risk_analysis END,
+        mitre_tactic = CASE WHEN raw_evidence IS NOT NULL THEN mitre_tactic ELSE excluded.mitre_tactic END,
+        mitre_technique = CASE WHEN raw_evidence IS NOT NULL THEN mitre_technique ELSE excluded.mitre_technique END,
         first_action = excluded.first_action,
-        recommended_actions = excluded.recommended_actions,
+        recommended_actions = CASE WHEN raw_evidence IS NOT NULL THEN recommended_actions ELSE excluded.recommended_actions END,
         src_abuse_score = excluded.src_abuse_score,
         src_country = excluded.src_country,
         vt_malicious_count = excluded.vt_malicious_count,
@@ -407,6 +410,46 @@ def save_incident(data: dict):
         raise   # ส่ง error ต่อให้ผู้เรียกรู้ว่าบันทึกไม่สำเร็จ (เดิมกลืนไว้ ทำให้หน้าเว็บแสดงว่าสำเร็จทั้งที่ไม่ได้บันทึก)
     finally:
         conn.close()
+
+def save_raw_evidence(incident_id: str, record: dict, ai_result: dict = None, add_reasons=None):
+    """บันทึก Raw Log ที่ vendor ส่งมาภายหลัง (ไฟล์ล่าสุดทับไฟล์ก่อนหน้า) ไม่แตะ Verdict / Severity / ชื่อ Policy / สถานะ
+    ai_result ที่ ai_status เป็น ok = แทนที่บทวิเคราะห์ + คำแนะนำ + MITRE (บทวิเคราะห์ก่อนแนบครั้งแรกเก็บใน analysis_before_evidence)
+    AI ล้ม = คงบทวิเคราะห์เดิม แต่ยังบันทึกสรุป Raw Log; ต้นทุน AI บวกสะสมเสมอ
+    add_reasons = เหตุผลติดธงรอตรวจสอบเพิ่ม (ถ้าธงถูกปลดไปแล้ว ใช้เหตุผลใหม่แทนของเก่า)
+    คืนแถวที่บันทึกแล้ว (dict) หรือ None ถ้าไม่พบ Ticket"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT * FROM vendor_incidents WHERE incident_id = ?;", (incident_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        row = dict(row)
+        sets = ["raw_evidence = ?", "updated_at = datetime('now', 'localtime')"]
+        params = [json.dumps(record, ensure_ascii=False)]
+        if ai_result:
+            sets += ["ai_cost_usd = COALESCE(ai_cost_usd, 0) + ?", "ai_tokens = COALESCE(ai_tokens, 0) + ?"]
+            params += [float(ai_result.get("ai_cost_usd") or 0), int(ai_result.get("ai_tokens") or 0)]
+            if ai_result.get("ai_status") == "ok":
+                sets += ["analysis_before_evidence = COALESCE(analysis_before_evidence, risk_analysis)",
+                         "risk_analysis = ?", "recommended_actions = ?", "mitre_tactic = ?", "mitre_technique = ?", "ai_model = ?"]
+                params += [ai_result.get("analysis", ""), str(ai_result.get("recommendations", "")),
+                           ai_result.get("mitre_tactic") or row.get("mitre_tactic"),
+                           ai_result.get("mitre_technique") or row.get("mitre_technique"), ai_result.get("ai_model") or row.get("ai_model")]
+        reasons = [r for r in (add_reasons or []) if r]
+        if reasons:
+            old = [r.strip() for r in str(row.get("review_reasons") or "").split(" | ") if r.strip()] if row.get("needs_review") else []
+            merged = old + [r for r in reasons if r not in old]
+            sets += ["needs_review = 1", "review_reasons = ?"]
+            params.append(" | ".join(merged))
+        cursor.execute(f"UPDATE vendor_incidents SET {', '.join(sets)} WHERE incident_id = ?;", params + [incident_id])
+        conn.commit()
+        cursor.execute("SELECT * FROM vendor_incidents WHERE incident_id = ?;", (incident_id,))
+        saved = cursor.fetchone()
+        return dict(saved) if saved else None
+    finally:
+        conn.close()
+
 
 def update_verdict_override(incident_id: str, new_verdict: str, remark_category: str, remark_detail: str,
                             service_impact: str = None):
@@ -801,7 +844,8 @@ def count_incidents() -> int:
         conn.close()
 
 # ข้อความยาวที่ตารางประวัติ / Dashboard / Executive ไม่ได้ใช้ ตัดออกในโหมด compact ให้ข้อมูลเล็กลง (ไปดึงเต็มทีละเคสตอนเปิดรายละเอียด)
-HEAVY_COLUMNS = ("risk_analysis", "recommended_actions", "original_values", "first_action", "verdict_reason")
+HEAVY_COLUMNS = ("risk_analysis", "recommended_actions", "original_values", "first_action", "verdict_reason",
+                 "raw_evidence", "analysis_before_evidence")
 
 def get_all_incidents(compact: bool = False, limit: int = None, offset: int = 0):
     """รายการเคสเรียงตามเลข Incident ID จากมากไปน้อย (เลขมีศูนย์นำหน้าความยาวเท่ากัน เรียงตามตัวอักษรได้ ไม่สนลำดับที่เพิ่มเข้า DB)

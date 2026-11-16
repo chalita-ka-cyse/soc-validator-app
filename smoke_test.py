@@ -554,6 +554,135 @@ def twofa_tests(TestClient, app_main, db, auth_mod, client):
         set_db("UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE username = 'smoke_admin'")
 
 
+def raw_evidence_tests(client, db, loop):
+    """Raw Log ที่ vendor ส่งมาภายหลัง (.xlsx / .csv) แนบให้ Ticket เดิม: สรุปไฟล์, ไม่เปลี่ยน Verdict/Severity/Policy, AI วิเคราะห์ร่วม, ติดธงเมื่อ IP อันตราย
+    ใช้ไฟล์สังเคราะห์ที่สร้างในเทสเท่านั้น (ไม่ใช้ไฟล์จริงของ vendor)"""
+    import io
+    import openpyxl
+    from backend import excel_evidence as ee
+    import backend.log_parser as _lp
+    api = "/api/v1"
+
+    def snare_row(i):
+        msg = ("An account failed to log on.    Subject:   Security ID:  S-1-0-0   Account Name:  -   Account Domain:  -   Logon ID:  0x0    "
+               "Logon Type:   3    Account For Which Logon Failed:   Security ID:  S-1-0-0   Account Name:  alice@corp.test   Account Domain:     "
+               "Failure Information:   Failure Reason:  Unknown user name or bad password.   Status:   0xC000006D   Sub Status:  0xC000006A    "
+               "Process Information:   Caller Process ID: 0x0   Caller Process Name: -    Network Information:   Workstation Name: WS01   "
+               f"Source Network Address: 8.8.8.8   Source Port:  {51000 + i}    Detailed Authentication Information:   Logon Process:  NtLmSsp    "
+               "Authentication Package: NTLM   Key Length:  0    This event is generated when a logon request fails.")
+        return "\t".join([f"Nov 16 10:00:{i:02d} SVR-TEST.local MSWinEventLog", "1", "Security", str(1000 + i),
+                          f"Sun Nov 16 10:00:{i:02d} 2026", "4625", "Microsoft-Windows-Security-Auditing", "N/A", "N/A",
+                          "Failure Audit", "SVR-TEST.local", "Logon", "", msg, str(i)])
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Export Spotter Results"
+    ws.append(["rawevent"])
+    for i in range(12):
+        ws.append([snare_row(i)])
+    buf = io.BytesIO()
+    wb.save(buf)
+    xlsx_bytes = buf.getvalue()
+
+    s = ee.summarize(xlsx_bytes, "rawevent DTGO-INC-900010.xlsx")
+    names = {f["name"] for f in s["fields"]}
+    check("Raw Log (.xlsx คอลัมน์เดียวแบบ Windows Event/Snare): นับ 12 เหตุการณ์ ช่วงเวลา และ IP ถูกต้อง",
+          s["event_count"] == 12 and s["time_first"] == "2026-11-16 10:00:00" and s["time_last"] == "2026-11-16 10:00:11"
+          and s["ips"] == [("8.8.8.8", 12)], f"{s['event_count']} / {s['time_first']} / {s['time_last']} / {s['ips']}")
+    check("Raw Log: แยกช่อง Windows Event ตามกลุ่ม (บัญชีที่ล็อกอินไม่สำเร็จแยกจาก Subject, Network Information) และช่องที่ค่าไม่ซ้ำทุกเหตุการณ์ (พอร์ตต้นทาง) บอกแค่ชื่อ",
+          {"Account For Which Logon Failed > Account Name", "Network Information > Workstation Name",
+           "Network Information > Source Network Address", "Failure Information > Failure Reason"} <= names
+          and "ไม่แสดงค่า): " in s["summary_text"] and "Network Information > Source Port" in s["summary_text"].split("ไม่แสดงค่า): ")[1], sorted(names))
+    check("Raw Log: สรุปสั้นกว่าเพดานที่ส่งให้ AI และค่าที่ไม่มีข้อมูล ('-') ไม่ถูกนับ",
+          len(s["summary_text"]) <= ee.SUMMARY_MAX_CHARS + 50 and "Subject > Account Name" not in names, str(len(s["summary_text"])))
+
+    csv_bytes = ("time,src,dst,action,msg\n"
+                 + "".join(f"2026-11-16 09:0{i}:00,10.0.0.{i},1.1.1.1,deny,policy=Block-Out proto=tcp dstport=443\n" for i in range(5))
+                 ).encode("utf-8")
+    c = ee.summarize(csv_bytes, "fw.csv")
+    cnames = {f["name"] for f in c["fields"]}
+    check("Raw Log (.csv หลายคอลัมน์มีหัวตาราง + key=value ในข้อความ): ใช้ชื่อหัวตาราง นับค่า และแยก key=value",
+          c["event_count"] == 5 and {"action", "dst"} <= cnames and "action: deny (5)" in c["summary_text"]
+          and c["time_first"] == "2026-11-16 09:00:00", f"{sorted(cnames)} / {c['summary_text'][:200]}")
+    rejected = 0
+    for data, name in ((b"not a zip", "x.xlsx"), (b"\xd0\xcf\x11\xe0old", "x.xlsx"), (b"%PDF-1.7", "x.csv"), (b"", "x.csv"), (b"a,b\n", "x.txt")):
+        try:
+            ee.summarize(data, name)
+        except ee.EvidenceFileError:
+            rejected += 1
+    check("Raw Log: ปฏิเสธไฟล์ปลอมนามสกุล / .xls รุ่นเก่า / PDF ตั้งชื่อเป็น .csv / ไฟล์ว่าง / นามสกุลอื่น ด้วยข้อความไทย", rejected == 5, f"{rejected}/5")
+
+    # --- ผ่าน API: Ticket DTGO-INC-900010 สร้างไว้แล้วจาก /parse-and-validate ---
+    tid = "DTGO-INC-900010"
+    before = db.get_incident_by_id(tid)
+    up = client.post(f"{api}/incidents/DTGO-INC-999999/raw-evidence", files={"file": ("a.xlsx", xlsx_bytes)})
+    check("Raw Log API: Ticket ที่ยังไม่มีในระบบ -> 404 บอกให้วิเคราะห์ PDF ก่อน", up.status_code == 404 and "PDF" in up.json().get("detail", ""), up.text[:120])
+    up = client.post(f"{api}/incidents/{tid}/raw-evidence", files={"file": ("a.xls", b"\xd0\xcf\x11\xe0")})
+    check("Raw Log API: นามสกุลที่ไม่รองรับ (.xls) -> 400", up.status_code == 400, up.text[:120])
+    up = client.post(f"{api}/incidents/{tid}/raw-evidence", files={"file": ("a.xlsx", b"plain text")})
+    check("Raw Log API: เนื้อไฟล์ไม่ใช่ Excel จริง -> 400 ข้อความไทย", up.status_code == 400 and "นามสกุล" in up.json().get("detail", ""), up.text[:120])
+
+    _orig_abuse, _orig_vt = _lp.check_abuseipdb, _lp.check_virustotal
+    _abuse = {"v": 10}
+
+    async def _abuse_fn(ip):
+        return {"abuse_score": _abuse["v"], "country": "X", "is_malicious": _abuse["v"] >= 75, "status": "ok"}
+
+    async def _vt_fn(ip):
+        return {"vt_malicious_count": 0, "vt_total_engines": 90, "country": "X", "is_malicious": False, "status": "ok"}
+
+    _lp.check_abuseipdb, _lp.check_virustotal = _abuse_fn, _vt_fn
+    try:
+        db.mark_reviewed_bulk([tid], "smoke")   # เริ่มจากไม่ติดธง จะได้เห็นว่าธงใหม่มาจาก Raw Log
+        _LAST_POST.clear()
+        up = client.post(f"{api}/incidents/{tid}/raw-evidence", files={"file": ("rawevent DTGO-INC-900010.xlsx", xlsx_bytes)})
+        after = db.get_incident_by_id(tid)
+        prompt = json.dumps((_LAST_POST.get("json") or {}).get("messages", []), ensure_ascii=False)
+        check("Raw Log API: แนบสำเร็จ 200 และ AI ได้รับทั้งข้อมูล Ticket เดิม + บทวิเคราะห์เดิม + สรุป Raw Log (วิเคราะห์ร่วมกัน)",
+              up.status_code == 200 and up.json().get("ai_status") == "ok" and "Raw Log เพิ่มเติม" in prompt
+              and "บทวิเคราะห์เดิม" in prompt and "Use of credential dumpers" in prompt and "alice@corp.test" in prompt, up.text[:160])
+        check("Raw Log API: ไม่เปลี่ยน Verdict / Severity / ชื่อ Policy / สถานะ และ IP ไม่อันตรายไม่ติดธง",
+              all(after[k] == before[k] for k in ("verdict", "override_verdict", "vendor_severity", "internal_severity", "policy_name", "status", "hostname"))
+              and after["needs_review"] == 0, str({k: (before[k], after[k]) for k in ("verdict", "internal_severity", "needs_review")}))
+        ev = json.loads(after["raw_evidence"] or "{}")
+        check("Raw Log API: เก็บสรุป ชื่อไฟล์ ผู้แนบ ผล Threat Intel ทีละ IP และบทวิเคราะห์เดิมก่อนแนบ (analysis_before_evidence)",
+              ev.get("event_count") == 12 and ev.get("uploaded_by") == "smoke_admin" and ev.get("file") == "rawevent DTGO-INC-900010.xlsx"
+              and ev.get("ip_intel", [{}])[0].get("ip") == "8.8.8.8" and after["analysis_before_evidence"] == before["risk_analysis"]
+              and (after["ai_cost_usd"] or 0) > (before["ai_cost_usd"] or 0), str(ev)[:200])
+        compact = next(x for x in db.get_all_incidents(compact=True) if x["incident_id"] == tid)
+        check("Raw Log: โหมด compact ของรายการ Ticket ไม่ส่งข้อความ Raw Log ยาว ๆ", "raw_evidence" not in compact and "analysis_before_evidence" not in compact)
+
+        # วิเคราะห์/นำเข้า PDF ซ้ำต้องไม่ทับบทวิเคราะห์ที่รวม Raw Log แล้ว
+        conn = db.get_connection()
+        conn.execute("UPDATE vendor_incidents SET risk_analysis = 'EVIDENCE-ANALYSIS' WHERE incident_id = ?;", (tid,))
+        conn.commit()
+        conn.close()
+        client.post(f"{api}/parse-and-validate", json={
+            "raw_log": f"Incident ID: {tid}\nPolicyname: Use of credential dumpers\nSeverity: High\n"
+                       "Hostname: AD1.dtgsiam.local\nUsername: svc\nDetected Time: 2026-09-30 11:00:00"})
+        check("Raw Log: วิเคราะห์/นำเข้า PDF ซ้ำ ไม่ทับบทวิเคราะห์ที่รวม Raw Log แล้ว",
+              db.get_incident_by_id(tid)["risk_analysis"] == "EVIDENCE-ANALYSIS")
+
+        _abuse["v"] = 90
+        up2 = client.post(f"{api}/incidents/{tid}/raw-evidence", files={"file": ("r2.xlsx", xlsx_bytes)})
+        after2 = db.get_incident_by_id(tid)
+        check("Raw Log: IP ใน Raw Log ที่ AbuseIPDB >= 75% ติดธงรอตรวจสอบประเภทความเสี่ยง แต่ไม่เปลี่ยน Verdict อัตโนมัติ (เจ้าของสั่ง)",
+              up2.status_code == 200 and after2["needs_review"] == 1 and after2["review_reasons"].startswith("Threat Intel พบ IP")
+              and after2["verdict"] == before["verdict"] and after2["internal_severity"] == before["internal_severity"]
+              and after2["analysis_before_evidence"] == before["risk_analysis"], f"{after2['needs_review']} / {after2['review_reasons']}")
+    finally:
+        _lp.check_abuseipdb, _lp.check_virustotal = _orig_abuse, _orig_vt
+
+    conn = db.get_connection()
+    logged = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'raw_evidence' AND target = ?;", (tid,)).fetchone()[0]
+    conn.close()
+    admin_js = open(os.path.join(BASE, "frontend", "js", "admin.js"), encoding="utf-8").read()
+    hc_js = open(os.path.join(BASE, "frontend", "js", "historycase.js"), encoding="utf-8").read()
+    check("Raw Log: จดลง Audit Log และมีชื่อไทยใน admin.js", logged >= 2 and "raw_evidence:" in admin_js, str(logged))
+    check("Raw Log: หน้ารายละเอียด Ticket มีปุ่มแนบไฟล์ (.xlsx/.csv) และแสดงผลผ่าน escapeHtml",
+          "pickRawEvidence()" in hc_js and "accept = '.xlsx,.csv'" in hc_js and "escapeHtml(ev.summary_text" in hc_js)
+
+
 def main():
     try:
         from fastapi.testclient import TestClient
@@ -650,6 +779,7 @@ def main():
     check("POST /parse-and-validate ตอบ 200", res.status_code == 200, res.text[:120])
     body = res.json() if res.status_code == 200 else {}
     check("ผลลัพธ์มี internal_severity / needs_review", "internal_severity" in body and "needs_review" in body)
+    raw_evidence_tests(client, db, loop)
 
     # --- อัปโหลดไฟล์: error ต้องเป็น JSON ที่หน้าเว็บอ่านได้เสมอ (เดิม 500 เป็นข้อความธรรมดา หน้าเว็บขึ้น "Unexpected token") ---
     up_enc = client.post("/api/v1/upload-file", files={"file": ("locked.pdf", b"%SMOKE-ENCRYPTED", "application/pdf")})

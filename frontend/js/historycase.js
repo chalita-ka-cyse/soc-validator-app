@@ -271,8 +271,10 @@ function renderCaseDetail(editing, msg) {
         </div>`;
     const editedInfo = item.edited_at
         ? `<div class="text-[11px] font-mono text-slate-500">แก้ไขล่าสุด ${escapeHtml(formatDateTime(item.edited_at))}</div>` : '';
+    const evidence = caseRawEvidence(item);
     const analysis = item.risk_analysis
-        ? `<div><div class="text-[11px] font-mono text-slate-500 mb-1">บทวิเคราะห์ (AI)</div><div class="text-sm text-slate-300 whitespace-pre-wrap bg-slate-900/60 border border-slate-800 rounded-lg p-3">${escapeHtml(item.risk_analysis)}</div></div>` : '';
+        ? `<div><div class="text-[11px] font-mono text-slate-500 mb-1">บทวิเคราะห์ (AI)${evidence && evidence.ai_status === 'ok' ? ' · วิเคราะห์ร่วมกับ Raw Log ที่แนบภายหลัง' : ''}</div><div class="text-sm text-slate-300 whitespace-pre-wrap bg-slate-900/60 border border-slate-800 rounded-lg p-3">${escapeHtml(item.risk_analysis)}</div></div>` : '';
+    const evidenceHtml = caseRawEvidenceHtml(item, evidence);
 
     const recs = parseRecommendations(item.recommended_actions);
     // first_action ใน DB คือสถานะที่ vendor ทำ (Detected / Log Only / Allowed) ไม่ใช่คำแนะนำ จึงไม่แสดง ข้อแรกของลิสต์คือ (First Action) ที่ AI เขียน
@@ -295,12 +297,94 @@ function renderCaseDetail(editing, msg) {
         ${intelHtml}
         <div class="mt-4">${analysis}</div>
         ${recsHtml}
-        <div class="flex items-center gap-3 mt-4">
+        ${evidenceHtml}
+        <div class="flex flex-wrap items-center gap-3 mt-4">
             <button onclick="renderCaseDetail(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-edit"></i> แก้ไขข้อมูล</button>
             <button onclick="openOverrideModal(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})" class="px-4 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono"><i class="ic ic-scale"></i> แก้ Verdict</button>
+            <button id="caseEvidenceBtn" onclick="pickRawEvidence()" title="ใช้เมื่อค้น raw log ใน SIEM ไม่เจอแล้ว vendor ส่งมาเป็นไฟล์" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-file"></i> แนบ Raw Log (Excel/CSV)</button>
             ${msgHtml}${editedInfo}
         </div>`;
     onCaseStatusChange();   // แสดง/ซ่อนช่องเวลาตามสถานะปัจจุบัน
+}
+
+// Raw Log ที่ vendor ส่งมาภายหลัง (DB เก็บเป็น JSON ในคอลัมน์ raw_evidence) ไม่มี/อ่านไม่ได้ = null
+function caseRawEvidence(item) {
+    if (!item || !item.raw_evidence) return null;
+    try { const ev = JSON.parse(item.raw_evidence); return ev && typeof ev === 'object' ? ev : null; } catch (e) { return null; }
+}
+
+// ส่วน "หลักฐาน Raw Log" ในหน้ารายละเอียด Ticket (ข้อความทั้งหมดมาจากไฟล์ของ vendor ต้องผ่าน escapeHtml)
+function caseRawEvidenceHtml(item, ev) {
+    if (!ev) return '';
+    const AI_TH = { ok: 'AI วิเคราะห์ร่วมแล้ว (แทนที่บทวิเคราะห์เดิม)', fallback: 'AI วิเคราะห์ไม่สำเร็จ บทวิเคราะห์เดิมยังอยู่', skipped: 'ไม่ได้เรียก AI (ไม่ได้ตั้ง key) บทวิเคราะห์เดิมยังอยู่' };
+    const period = ev.time_first ? ` · ช่วงเวลา ${escapeHtml(formatDateTime(ev.time_first))} ถึง ${escapeHtml(formatDateTime(ev.time_last))}` : '';
+    const ips = Array.isArray(ev.ip_intel) ? ev.ip_intel : [];
+    const ipLine = d => {
+        const ip = `<span class="font-mono text-slate-200">${escapeHtml(d.ip || '')}</span>`;
+        if (d.type === 'internal') return `<div>${ip} <span class="text-slate-500">· IP ภายใน ไม่ตรวจ Threat Intel</span></div>`;
+        if (d.type !== 'public') return `<div>${ip} <span class="text-slate-500">· IP สาธารณะ ไม่ได้ตรวจ (เกินจำนวนที่ตรวจต่อครั้ง)</span></div>`;
+        const a = Number(d.abuse_score || 0), m = Number(d.vt_malicious || 0);
+        const aCls = a >= 75 ? 'text-red-400' : a >= 25 ? 'text-amber-400' : 'text-emerald-400';
+        return `<div>${ip} · AbuseIPDB <span class="${aCls} font-bold">${a}%</span> · VirusTotal ${m} / ${Number(d.vt_total || 0)}${d.status && d.status !== 'ok' ? ' <span class="text-amber-400">[ตรวจไม่ครบ]</span>' : ''}</div>`;
+    };
+    const before = item.analysis_before_evidence
+        ? `<details class="mt-2"><summary class="text-[11px] font-mono text-slate-500 cursor-pointer">บทวิเคราะห์เดิมก่อนแนบ Raw Log</summary>
+            <div class="text-sm text-slate-300 whitespace-pre-wrap bg-slate-900/60 border border-slate-800 rounded-lg p-3 mt-1">${escapeHtml(item.analysis_before_evidence)}</div></details>` : '';
+    return `
+        <div class="border-t border-slate-800 mt-4 pt-4">
+            <div class="text-[11px] font-mono text-slate-500 mb-1"><i class="ic ic-file"></i> หลักฐาน Raw Log ที่ vendor ส่งมาภายหลัง · ${escapeHtml(AI_TH[ev.ai_status] || ev.ai_status || '')}</div>
+            <div class="text-xs font-mono text-slate-400 mb-2">ไฟล์ ${escapeHtml(ev.file || '—')} · ${Number(ev.event_count || 0)} เหตุการณ์${ev.truncated ? ' (อ่านเฉพาะส่วนแรก)' : ''}${period} · แนบโดย ${escapeHtml(ev.uploaded_by || '—')} เมื่อ ${escapeHtml(formatDateTime(ev.uploaded_at || ''))}</div>
+            ${ips.length ? `<div class="text-sm text-slate-300 space-y-1 mb-2">${ips.map(ipLine).join('')}</div>` : ''}
+            <details><summary class="text-[11px] font-mono text-slate-500 cursor-pointer">สรุปที่ระบบอ่านจากไฟล์ (ส่วนนี้ส่งให้ AI)</summary>
+                <div class="text-xs font-mono text-slate-300 whitespace-pre-wrap break-words bg-slate-900/60 border border-slate-800 rounded-lg p-3 mt-1">${escapeHtml(ev.summary_text || '')}</div></details>
+            ${before}
+        </div>`;
+}
+
+// ปุ่ม "แนบ Raw Log": เปิดหน้าต่างเลือกไฟล์ (สร้างช่องเลือกไฟล์ที่มองไม่เห็นครั้งแรกที่กด)
+let caseEvidenceInput = null;
+function pickRawEvidence() {
+    let input = caseEvidenceInput;
+    if (!input) {
+        input = caseEvidenceInput = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.xlsx,.csv';
+        input.className = 'hidden';
+        input.addEventListener('change', () => { const f = input.files && input.files[0]; input.value = ''; if (f) uploadRawEvidence(f); });
+        document.body.appendChild(input);
+    }
+    input.click();
+}
+
+// อัปโหลดไฟล์ Raw Log ให้ Ticket ที่เปิดอยู่ แล้ววาดรายละเอียดใหม่ (ใช้เวลาเท่ากับการวิเคราะห์ 1 Ticket เพราะเรียก AI + Threat Intel)
+async function uploadRawEvidence(file) {
+    const item = findCase(caseDetailId);
+    if (!item) return;
+    const id = item.incident_id;
+    if (item.raw_evidence && !confirm('Ticket นี้แนบ Raw Log ไว้แล้ว ไฟล์ใหม่จะแทนที่ไฟล์เดิมและให้ AI วิเคราะห์ใหม่อีกครั้ง ต้องการทำต่อไหม?')) return;
+    const msg = document.getElementById('caseDetailMsg');
+    const btn = document.getElementById('caseEvidenceBtn');
+    if (btn) btn.disabled = true;
+    if (msg) { msg.className = 'text-xs font-mono text-slate-400'; msg.textContent = 'กำลังอ่านไฟล์และวิเคราะห์ร่วมกับ AI... (อาจใช้เวลาเป็นนาที)'; }
+    const form = new FormData();
+    form.append('file', file);
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/incidents/${encodeURIComponent(id)}/raw-evidence`, { method: 'POST', body: form });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        Object.assign(item, data.incident || {});
+        renderPaginatedTable();
+        if (caseDetailId !== id) return;   // ผู้ใช้ปิด/เปลี่ยน Ticket ไประหว่างรอ
+        const note = data.ai_status === 'ok' ? 'แนบ Raw Log และวิเคราะห์ใหม่แล้ว ✓'
+            : 'แนบ Raw Log แล้ว แต่ AI วิเคราะห์ไม่สำเร็จ (บทวิเคราะห์เดิมยังอยู่)';
+        renderCaseDetail(false, `${note} (${Number(data.event_count || 0)} เหตุการณ์)${(data.review_reasons || []).length ? ' · ติดธงรอตรวจสอบเพิ่ม' : ''}`);
+    } catch (e) {
+        const m = document.getElementById('caseDetailMsg');
+        if (m) { m.className = 'text-xs font-mono text-red-400'; m.textContent = `แนบ Raw Log ไม่สำเร็จ: ${e.message}`; }
+    } finally {
+        const b = document.getElementById('caseEvidenceBtn');
+        if (b) b.disabled = false;
+    }
 }
 
 // 💡 คำแนะนำ: DB เก็บ recommended_actions เป็นข้อความรูปแบบลิสต์ (เช่น "['ข้อ 1', 'ข้อ 2']") แยกเป็นข้อๆ ก่อนแสดง

@@ -138,7 +138,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
     mapped_technique = "N/A"
 
     # ช่อง MITRE ที่ vendor ใส่ในรายงานเชื่อถือกว่ากฎคำค้น (แปลงชื่อ technique เป็นรหัสด้วยตาราง ATT&CK ในเครื่อง)
-    vendor_map = vendor_mitre(payload.get('raw_log', ''))
+    vendor_map = payload.get('fixed_mitre') or vendor_mitre(payload.get('raw_log', ''))
     if vendor_map:
         mapped_tactic, mapped_technique = vendor_map
     elif any(k in policy_text for k in ["credential", "dumper", "lsass", "mimikatz", "brute force", "password reset", "login attempt", "failed ssh"]):
@@ -173,6 +173,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
     - ทุกครั้งที่กล่าวถึงเลขพอร์ต ให้เขียนความหมายในวงเล็บตามบรรทัด "พอร์ตที่พบใน log" เช่น พอร์ต 22 (SSH / SFTP), พอร์ต 443 (HTTPS)
       ห้ามเดาชื่อบริการของพอร์ตที่ไม่มีในบรรทัดนั้น พอร์ตต้นทาง/พอร์ตชั่วคราวของผู้เชื่อมต่อไม่ได้บอกว่าเครื่องปลายทางเปิดบริการอะไร ห้ามสรุปว่าเป็นบริการ
     - ถ้าคำอธิบายจาก vendor ระบุผลกระทบรุนแรงหรือขัดกับผลเบื้องต้น ให้ระบุความขัดแย้งนั้น และตั้งค่า conflicts_with_verdict เป็น true
+    - ถ้ามีบรรทัด "Raw Log เพิ่มเติม" (สรุปจากไฟล์ที่ vendor ส่งมาภายหลัง) ให้วิเคราะห์ร่วมกับข้อมูล Ticket และบทวิเคราะห์เดิม แล้วเขียนบทวิเคราะห์ใหม่ที่ครบในตัว (ยาวได้ 4-6 ประโยค)
+      ระบุจำนวนเหตุการณ์ ช่วงเวลา บัญชี เครื่อง และ IP ที่เกี่ยวข้องตามสรุปนั้น และบอกว่าหลักฐานสนับสนุนหรือขัดกับผลเบื้องต้น (ถ้าขัด ให้ตั้งค่า conflicts_with_verdict เป็น true)
 
     ตอบกลับเป็น JSON เท่านั้น (ห้ามมี Markdown หรือคำอื่น):
     {{
@@ -200,6 +202,11 @@ async def generate_ai_analysis(payload: dict) -> dict:
         src_line = f"- Log Source: {_prompt_text(payload['log_source'], 100)}" + (f" (ชนิด: {src_type[1]})" if src_type else " (ไม่อยู่ในตารางชนิด Log Source)") + "\n"
     log_ports = extract_ports(payload.get("raw_log", ""))   # {พอร์ต: src/dst/None} ใช้ทั้งใน prompt และเติมวงเล็บในคำตอบ
     port_line = f"- พอร์ตที่พบใน log (ความหมายจากตารางพอร์ตของระบบ): {ports_prompt_line(log_ports)}\n" if log_ports else ""
+    evidence_lines = ""
+    if payload.get("evidence_summary"):
+        evidence_lines = (f"- บทวิเคราะห์เดิม (จากรายงาน PDF): {_prompt_text(payload.get('previous_analysis') or 'N/A', 1500)}\n"
+                          f"- Raw Log เพิ่มเติม (ไฟล์ที่ vendor ส่งมาภายหลัง สรุปโดยระบบ):\n"
+                          f"{_prompt_text(payload['evidence_summary'], 7000)}\n")
     verdict_basis_note = (f" (ตัดสินจาก Threat Intel: มี IP ที่ AbuseIPDB >= {INTEL_TP_ABUSE_SCORE}% ไม่ใช่จากชื่อ policy)"
                           if payload.get("verdict_basis") == "threat_intel" else "")
     user_prompt = f"""วิเคราะห์เคสต่อไปนี้ (ข้อมูลทั้งหมดอยู่ในบล็อก <log_data>):
@@ -215,7 +222,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - Threat Intel Status: {_prompt_text(payload.get('intel_status', 'unknown'), 40)} (ok = ตรวจ IP สาธารณะสำเร็จ, no_public_ip = ไม่มี IP สาธารณะให้ตรวจ, unavailable/partial = ตรวจไม่สำเร็จ)
 - IP ที่พบใน log: {_prompt_text(payload.get('ip_summary', 'N/A'), 800)}
 {port_line}- คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
-</log_data>"""
+{evidence_lines}</log_data>"""
     spent = {"cost": 0.0, "tokens": 0}   # ต้นทุน AI สะสมทุกครั้งที่ OpenRouter ตอบ 200 (รวมครั้งที่คำตอบใช้ไม่ได้ ซึ่งคิดเงินแล้ว)
 
     # สร้างข้อความสำรองเมื่อ AI ใช้ไม่ได้ พร้อมบันทึกสถานะและสาเหตุ
@@ -289,6 +296,85 @@ async def generate_ai_analysis(payload: dict) -> dict:
 
     return _fallback("fallback", last_err)
         
+# ตรวจ Threat Intel ของ IP ทั้งหมด (IP สาธารณะตรวจพร้อมกัน IP ภายในไม่ตรวจ) ใช้ทั้งการวิเคราะห์ปกติและ Raw Log ที่แนบภายหลัง
+# max_public = ตรวจ IP สาธารณะไม่เกินจำนวนนี้ (None = ทุกตัว) กันไฟล์ Raw Log ที่มี IP มากใช้โควตา API หมด
+async def check_ips_intel(valid_ips, max_public=None) -> dict:
+    ips_to_check = [ip for ip in valid_ips if is_public_ip(ip)]
+    if max_public is not None:
+        ips_to_check = ips_to_check[:max_public]
+
+    intel_tasks = []
+    for ip in ips_to_check:
+        intel_tasks.append(check_abuseipdb(ip))
+        intel_tasks.append(check_virustotal(ip))
+
+    _t_intel = time.perf_counter()
+    intel_results = await asyncio.gather(*intel_tasks) if intel_tasks else []
+    _t_intel = time.perf_counter() - _t_intel
+
+    intel_by_ip = {}
+    intel_statuses = []
+    best_abuse, best_country, best_vt_mal, best_vt_total = 0, "N/A", 0, 0
+    is_any_ip_malicious = False
+
+    for i, ip in enumerate(ips_to_check):
+        abuse_data = intel_results[i * 2] if (i * 2) < len(intel_results) else {"abuse_score": 0, "country": "Unknown", "is_malicious": False}
+        vt_data = intel_results[(i * 2) + 1] if (i * 2 + 1) < len(intel_results) else {"vt_malicious_count": 0, "vt_total_engines": 0, "country": "Unknown", "is_malicious": False}
+
+        country = abuse_data.get("country") or vt_data.get("country") or "Unknown"
+        abuse_score = abuse_data.get("abuse_score", 0)
+        vt_mal = vt_data.get("vt_malicious_count", 0)
+        vt_total = vt_data.get("vt_total_engines", 0)
+
+        ip_statuses = [abuse_data.get("status", "ok"), vt_data.get("status", "ok")]
+        intel_statuses += ip_statuses
+        if abuse_score >= best_abuse:
+            best_abuse, best_country = abuse_score, country
+        best_vt_mal = max(best_vt_mal, vt_mal)
+        best_vt_total = max(best_vt_total, vt_total)
+
+        if abuse_data.get("is_malicious") or vt_data.get("is_malicious"):
+            is_any_ip_malicious = True
+
+        ok_count = sum(st == "ok" for st in ip_statuses)
+        intel_by_ip[ip] = {"ip": ip, "type": "public", "country": country, "abuse_score": abuse_score,
+                           "vt_malicious": vt_mal, "vt_total": vt_total,
+                           "status": "ok" if ok_count == 2 else "partial" if ok_count else "unavailable"}
+
+    # 🎯 ผลแยกทีละ IP (เก็บลง DB ให้หน้ารายละเอียด Ticket) + ข้อความแสดง 1 IP ต่อ 1 บรรทัด: IP (Country) (Abuse: X%, VT: Y/Z)
+    ip_intel_details, ip_lines = [], []
+    for ip in valid_ips:
+        info = intel_by_ip.get(ip)
+        if info:
+            line = f"{ip} ({info['country']}) (Abuse: {info['abuse_score']}%, VT: {info['vt_malicious']}/{info['vt_total']})"
+            if info["status"] == "partial":
+                line += " [ตรวจได้บางส่วน]"
+            elif info["status"] == "unavailable":
+                line += " [ตรวจไม่สำเร็จ]"
+        elif is_public_ip(ip):
+            info = {"ip": ip, "type": "public_unchecked"}
+            line = f"{ip} (IP สาธารณะ ไม่ได้ตรวจ เพราะเกินจำนวนที่ตรวจต่อครั้ง)"
+        else:
+            info = {"ip": ip, "type": "internal"}
+            line = f"{ip} (IP ภายใน ไม่ตรวจ Threat Intel)"
+        ip_intel_details.append(info)
+        ip_lines.append(line)
+
+    # 🎯 สถานะ Threat Intel: แยก "ไม่พบภัย" ออกจาก "ตรวจไม่ได้"
+    if not ips_to_check:
+        intel_status = "no_public_ip"
+    elif all(st == "ok" for st in intel_statuses):
+        intel_status = "ok"
+    elif any(st == "ok" for st in intel_statuses):
+        intel_status = "partial"
+    else:
+        intel_status = "unavailable"
+
+    return {"details": ip_intel_details, "display": "\n".join(ip_lines) if ip_lines else "N/A", "status": intel_status,
+            "best_abuse": best_abuse, "best_country": best_country, "best_vt_mal": best_vt_mal, "best_vt_total": best_vt_total,
+            "any_malicious": is_any_ip_malicious, "seconds": _t_intel, "checked": ips_to_check}
+
+
 # ฟังก์ชันหลัก: แยกฟิลด์จาก log, ตัดสิน Verdict/Severity, ตรวจ Threat Intel, เรียก AI แล้วบันทึกลง DB
 async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] = None, from_image: bool = False) -> Dict[str, Any]:
     # PDF ของ vendor บางไฟล์ให้ตัวอักษร NUL (\x00) แทนวรรณยุกต์ไทย: ตัดทิ้งก่อนวิเคราะห์/บันทึก
@@ -371,81 +457,15 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
     found_ips = list(dict.fromkeys(re.findall(ip_pattern, log_text)))   # ไม่ซ้ำ เรียงตามลำดับที่พบใน log
     valid_ips = [ip for ip in found_ips if ip not in ["127.0.0.1", "0.0.0.0"]]
 
-    # ตรวจทุก Public IP พร้อมกัน (VirusTotal หมุนใช้หลาย key ดู threat_intel.py) IP ภายในไม่ต้องตรวจ
-    ips_to_check = [ip for ip in valid_ips if is_public_ip(ip)]
-    
-    intel_tasks = []
-    for ip in ips_to_check:
-        intel_tasks.append(check_abuseipdb(ip))
-        intel_tasks.append(check_virustotal(ip))
-        
-    _t_intel = time.perf_counter()
-    intel_results = await asyncio.gather(*intel_tasks) if intel_tasks else []
-    _t_intel = time.perf_counter() - _t_intel
-
-    intel_by_ip = {}
-    intel_statuses = []
-    best_abuse, best_country, best_vt_mal, best_vt_total = 0, "N/A", 0, 0
-    is_any_ip_malicious = False
-
-    for i, ip in enumerate(ips_to_check):
-        abuse_data = intel_results[i * 2] if (i * 2) < len(intel_results) else {"abuse_score": 0, "country": "Unknown", "is_malicious": False}
-        vt_data = intel_results[(i * 2) + 1] if (i * 2 + 1) < len(intel_results) else {"vt_malicious_count": 0, "vt_total_engines": 0, "country": "Unknown", "is_malicious": False}
-        
-        country = abuse_data.get("country") or vt_data.get("country") or "Unknown"
-        abuse_score = abuse_data.get("abuse_score", 0)
-        vt_mal = vt_data.get("vt_malicious_count", 0)
-        vt_total = vt_data.get("vt_total_engines", 0)
-
-        ip_statuses = [abuse_data.get("status", "ok"), vt_data.get("status", "ok")]
-        intel_statuses += ip_statuses
-        if abuse_score >= best_abuse:
-            best_abuse, best_country = abuse_score, country
-        best_vt_mal = max(best_vt_mal, vt_mal)
-        best_vt_total = max(best_vt_total, vt_total)
-        
-        if abuse_data.get("is_malicious") or vt_data.get("is_malicious"):
-            is_any_ip_malicious = True
-
-        ok_count = sum(st == "ok" for st in ip_statuses)
-        intel_by_ip[ip] = {"ip": ip, "type": "public", "country": country, "abuse_score": abuse_score,
-                           "vt_malicious": vt_mal, "vt_total": vt_total,
-                           "status": "ok" if ok_count == 2 else "partial" if ok_count else "unavailable"}
-
-    # 🎯 ผลแยกทีละ IP (เก็บลง DB ให้หน้ารายละเอียด Ticket) + ข้อความแสดง 1 IP ต่อ 1 บรรทัด: IP (Country) (Abuse: X%, VT: Y/Z)
-    ip_intel_details, ip_lines = [], []
-    for ip in valid_ips:
-        info = intel_by_ip.get(ip)
-        if info:
-            line = f"{ip} ({info['country']}) (Abuse: {info['abuse_score']}%, VT: {info['vt_malicious']}/{info['vt_total']})"
-            if info["status"] == "partial":
-                line += " [ตรวจได้บางส่วน]"
-            elif info["status"] == "unavailable":
-                line += " [ตรวจไม่สำเร็จ]"
-        else:
-            info = {"ip": ip, "type": "internal"}
-            line = f"{ip} (IP ภายใน ไม่ตรวจ Threat Intel)"
-        ip_intel_details.append(info)
-        ip_lines.append(line)
-
-    if ip_lines:
-        src_ip_display = "\n".join(ip_lines)
-    elif found_ips:
+    intel = await check_ips_intel(valid_ips)
+    ip_intel_details, src_ip_display, intel_status = intel["details"], intel["display"], intel["status"]
+    best_abuse, best_country, best_vt_mal, best_vt_total = intel["best_abuse"], intel["best_country"], intel["best_vt_mal"], intel["best_vt_total"]
+    is_any_ip_malicious, _t_intel, ips_to_check = intel["any_malicious"], intel["seconds"], intel["checked"]
+    if not ip_intel_details and found_ips:
         src_ip_display = ", ".join(found_ips) + " (Loopback/Internal)"
-    else:
-        src_ip_display = "N/A"
 
     all_src_ips_str = ", ".join(valid_ips or found_ips) if (valid_ips or found_ips) else "N/A"
 
-    # 🎯 สถานะ Threat Intel: แยก "ไม่พบภัย" ออกจาก "ตรวจไม่ได้"
-    if not ips_to_check:
-        intel_status = "no_public_ip"
-    elif all(st == "ok" for st in intel_statuses):
-        intel_status = "ok"
-    elif any(st == "ok" for st in intel_statuses):
-        intel_status = "partial"
-    else:
-        intel_status = "unavailable"
     if intel_status in ("partial", "unavailable"):
         review_reasons.append("Threat Intel ตรวจ IP ไม่สำเร็จ (ผลที่เป็น 0% ไม่ได้แปลว่าสะอาด)")
 
@@ -651,3 +671,55 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "needs_review": int(bool(review_reasons)),
         "review_reasons": " | ".join(review_reasons)
     }
+
+
+# IP สาธารณะจาก Raw Log ที่ตรวจ Threat Intel ต่อครั้ง (ไฟล์อาจมี IP หลายร้อยตัว: เรียงตามจำนวนเหตุการณ์ ตรวจเฉพาะตัวที่พบบ่อยสุด)
+EVIDENCE_MAX_INTEL_IPS = 20
+
+
+async def analyze_raw_evidence(incident: dict, evidence: dict) -> dict:
+    """วิเคราะห์ Ticket เดิมร่วมกับ Raw Log ที่ vendor ส่งมาภายหลัง (สรุปจาก excel_evidence.summarize)
+    ไม่เปลี่ยน Verdict / Severity / ชื่อ Policy: ให้ AI เขียนบทวิเคราะห์ใหม่ + ตรวจ IP ใน Raw Log แล้วติดธงถ้าพบความเสี่ยง
+    คืน {"ai": ผลจาก generate_ai_analysis, "intel": ผลจาก check_ips_intel, "review_reasons": [...]}"""
+    ips = [ip for ip, _ in evidence.get("ips") or []]
+    intel = await check_ips_intel(ips, max_public=EVIDENCE_MAX_INTEL_IPS)
+
+    verdict = incident.get("override_verdict") or incident.get("verdict") or "False Positive"
+    technique = str(incident.get("mitre_technique") or "").strip()
+    fixed_mitre = (incident.get("mitre_tactic") or "Initial Access", technique) if technique and technique != "N/A" else None
+    ai_result = await generate_ai_analysis({
+        "incident_id": incident.get("incident_id"),
+        "policy_name": incident.get("policy_name") or "N/A",
+        "hostname": incident.get("hostname") or "N/A",
+        "log_source": incident.get("log_source"),
+        "username": incident.get("account_name") or "N/A",
+        "verdict": verdict,
+        "vendor_severity": incident.get("vendor_severity") or "N/A",
+        "internal_severity": incident.get("internal_severity") or "Low",
+        "detailed_desc": incident.get("policy_name") or "N/A",
+        "raw_log": evidence.get("summary_text", ""),     # ใช้หาเลขพอร์ตในสรุป (ไม่ได้ส่งทั้งไฟล์)
+        "intel_status": intel["status"],
+        "ip_summary": intel["display"],
+        "vendor_narrative": "N/A",
+        "evidence_summary": evidence.get("summary_text", ""),
+        "previous_analysis": incident.get("analysis_before_evidence") or incident.get("risk_analysis"),
+        "fixed_mitre": fixed_mitre,
+    })
+
+    reasons = []
+    try:
+        high_abuse = float(intel["best_abuse"] or 0) >= INTEL_TP_ABUSE_SCORE
+    except (TypeError, ValueError):
+        high_abuse = False
+    # ขึ้นต้น "Threat Intel พบ IP" ให้ตัวกรอง History จัดเป็นธงประเภท "ความเสี่ยง"
+    # (เจ้าของสั่ง 16 พ.ย. 2026: หลักฐานที่มาภายหลังไม่เปลี่ยน Verdict อัตโนมัติ ให้คนตรวจแล้ว Override เอง)
+    if high_abuse:
+        reasons.append(f"Threat Intel พบ IP ใน Raw Log ที่ vendor ส่งมาภายหลัง (AbuseIPDB {intel['best_abuse']}%, >= {INTEL_TP_ABUSE_SCORE}%) "
+                       f"ระบบไม่เปลี่ยน Verdict อัตโนมัติ ตรวจยืนยันแล้ว Override ถ้าเป็นการโจมตีจริง")
+    elif intel["any_malicious"]:
+        reasons.append("Threat Intel พบ IP ใน Raw Log ที่ vendor ส่งมาภายหลังว่าเคยถูกรายงานว่าเป็นอันตราย ตรวจซ้ำ")
+    if ai_result.get("ai_status") == "ok" and ai_result.get("conflicts_with_verdict") is True:
+        reasons.append("AI พบว่า Raw Log ที่ vendor ส่งมาภายหลังขัดกับผลตัดสินเบื้องต้น ตรวจซ้ำ")
+    print(f"[timing] {incident.get('incident_id')}: Raw Log {evidence.get('event_count')} เหตุการณ์ | Threat Intel {intel['seconds']:.1f}s "
+          f"({len(intel['checked'])} IP สาธารณะ) | AI {ai_result.get('ai_status', 'ok')}")
+    return {"ai": ai_result, "intel": intel, "review_reasons": reasons}

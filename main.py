@@ -21,7 +21,9 @@ from backend import export_xlsx
 from backend import policy_info
 from backend import system_status
 from backend.ocr_service import extract_text_from_file, FileRejectedError
-from backend.log_parser import process_log_analysis
+from backend.log_parser import process_log_analysis, analyze_raw_evidence
+from backend import excel_evidence
+from starlette.concurrency import run_in_threadpool  # อ่านไฟล์ Excel ใน thread แยก ไม่ให้คำขออื่นค้าง
 
 # -----------------------------------------------
 # 🎯 Helper หา Path สำหรับ PyInstaller (.exe)
@@ -192,6 +194,47 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
     result = await parse_and_validate(payload, user)
     print(f"[timing] {file.filename}: วิเคราะห์+บันทึกรวม {time.perf_counter() - _t1:.1f}s | ทั้งหมด {time.perf_counter() - _t0:.1f}s")
     return result
+
+# แนบ Raw Log ที่ vendor ส่งมาภายหลัง (.xlsx / .csv) ให้ Ticket ที่มีอยู่แล้ว: สรุปไฟล์ ตรวจ IP แล้วให้ AI วิเคราะห์ร่วมกับข้อมูล Ticket
+# ไม่เปลี่ยน Verdict / Severity / ชื่อ Policy (ใช้เมื่อค้น raw log ใน SIEM ไม่เจอแล้ว vendor หาให้เป็นไฟล์)
+@app.post("/api/v1/incidents/{incident_id}/raw-evidence")
+async def upload_raw_evidence(incident_id: str, file: UploadFile = File(...), user: dict = Depends(auth.require("analyze"))):
+    fname = os.path.basename((file.filename or "").replace("\\", "/")).strip()[:200]
+    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+    if ext not in excel_evidence.ALLOWED_EXTS:
+        raise HTTPException(status_code=400, detail="รองรับเฉพาะไฟล์ .xlsx และ .csv (ไฟล์ .xls รุ่นเก่าให้เปิดใน Excel แล้วบันทึกเป็น .xlsx ก่อน)")
+    incident = db_manager.get_incident_by_id(incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail=f"ไม่พบ Ticket {incident_id[:60]} กรุณาวิเคราะห์รายงาน PDF ของ Ticket นี้ก่อน แล้วค่อยแนบ Raw Log")
+    contents = await file.read()
+    try:
+        evidence = await run_in_threadpool(excel_evidence.summarize, contents, fname)
+    except excel_evidence.EvidenceFileError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise _server_error("อ่านไฟล์ไม่สำเร็จ")
+    try:
+        result = await analyze_raw_evidence(incident, evidence)
+    except Exception:
+        raise _server_error("วิเคราะห์ Raw Log ไม่สำเร็จ")
+    ai = result["ai"]
+    record = {
+        "file": fname, "uploaded_by": user.get("username"), "uploaded_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "event_count": evidence["event_count"], "truncated": evidence["truncated"],
+        "time_first": evidence["time_first"], "time_last": evidence["time_last"],
+        "summary_text": evidence["summary_text"],
+        "intel_status": result["intel"]["status"], "ip_intel": result["intel"]["details"][:50],
+        "ai_status": ai.get("ai_status"), "ai_error": ai.get("ai_error") if ai.get("ai_status") != "ok" else None,
+    }
+    try:
+        saved = db_manager.save_raw_evidence(incident_id, record, ai, result["review_reasons"])
+    except Exception:
+        raise _server_error("บันทึกลง Database ไม่สำเร็จ")
+    if saved is None:
+        raise HTTPException(status_code=404, detail=f"ไม่พบ Ticket {incident_id[:60]}")
+    auth.audit(user, "raw_evidence", incident_id, f"{evidence['event_count']} เหตุการณ์; AI={ai.get('ai_status')}")
+    return {"incident": saved, "event_count": evidence["event_count"], "ai_status": ai.get("ai_status"),
+            "review_reasons": result["review_reasons"]}
 
 # Analyst ยืนยัน/เปลี่ยน Verdict และผลกระทบต่อบริการ แล้วคำนวณ Internal Severity ใหม่
 @app.put("/api/v1/override-verdict")

@@ -14,7 +14,7 @@ const AUDIT_ACTION_TH = {
     user_create: 'สร้างบัญชี', user_update: 'แก้บัญชี', user_unlock: 'ปลดล็อกบัญชี',
     login_password_ok: 'รหัสผ่านถูก (รอยืนยัน 2FA)', login_2fa_failed: 'รหัส 2FA ไม่ถูกต้อง', login_backup_code: 'ใช้รหัสสำรองเข้าระบบ',
     twofa_enabled: 'เปิดใช้ 2FA', twofa_reset: 'Admin รีเซ็ต 2FA', twofa_reset_cli: 'รีเซ็ต 2FA ผ่านสคริปต์',
-    analyze: 'วิเคราะห์ Log', override_verdict: 'เปลี่ยน Verdict', case_status: 'ตั้งสถานะ Ticket', case_status_bulk: 'ตั้งสถานะหลาย Ticket', review_clear_bulk: 'ปลดธงรอตรวจสอบหลาย Ticket',
+    analyze: 'วิเคราะห์ Log', raw_evidence: 'แนบ Raw Log ภายหลัง', override_verdict: 'เปลี่ยน Verdict', case_status: 'ตั้งสถานะ Ticket', case_status_bulk: 'ตั้งสถานะหลาย Ticket', review_clear_bulk: 'ปลดธงรอตรวจสอบหลาย Ticket',
     edit_details: 'แก้รายละเอียด Ticket', export: 'Export Excel', ip_check: 'IP Check',
     dashboard_notes: 'แก้ข้อความ Dashboard', executive_notes: 'แก้ข้อความ Executive', policy_description: 'แก้คำอธิบายเหตุการณ์'
 };
