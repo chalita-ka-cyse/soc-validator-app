@@ -197,8 +197,7 @@ function onHistorySearchInput() {
     historySearchTimer = setTimeout(filterHistoryTable, 200);   // รอให้หยุดพิมพ์ก่อนค่อยกรอง
 }
 
-// 🌐 คอลัมน์ IP: แสดง Source / Destination (ไม่มี = ไม่แสดงบรรทัดนั้น) พร้อมป้าย malicious เมื่อผล Threat Intel เข้าเกณฑ์
-// เกณฑ์ตรงกับที่ระบบใช้ตัดสินว่า IP เป็นอันตราย (backend/threat_intel.py): AbuseIPDB >= 20 หรือ VirusTotal malicious >= 2 (หรือ malicious+suspicious >= 3)
+// 🌐 คอลัมน์ IP: แสดง Source / Destination (ไม่มี = ไม่แสดงบรรทัดนั้น) พร้อมป้าย malicious / suspicious ตามผล Threat Intel (เกณฑ์ดูใน levelOf ด้านล่าง)
 // หมายเหตุ: DB เก็บ VirusTotal รวมทุก IP ของเคส (ไม่แยกรายตัว) ป้ายฝั่ง Source จึงอิงค่ารวม ส่วน Destination อิงคะแนน AbuseIPDB ของฝั่งนั้นเท่านั้น
 function historyIpCell(item) {
     const isIp = v => { const s = String(v ?? '').trim(); return s && !['n/a', 'none', 'unknown', '—', '-'].includes(s.toLowerCase()); };
@@ -206,24 +205,32 @@ function historyIpCell(item) {
     const listOf = v => String(v ?? '').split(/[,;\s]+/).map(s => s.trim()).filter(isIp);
     const checked = ['ok', 'partial'].includes(item.intel_status);
     const vtMal = Number(item.vt_malicious_count || 0), vtSus = Number(item.vt_suspicious_count || 0);
-    const srcBad = checked && (Number(item.src_abuse_score || 0) >= 20 || vtMal >= 2 || (vtMal + vtSus) >= 3);
-    const dstBad = checked && Number(item.dest_abuse_score || 0) >= 20;
-    const badge = ' <span class="px-1.5 py-0.5 rounded border border-red-800/80 bg-red-950/80 text-red-400 text-[11px] font-bold">malicious</span>';
+    const vtHit = vtMal >= 2 || (vtMal + vtSus) >= 3;
+    // ป้ายตามคะแนน AbuseIPDB (เจ้าของกำหนด 16 พ.ย. 2026): >= 75 = malicious, 1-74 = suspicious;
+    // VirusTotal เจอแต่ AbuseIPDB ไม่ถึง = suspicious (VirusTotal ใช้กับฝั่ง Source เพราะ DB เก็บค่ารวม)
+    const levelOf = (score, vt) => !checked ? '' : score >= 75 ? 'malicious' : (score >= 1 || vt) ? 'suspicious' : '';
+    const srcLevel = levelOf(Number(item.src_abuse_score || 0), vtHit);
+    const dstLevel = levelOf(Number(item.dest_abuse_score || 0), false);
+    const BADGES = {
+        malicious: ' <span class="px-1.5 py-0.5 rounded border border-red-800/80 bg-red-950/80 text-red-400 text-[11px] font-bold">malicious</span>',
+        suspicious: ' <span class="px-1.5 py-0.5 rounded border border-yellow-800/70 bg-amber-950/80 text-yellow-400 text-[11px] font-bold">suspicious</span>',
+    };
     const MAX_SHOW = 2;
-    const group = (label, ips, bad) => {
+    const group = (label, ips, level) => {
         if (!ips.length) return '';
+        const badge = BADGES[level] || '';
         const lbl = `<span class="text-slate-500 text-[11px]">${label}</span>`;
         if (ips.length === 1) {
             // ใช้รูปแบบเดียวกับหลาย IP (ป้ายอยู่บรรทัดหัวกลุ่ม) กันบรรทัดยาวเกินคอลัมน์จนล้นไปทับคอลัมน์ Verdict
-            return `<div class="whitespace-nowrap">${lbl}${bad ? badge : ''}</div><div class="text-slate-200 whitespace-nowrap">${escapeHtml(ips[0])}</div>`;
+            return `<div class="whitespace-nowrap">${lbl}${badge}</div><div class="text-slate-200 whitespace-nowrap">${escapeHtml(ips[0])}</div>`;
         }
         // หลาย IP: หัวกลุ่ม (จำนวน + ป้าย) แล้วแสดงแค่ไม่กี่ตัวแรก ที่เหลือดูได้เมื่อเอาเมาส์ชี้ หรือในหน้ารายละเอียด
         const shown = ips.slice(0, MAX_SHOW).map(ip => `<div class="text-slate-200 whitespace-nowrap">${escapeHtml(ip)}</div>`).join('');
         const more = ips.length > MAX_SHOW
             ? `<div class="text-slate-400 text-[11px]" title="${escapeHtml(ips.join(', '))}">+${ips.length - MAX_SHOW} IP อื่น (ชี้เพื่อดูทั้งหมด)</div>` : '';
-        return `<div class="whitespace-nowrap">${lbl} <span class="text-slate-400 text-[11px]">${ips.length} IP</span>${bad ? badge : ''}</div>${shown}${more}`;
+        return `<div class="whitespace-nowrap">${lbl} <span class="text-slate-400 text-[11px]">${ips.length} IP</span>${badge}</div>${shown}${more}`;
     };
-    const html = group('SRC', listOf(item.source_address), srcBad) + group('DST', listOf(item.destination_address), dstBad);
+    const html = group('SRC', listOf(item.source_address), srcLevel) + group('DST', listOf(item.destination_address), dstLevel);
     return html || '<span class="text-slate-500">—</span>';
 }
 // 🖱️ คลิกที่แถว = เปิดรายละเอียดเคส (ไม่ทำงานเมื่อคลิกปุ่ม/ช่องติ๊ก หรือกำลังลากเลือกข้อความ)
