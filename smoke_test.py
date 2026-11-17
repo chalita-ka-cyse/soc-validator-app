@@ -166,6 +166,23 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
                 unguarded.append(f"{m} {short}={code}")
     check("ล็อกอิน: ทุกเส้นทางจริงใต้ /api/v1 (ไล่จาก app.routes) นอกจากชุดสาธารณะ ตอบ 401 เมื่อไม่ล็อกอิน", not unguarded, "; ".join(unguarded))
     check("ล็อกอิน: /auth/status เป็นสาธารณะและบอกว่ามีบัญชีแล้ว", anon.get(f"{api}/auth/status").json() == {"has_users": True})
+    # ไฟล์ในโฟลเดอร์โปรเจกต์ (CLAUDE.md บอกโครงสร้าง/จุดอ่อนของระบบ, .env, DB, โค้ด) ต้องเปิดผ่านหน้าเว็บไม่ได้
+    # ทั้งตอนไม่ล็อกอินและล็อกอินแล้ว รวมลูกเล่น ../ หลุดออกจากโฟลเดอร์ js/css (พิมพ์แค่รหัสตอบกลับ ไม่พิมพ์เนื้อหา)
+    secret_paths = ["/CLAUDE.md", "/claude.md", "/.env", "/vendor_incidents.db", "/main.py", "/smoke_test.py",
+                    "/requirements.txt", "/.git/config", "/backend/auth.py", "/frontend/index.html",
+                    "/js/../CLAUDE.md", "/css/../CLAUDE.md", "/js/..%2fCLAUDE.md", "/css/..%2f..%2fCLAUDE.md",
+                    "/js/%2e%2e/%2e%2e/CLAUDE.md", "/js/..%5c..%5cCLAUDE.md"]
+    leaked = [f"{who}:{p}={c.get(p).status_code}" for who, c in (("anon", anon), ("admin", client))
+              for p in secret_paths if c.get(p).status_code == 200]
+    check("หน้าเว็บ: เปิด CLAUDE.md / .env / DB / โค้ด ผ่าน URL ไม่ได้ (ทั้งไม่ล็อกอินและล็อกอินแล้ว รวม ../)", not leaked, "; ".join(leaked))
+    # กันในอนาคต: โฟลเดอร์ที่ mount ให้เสิร์ฟไฟล์ต้องอยู่ใต้ frontend/ เท่านั้น (ห้าม mount โฟลเดอร์โปรเจกต์)
+    _front = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(app_main.__file__)), "frontend"))
+    bad_mounts = []
+    for route in app_main.app.routes:
+        _d = getattr(getattr(route, "app", None), "directory", None)
+        if _d is not None and not os.path.realpath(str(_d)).startswith(_front + os.sep):
+            bad_mounts.append(f"{getattr(route, 'path', '?')} -> {_d}")
+    check("หน้าเว็บ: ทุกโฟลเดอร์ที่เปิดเสิร์ฟไฟล์ (StaticFiles) อยู่ใต้ frontend/ เท่านั้น", not bad_mounts, "; ".join(bad_mounts))
     _big = anon.post(f"{api}/upload-file", files={"file": ("big.txt", b"x" * (2 * 1024 * 1024), "text/plain")})
     check("ยังไม่ล็อกอิน: ส่งข้อมูลเกิน 1 MB -> 401 จากด่านขนาด (ไม่อ่านไฟล์ทั้งก้อน)",
           _big.status_code == 401 and "ขนาดใหญ่" in (_big.json().get("detail") or ""), f"{_big.status_code} {_big.text[:80]}")
