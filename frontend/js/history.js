@@ -241,7 +241,119 @@ function onHistoryRowClick(ev, tr) {
 }
 
 // 🔍 ฟังก์ชันกรองข้อมูลตาม Date Range และ Severity
+// 🎛️ แผงตัวกรอง History: ปุ่มในแผงสร้างจาก <select> ที่ซ่อนไว้ ค่าจริงยังอยู่ใน select เดิม
+// (filterHistoryTable / Export / การคลิกกราฟจาก Dashboard-Executive อ่าน-ตั้งค่า select ตามเดิม แล้ว syncHistFilterUi วาดปุ่ม+ป้ายตาม)
+function buildHistPills() {
+    document.querySelectorAll('.hist-pills[data-for]').forEach(box => {
+        const sel = document.getElementById(box.dataset.for);
+        if (!sel || box.childElementCount) return;
+        box.innerHTML = [...sel.options].map(o =>
+            `<button type="button" class="hist-pill" data-value="${escapeHtml(o.value)}">${escapeHtml(o.textContent)}</button>`).join('');
+    });
+}
+
+// กดปุ่มในแผง = ตั้งค่า select ที่ซ่อนอยู่ แล้วกรองทันที
+function onHistPillClick(e) {
+    const btn = e.target.closest('.hist-pills .hist-pill');
+    if (!btn) return;
+    const sel = document.getElementById(btn.closest('.hist-pills').dataset.for);
+    if (!sel || sel.value === btn.dataset.value) return;
+    sel.value = btn.dataset.value;
+    if (sel.id === 'severityViewSelect') onSeverityViewChange(); else filterHistoryTable();
+}
+
+// ป้ายตัวกรองที่ใช้อยู่ (แสดงใต้ช่องค้นหา) key = ตัวกรองที่จะล้างเมื่อกด ✕
+function histActiveFilterList() {
+    const val = id => document.getElementById(id)?.value || '';
+    const text = id => { const s = document.getElementById(id); return s ? (s.options[s.selectedIndex]?.textContent || s.value) : ''; };
+    const list = [];
+    if (val('startDateFilter') || val('endDateFilter'))
+        list.push({ key: 'date', label: `Date: ${val('startDateFilter') || 'any'} to ${val('endDateFilter') || 'now'}` });
+    if (val('severityViewSelect') && val('severityViewSelect') !== 'internal')
+        list.push({ key: 'severityViewSelect', label: `Rated by: ${text('severityViewSelect')}` });
+    if (getSeverityView() === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked)
+        list.push({ key: 'mismatch', label: 'เฉพาะที่ไม่ตรงกัน' });
+    [['severitySelectFilter', 'Severity'], ['verdictSelectFilter', 'Verdict'], ['statusSelectFilter', 'Status'],
+     ['teamSelectFilter', 'Team'], ['reviewSelectFilter', 'Review']].forEach(([id, name]) => {
+        if (val(id) && val(id) !== 'ALL') list.push({ key: id, label: `${name}: ${text(id)}` });
+    });
+    return list;
+}
+
+// วาดปุ่มที่เลือกอยู่ในแผง + ป้ายตัวกรอง + ตัวเลขบนปุ่ม "ตัวกรอง" ให้ตรงกับค่าใน select
+function syncHistFilterUi() {
+    buildHistPills();
+    document.querySelectorAll('.hist-pills[data-for]').forEach(box => {
+        const v = document.getElementById(box.dataset.for)?.value;
+        box.querySelectorAll('.hist-pill').forEach(b => b.classList.toggle('is-on', b.dataset.value === v));
+    });
+    document.querySelectorAll('select.hist-filter').forEach(sel => sel.classList.toggle('is-active', sel.value !== 'ALL'));
+
+    const list = histActiveFilterList();
+    const badge = document.getElementById('histFilterCount');
+    if (badge) { badge.textContent = list.length; badge.classList.toggle('hidden', !list.length); }
+    const chips = document.getElementById('histActiveChips');
+    if (chips) {
+        chips.classList.toggle('hidden', !list.length);
+        chips.innerHTML = list.length
+            ? '<span class="text-slate-500">Active filters:</span> ' + list.map(f =>
+                `<span class="hist-chip">${escapeHtml(f.label)}<button type="button" data-clear="${escapeHtml(f.key)}" title="ล้างตัวกรองนี้"><i class="ic ic-x"></i></button></span>`).join('')
+              + ' <button type="button" data-clear="ALL" class="hist-chip-clear">Clear all</button>'
+            : '';
+    }
+}
+
+// กด ✕ บนป้าย = ล้างตัวกรองนั้นตัวเดียว
+function onHistChipClick(e) {
+    const btn = e.target.closest('[data-clear]');
+    if (!btn) return;
+    const key = btn.dataset.clear;
+    if (key === 'ALL') { resetHistoryFilters(); return; }
+    if (key === 'date') {
+        document.getElementById('startDateFilter').value = '';
+        document.getElementById('endDateFilter').value = '';
+    } else if (key === 'mismatch') {
+        document.getElementById('mismatchOnlyCheck').checked = false;
+    } else if (key === 'severityViewSelect') {
+        document.getElementById('severityViewSelect').value = 'internal';
+        onSeverityViewChange();
+        return;
+    } else {
+        const sel = document.getElementById(key);
+        if (sel) sel.value = 'ALL';
+    }
+    filterHistoryTable();
+}
+
+function toggleHistFilterPanel() {
+    const panel = document.getElementById('histFilterPanel');
+    if (!panel) return;
+    const open = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !open);
+    document.getElementById('histFilterBtn')?.setAttribute('aria-expanded', String(open));
+    if (open) syncHistFilterUi();
+}
+
+function closeHistFilterPanel() {
+    document.getElementById('histFilterPanel')?.classList.add('hidden');
+    document.getElementById('histFilterBtn')?.setAttribute('aria-expanded', 'false');
+}
+
+// กดนอกแผง หรือกด Esc = ปิดแผง (กดในแผง/ปุ่มตัวกรองเองไม่ปิด)
+document.addEventListener('click', e => {
+    const panel = document.getElementById('histFilterPanel');
+    if (!panel || panel.classList.contains('hidden')) return;
+    if (!e.target.closest('#histFilterWrap')) closeHistFilterPanel();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHistFilterPanel(); });
+// ปุ่มในแผงและป้ายตัวกรองถูกสร้างใหม่ด้วย JS จึงดักคลิกที่ document แทนการใส่ onclick ทีละปุ่ม
+document.addEventListener('click', e => {
+    if (e.target.closest('#histFilterPanel')) onHistPillClick(e);
+    else if (e.target.closest('#histActiveChips')) onHistChipClick(e);
+});
+
 function filterHistoryTable() {
+    syncHistFilterUi();
     const startDateVal = document.getElementById('startDateFilter')?.value;
     const endDateVal = document.getElementById('endDateFilter')?.value;
     const severityVal = document.getElementById('severitySelectFilter')?.value || 'ALL';

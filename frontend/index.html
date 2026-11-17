@@ -621,95 +621,140 @@
 
         <!-- ================= TAB 3: HISTORY LOGS ================= -->
         <div id="mainPage-history" class="hidden cyber-panel p-5 rounded-xl space-y-4">
-            <!-- Date Filter บนตาราง Tab 3 -->
             <div class="flex flex-col gap-3">
-                <!-- แถวบน: หัวข้อ + ปุ่ม Export (ปุ่มทำงานกับข้อมูล ไม่ใช่ตัวกรอง จึงแยกมาอยู่ขวาสุด) -->
-                <div class="flex flex-wrap justify-between items-center gap-3">
-                    <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">
-                        <i class="ic ic-folder"></i> Validated Incidents Database History
-                    </h3>
-                    <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
-                        <span class="text-slate-400">Filter Date:</span>
-                        <input type="date" id="startDateFilter" onchange="filterHistoryTable()"
-                            class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <span class="text-slate-500">to</span>
-                        <input type="date" id="endDateFilter" onchange="filterHistoryTable()"
-                            class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <button id="btnExportHistory" onclick="exportHistoryExcel()"
-                            title="ส่งออก Ticket ที่กรอง/ค้นหาอยู่ตอนนี้ (ทุกหน้า) เป็นไฟล์ Excel"
-                            class="ml-2 px-3 py-1 bg-emerald-900/60 hover:bg-emerald-800 disabled:opacity-50 text-emerald-200 rounded border border-emerald-700 font-mono text-xs transition-colors">
-                            ⬇️ Export Excel
-                        </button>
+                <!-- หัวข้อ (ซ้าย) + เครื่องมือ: ค้นหา / ปุ่มเปิดแผงตัวกรอง / Export (ขวา บรรทัดเดียวกัน) ตัวกรองทั้งหมดอยู่ในแผงลอย กดนอกแผงเพื่อปิด -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">
+                    <i class="ic ic-folder"></i> Validated Incidents Database History
+                </h3>
+
+                <div class="flex flex-wrap items-center justify-end gap-3 text-xs">
+                    <div class="relative w-[340px] max-w-full">
+                        <i class="ic ic-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"></i>
+                        <input type="search" id="historySearchInput" oninput="onHistorySearchInput()"
+                            placeholder="Search: ID, Hostname, User, Policy, ..."
+                            class="w-full bg-[#030509] border border-slate-700 text-sky-300 placeholder-slate-600 rounded pl-9 pr-3 py-1 focus:outline-none focus:border-sky-500">
                     </div>
-                </div>
 
-                <!-- แถวล่าง: ตัวกรองทั้งหมดเต็มความกว้าง (ช่องค้นหายืดตามที่ว่าง) -->
-                <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
-                    <input type="search" id="historySearchInput" oninput="onHistorySearchInput()"
-                        placeholder="ค้นหา: ID, Hostname, User, Policy, ..."
-                        class="w-1/3 min-w-[240px] bg-[#030509] border border-slate-700 text-sky-300 placeholder-slate-600 rounded px-2 py-1 focus:outline-none focus:border-sky-500">
-                    <select id="severityViewSelect" onchange="onSeverityViewChange()" title="เลือกว่าจะดู/กรองตาม Severity แบบไหน"
-                        class="ml-auto bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <option value="internal">Severity: Internal</option>
-                        <option value="vendor">Severity: Vendor</option>
-                        <option value="compare">Severity: เปรียบเทียบ</option>
-                    </select>
-                    <label id="mismatchOnlyWrap" class="hidden flex items-center gap-1 text-slate-300 cursor-pointer">
-                        <input type="checkbox" id="mismatchOnlyCheck" onchange="filterHistoryTable()" class="accent-sky-500">
-                        เฉพาะที่ไม่ตรงกัน
-                    </label>
+                    <div id="histFilterWrap" class="relative">
+                        <button id="histFilterBtn" onclick="toggleHistFilterPanel()" aria-expanded="false" aria-controls="histFilterPanel"
+                            class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-600 transition-colors flex items-center gap-2">
+                            <i class="ic ic-gear"></i> Filter <span id="histFilterCount" class="hist-badge hidden">0</span>
+                        </button>
 
-                    <select id="severitySelectFilter" onchange="filterHistoryTable()"
-                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <option value="ALL">All Severities</option>
-                        <option value="Critical">Critical</option>
-                        <option value="High">High</option>
-                        <option value="Medium">Medium</option>
-                        <option value="Low">Low</option>
-                    </select>
+                        <!-- แผงตัวกรอง: ปุ่มในแผงสร้างจาก <select> ที่ซ่อนไว้ (history.js buildHistPills) ค่าจริงยังอยู่ใน select เดิม -->
+                        <div id="histFilterPanel" class="hist-panel hidden" role="dialog" aria-label="Filters">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-sm font-bold text-slate-200">Filters</span>
+                                <button type="button" onclick="closeHistFilterPanel()" title="ปิด" class="hist-pill"><i class="ic ic-x"></i></button>
+                            </div>
 
-                    <select id="verdictSelectFilter" onchange="filterHistoryTable()"
-                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <option value="ALL">All Verdict</option>
-                        <option value="True Positive">True Positive</option>
-                        <option value="False Positive">False Positive</option>
-                    </select>
+                            <div class="hist-group">
+                                <div class="hist-group-title">Date</div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <input type="date" id="startDateFilter" onchange="filterHistoryTable()"
+                                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                                    <span class="text-slate-500">to</span>
+                                    <input type="date" id="endDateFilter" onchange="filterHistoryTable()"
+                                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
+                                </div>
+                            </div>
 
-                    <select id="statusSelectFilter" onchange="filterHistoryTable()"
-                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <option value="ALL">All Status</option>
-                        <option value="pending">รอดำเนินการ</option>
-                        <option value="in_progress">กำลังดำเนินการ</option>
-                        <option value="closed">ปิดแล้ว</option>
-                    </select>
+                            <div class="hist-group">
+                                <div class="hist-group-title">Rated by</div>
+                                <select id="severityViewSelect" onchange="onSeverityViewChange()" class="hidden">
+                                    <option value="internal">Internal</option>
+                                    <option value="vendor">Vendor</option>
+                                    <option value="compare">Compare</option>
+                                </select>
+                                <div class="hist-pills" data-for="severityViewSelect"></div>
+                                <label id="mismatchOnlyWrap" class="hidden mt-2 flex items-center gap-1 text-slate-300 cursor-pointer">
+                                    <input type="checkbox" id="mismatchOnlyCheck" onchange="filterHistoryTable()" class="accent-sky-500">
+                                    เฉพาะที่ไม่ตรงกัน
+                                </label>
+                            </div>
 
-                    <select id="teamSelectFilter" onchange="filterHistoryTable()"
-                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <option value="ALL">All Team</option>
-                        <option value="NONE">ยังไม่มีทีม</option>
-                        <option value="Security">Security</option>
-                        <option value="Infra">Infra</option>
-                        <option value="Support">Support</option>
-                        <option value="DevOps">DevOps</option>
-                        <option value="Security / Infra">Security / Infra</option>
-                    </select>
+                            <div class="hist-group">
+                                <div class="hist-group-title">Severity</div>
+                                <select id="severitySelectFilter" onchange="filterHistoryTable()" class="hidden">
+                                    <option value="ALL">All</option>
+                                    <option value="Critical">Critical</option>
+                                    <option value="High">High</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="Low">Low</option>
+                                </select>
+                                <div class="hist-pills" data-for="severitySelectFilter"></div>
+                            </div>
 
-                    <select id="reviewSelectFilter" onchange="filterHistoryTable()"
-                        class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <option value="ALL">All Review</option>
-                        <option value="REVIEW">รอตรวจสอบ (ทุกประเภท)</option>
-                        <option value="REVIEW_RISK">รอตรวจสอบ: ความเสี่ยง</option>
-                        <option value="REVIEW_DATA">รอตรวจสอบ: ข้อมูลไม่ครบ</option>
-                        <option value="REVIEW_EXCEL">รอตรวจสอบ: นำเข้าจาก Excel</option>
-                        <option value="REVIEW_AI">รอตรวจสอบ: AI ล้มเหลว</option>
-                        <option value="OK">ตรวจแล้ว/ปกติ</option>
-                    </select>
+                            <div class="hist-group">
+                                <div class="hist-group-title">Verdict</div>
+                                <select id="verdictSelectFilter" onchange="filterHistoryTable()" class="hidden">
+                                    <option value="ALL">All</option>
+                                    <option value="True Positive">True Positive</option>
+                                    <option value="False Positive">False Positive</option>
+                                </select>
+                                <div class="hist-pills" data-for="verdictSelectFilter"></div>
+                            </div>
 
-                    <button onclick="resetHistoryFilters()"
-                        class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-600 transition-colors">
-                        Reset
+                            <div class="hist-group">
+                                <div class="hist-group-title">Status</div>
+                                <select id="statusSelectFilter" onchange="filterHistoryTable()" class="hidden">
+                                    <option value="ALL">All</option>
+                                    <option value="pending">รอดำเนินการ</option>
+                                    <option value="in_progress">กำลังดำเนินการ</option>
+                                    <option value="closed">ปิดแล้ว</option>
+                                </select>
+                                <div class="hist-pills" data-for="statusSelectFilter"></div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3 hist-group">
+                                <div>
+                                    <div class="hist-group-title">Team</div>
+                                    <select id="teamSelectFilter" onchange="filterHistoryTable()"
+                                        class="hist-filter w-full bg-[#030509] border border-slate-700 rounded px-3 py-1 focus:outline-none">
+                                        <option value="ALL">All</option>
+                                        <option value="NONE">ยังไม่มีทีม</option>
+                                        <option value="Security">Security</option>
+                                        <option value="Infra">Infra</option>
+                                        <option value="Support">Support</option>
+                                        <option value="DevOps">DevOps</option>
+                                        <option value="Security / Infra">Security / Infra</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <div class="hist-group-title">Review</div>
+                                    <select id="reviewSelectFilter" onchange="filterHistoryTable()"
+                                        class="hist-filter w-full bg-[#030509] border border-slate-700 rounded px-3 py-1 focus:outline-none">
+                                        <option value="ALL">All</option>
+                                        <option value="REVIEW">รอตรวจสอบ (ทุกประเภท)</option>
+                                        <option value="REVIEW_RISK">รอตรวจสอบ: ความเสี่ยง</option>
+                                        <option value="REVIEW_DATA">รอตรวจสอบ: ข้อมูลไม่ครบ</option>
+                                        <option value="REVIEW_EXCEL">รอตรวจสอบ: นำเข้าจาก Excel</option>
+                                        <option value="REVIEW_AI">รอตรวจสอบ: AI ล้มเหลว</option>
+                                        <option value="OK">ตรวจแล้ว/ปกติ</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end pt-3 border-t border-slate-700">
+                                <button onclick="resetHistoryFilters()"
+                                    class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-600 transition-colors">
+                                    <i class="ic ic-refresh"></i> Clear all filters
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="btnExportHistory" onclick="exportHistoryExcel()"
+                        title="ส่งออก Ticket ที่กรอง/ค้นหาอยู่ตอนนี้ (ทุกหน้า) เป็นไฟล์ Excel"
+                        class="px-3 py-1 bg-emerald-900/60 hover:bg-emerald-800 disabled:opacity-50 text-emerald-200 rounded border border-emerald-700 text-xs transition-colors">
+                        <i class="ic ic-download"></i> Export Excel
                     </button>
                 </div>
+                </div>
+
+                <!-- ป้ายตัวกรองที่ใช้อยู่ (history.js syncHistFilterUi) กด ✕ เพื่อล้างทีละอัน -->
+                <div id="histActiveChips" class="hidden flex flex-wrap items-center gap-2 text-xs"></div>
             </div>
 
             <!-- ป้ายตัวกรองชื่อเหตุการณ์ (ตั้งจากการคลิกชื่อเหตุการณ์ใน Tab 4) -->
@@ -808,22 +853,24 @@
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                     <p id="execSubtitle" class="text-xs text-slate-400 font-mono"></p>
                     <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
-                        <button id="execValuesBtn" onclick="execToggleValues()" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)"><i class="ic ic-hash"></i> แสดงตัวเลข</button>
-                        <button id="execPresentBtn" onclick="execPresentToggle()" title="โหมดพรีเซนต์: แบ่งเป็นหน้าสไลด์ ใช้ลูกศรซ้าย/ขวาเปลี่ยนหน้า Esc ออก" class="px-3 py-1 rounded border font-mono text-xs bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-monitor"></i> โหมดพรีเซนต์</button>
-                        <button id="execPdfBtn" onclick="rpExportExecutive()" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)"><i class="ic ic-file"></i> ส่งออก PDF</button>
                         <span id="execCompareWrap">
-                            <span class="text-slate-400">เปรียบเทียบ:</span>
+                            <span class="text-slate-400">Compare:</span>
                             <select id="execCompareSelect" onchange="renderExecutiveReport()" title="เปรียบเทียบกี่เดือน รวมเดือนที่เลือก เช่น 12 = เดือนที่เลือกและถอยไปอีก 11 เดือน (กราฟสถานะและกราฟเทียบย้อนหลัง)"
                                 class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                                <option value="2" selected>2 เดือน</option>
-                                <option value="3">3 เดือน</option>
-                                <option value="6">6 เดือน</option>
-                                <option value="12">12 เดือน</option>
+                                <option value="2" selected>2 months</option>
+                                <option value="3">3 months</option>
+                                <option value="6">6 months</option>
+                                <option value="12">12 months</option>
                             </select>
                         </span>
                         <span class="text-slate-400 ml-2">Month:</span>
                         <select id="execMonthSelect" onchange="renderExecutiveReport()"
                             class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none"></select>
+                        <!-- ปุ่มอยู่หลังตัวกรองเดือน; className ของปุ่มถูกตั้งใหม่ใน execcharts.js จึงเว้นระยะด้วย ml-2 ที่ตัวคั่นนี้ -->
+                        <span class="ml-2" aria-hidden="true"></span>
+                        <button id="execValuesBtn" onclick="execToggleValues()" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)"><i class="ic ic-hash"></i> Show Values</button>
+                        <button id="execPresentBtn" onclick="execPresentToggle()" title="โหมดพรีเซนต์: แบ่งเป็นหน้าสไลด์ ใช้ลูกศรซ้าย/ขวาเปลี่ยนหน้า Esc ออก" class="px-3 py-1 rounded border font-mono text-xs bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-monitor"></i> Present</button>
+                        <button id="execPdfBtn" onclick="rpExportExecutive()" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)"><i class="ic ic-file"></i> Export PDF</button>
                     </div>
                 </div>
             </div>
