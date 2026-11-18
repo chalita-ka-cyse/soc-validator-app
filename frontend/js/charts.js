@@ -164,7 +164,7 @@ function renderBiWeeklyTrendChart(items) {
     const ctx = document.getElementById('chartTrend');
     if (!ctx) return;
 
-    const viewMode = document.getElementById('trendViewMode')?.value || 'biweekly';
+    const viewMode = document.getElementById('trendViewMode')?.value || 'weekly';
     
     let labels = [];
     let ranges = [];
