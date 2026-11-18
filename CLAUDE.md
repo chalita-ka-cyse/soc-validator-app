@@ -17,7 +17,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 332 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 338 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
   smoke_test.py บังคับ stdout เป็น UTF-8 เอง (คอนโซลไทย cp874 พิมพ์ ✅/❌ ไม่ได้ เคยทำให้เทสล้มทั้งที่โค้ดไม่ผิด) ใช้เวลารันราว 15 วินาที
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
@@ -61,6 +61,9 @@
   **ไม่เปลี่ยน Verdict/Severity/ชื่อ Policy/สถานะ** IP สาธารณะในไฟล์ตรวจ Threat Intel (ไม่เกิน 20 ตัวที่พบบ่อยสุด) AbuseIPDB >= 75% หรือถูกรายงาน = ติดธงประเภทความเสี่ยงเท่านั้น ให้คน Override เอง (เจ้าของสั่ง)
   เก็บเป็น JSON ในคอลัมน์ `raw_evidence` (เขียนได้เฉพาะ `db_manager.save_raw_evidence` ไฟล์ใหม่ทับไฟล์เดิม) Ticket ที่มี `raw_evidence` แล้ว วิเคราะห์/นำเข้า PDF ซ้ำจะไม่ทับบทวิเคราะห์/คำแนะนำ/MITRE; audit action `raw_evidence`
   **หน้าเว็บส่วนนี้ยังไม่เคยลองในเบราว์เซอร์จริง และยังไม่เคยยิง AI จริงกับไฟล์จริง** (ทดสอบตัวอ่านกับไฟล์จริง DTGO-INC-000581 แล้ว: 138 เหตุการณ์ แยกช่องถูก)
+- **ตรวจ URL/โดเมนด้วย VirusTotal (18 พ.ย. 2026):** ตอนวิเคราะห์ Ticket ระบบดึง URL (http/https รวม `hxxp://` และ `[.]`) และโดเมนเปล่าจาก log (`threat_intel.extract_urls`; โดเมนเปล่ารับเฉพาะนามสกุลประเทศ 2 ตัวอักษรหรือใน `_COMMON_TLDS` ตัดชื่อไฟล์ อีเมล ชื่อเครื่องของ Ticket และโดเมนภายใน `INTERNAL_DOMAIN_SUFFIXES` ซึ่งเจ้าของควรเติมโดเมนบริษัทเอง)
+  ตรวจไม่เกิน `URL_MAX_CHECK`=10 รายการต่อ Ticket ด้วย key VirusTotal ชุดเดียวกับ IP (ดูผลที่มีอยู่ ไม่ส่งสแกนใหม่; URL ที่ VT ไม่รู้จักตรวจระดับโดเมนแทน) แสดงบรรทัด `URL:` ต่อจาก Action ในรายงาน Tab 1 และในหน้ารายละเอียด Ticket ใต้ Threat Intelligence เก็บในคอลัมน์ `url_intel_details` (JSON) ส่งผลให้ AI ด้วย
+  **URL อันตรายติดธงความเสี่ยงอย่างเดียว ไม่เปลี่ยน Verdict (เจ้าของเลือก)** ข้อความธงขึ้นต้น "Threat Intel พบ URL" (อยู่ใน `REVIEW_RISK_PATTERNS`); ตรวจไม่สำเร็จติดธงข้อมูลไม่ครบ; มีผลเฉพาะ Ticket ที่วิเคราะห์ใหม่ ยังไม่ใช้กับ Raw Log ที่แนบภายหลัง **ยังไม่เคยยิง VirusTotal จริงและยังไม่เคยดูในเบราว์เซอร์**
 - API หลัก (`/api/v1/...`): `parse-and-validate`, `upload-file`, `override-verdict`, `incidents` (รองรับ `?compact=1` ตัดข้อความยาว, `?limit=&offset=` แบ่งช่วง, header `X-Total-Count`), `incidents/{id}` (GET ข้อมูลเต็มเคสเดียว), `incidents/{id}/details`, `incidents/{id}/raw-evidence` (POST แนบ Raw Log),
   `case-status`, `case-status/bulk`, `review-clear/bulk`, `executive-notes/{month}`, `dashboard-notes`, `policy-descriptions`, `ip-check`, `export/incidents`, `system-status` (GET), `auth/login` `auth/login/2fa` `auth/logout` `auth/me` `auth/status` `auth/change-password` `auth/2fa/setup` `auth/2fa/confirm`, `admin/users` (+ `/{id}`, `/{id}/reset-password`, `/{id}/reset-2fa`, `/{id}/unlock`), `admin/audit-log`
 
@@ -195,7 +198,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 332 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 338 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ

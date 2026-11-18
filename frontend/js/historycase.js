@@ -264,10 +264,28 @@ function renderCaseDetail(editing, msg) {
                 ${row('VirusTotal (engine ที่ตรวจพบ malicious)', intelChecked && vtTotal > 0
                     ? `<span class="${vtCls} font-bold">${vtMal}</span> / ${vtTotal} engines` : '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
             </div>`;
+    // URL/โดเมนที่พบใน log ตรวจกับ VirusTotal (url_intel_details) Ticket ที่ไม่พบ URL หรือวิเคราะห์ก่อน 18 พ.ย. 2026 ไม่มีส่วนนี้
+    let urlIntel = [];
+    try { urlIntel = JSON.parse(item.url_intel_details || '[]'); } catch (e) { urlIntel = []; }
+    if (!Array.isArray(urlIntel)) urlIntel = [];
+    const urlIntelLine = d => {
+        const u = `<span class="font-mono text-slate-200 break-all">${escapeHtml(d.url || '')}</span>`;
+        if (d.status === 'unchecked') return `<div>${u} <span class="text-slate-500">· ไม่ได้ตรวจ (เกินจำนวนที่ตรวจต่อ Ticket)</span></div>`;
+        if (d.status === 'not_found') return `<div>${u} <span class="text-slate-500">· VirusTotal ยังไม่มีข้อมูล</span></div>`;
+        if (d.status !== 'ok') return `<div>${u} <span class="text-amber-400">· ตรวจไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)</span></div>`;
+        const m = Number(d.vt_malicious || 0), t = Number(d.vt_total || 0);
+        const mCls = m >= 5 ? 'text-red-400' : m >= 1 ? 'text-amber-400' : 'text-emerald-400';
+        const asDomain = d.checked_as === 'domain' && String(d.url || '').includes('://') ? ' <span class="text-slate-500">(ผลระดับโดเมน)</span>' : '';
+        return `<div>${u} · VirusTotal <span class="${mCls} font-bold">${m}</span> / ${t}${asDomain}</div>`;
+    };
+    const urlHtml = urlIntel.length
+        ? `<div class="text-[11px] font-mono text-slate-500 mt-4 mb-2">URL / โดเมน · ผล VirusTotal แยกทีละรายการ (ณ ตอนวิเคราะห์)</div>
+           <div class="text-sm text-slate-300 space-y-1">${urlIntel.map(urlIntelLine).join('')}</div>` : '';
     const intelHtml = `
         <div class="border-t border-slate-800 mt-4 pt-4">
             <div class="text-[11px] font-mono text-slate-500 mb-2">Threat Intelligence · ${escapeHtml(INTEL_STATUS_TH[item.intel_status] || 'ไม่ทราบสถานะ')}${ipIntel.length ? ' · ผลแยกทีละ IP (ณ ตอนวิเคราะห์)' : ''}</div>
             ${intelBody}
+            ${urlHtml}
         </div>`;
     const editedInfo = item.edited_at
         ? `<div class="text-[11px] font-mono text-slate-500">แก้ไขล่าสุด ${escapeHtml(formatDateTime(item.edited_at))}</div>` : '';

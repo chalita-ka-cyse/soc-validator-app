@@ -1,4 +1,6 @@
 import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
+import re  # ค้นหา URL/โดเมนในข้อความ
+import base64  # สร้างรหัส URL ตามรูปแบบของ VirusTotal
 import httpx  # ยิง HTTP request แบบ async
 import ipaddress  # ตรวจและแยกประเภท IP
 import pycountry  # แปลงรหัสประเทศเป็นชื่อประเทศ
@@ -217,3 +219,135 @@ async def check_virustotal(ip: str) -> dict:
         print(f"VT Error for {ip}: {e}")
 
     return default_res
+
+
+# ===================== URL / โดเมน (VirusTotal) =====================
+# โดเมนภายใน: ไม่ส่งไปตรวจ VirusTotal และไม่แสดงในรายการ URL (กันชื่อระบบภายในหลุดออกไปภายนอก)
+# เพิ่มโดเมนของบริษัทได้ที่นี่ (ใส่ชื่อโดเมนหลัก ระบบจับโดเมนย่อยให้เอง เช่น "dtgo.com" ครอบคลุม mail.dtgo.com)
+INTERNAL_DOMAIN_SUFFIXES = ("local", "lan", "internal", "intranet", "corp", "home", "localdomain", "localhost",
+                            "arpa", "test", "example", "invalid", "dtgo.com")
+URL_MAX_CHECK = 10   # ตรวจ URL/โดเมนไม่เกินจำนวนนี้ต่อ Ticket (VirusTotal ฟรีจำกัด 4 ครั้ง/นาที ต่อ key)
+
+# โดเมนเปล่า (ไม่มี http://) รับเฉพาะนามสกุลประเทศ 2 ตัวอักษร หรือนามสกุลที่พบบ่อยในรายการนี้
+# กันชื่อไฟล์/ชื่อ namespace หลุดมาเป็นโดเมน (chrome.exe, System.Management.Automation)
+_COMMON_TLDS = {
+    "com", "net", "org", "info", "biz", "io", "xyz", "top", "online", "site", "club", "app", "dev", "cloud", "shop",
+    "store", "live", "pro", "tech", "space", "website", "icu", "vip", "work", "link", "click", "fun", "buzz", "rest",
+    "monster", "cyou", "sbs", "cfd", "lol", "quest", "bond", "win", "bid", "loan", "download", "stream", "party",
+    "review", "trade", "science", "gov", "edu", "mil", "int", "name", "mobi", "asia", "news", "blog", "email",
+    "digital", "network", "services", "support", "finance",
+}
+# นามสกุล 2 ตัวอักษรที่มักเป็นชื่อไฟล์มากกว่าโดเมน (main.py, run.sh, readme.md)
+_FILE_LIKE_TLDS = {"py", "sh", "md", "ps", "so", "rb", "pm"}
+
+_URL_RE = re.compile(r"\bhttps?://[^\s\"'<>|`\\]+", re.IGNORECASE)
+_DOMAIN_RE = re.compile(r"(?<![A-Za-z0-9_@.\-\\/])((?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})(?![A-Za-z0-9_\-])")
+
+
+def is_internal_host(host: str) -> bool:
+    """โดเมน/IP ที่เป็นของภายใน (ไม่ส่งไปตรวจภายนอก)"""
+    host = (host or "").strip().lower().rstrip(".")
+    if not host:
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return not is_public_ip(host)
+    except ValueError:
+        pass
+    return "." not in host or any(host == s or host.endswith("." + s) for s in INTERNAL_DOMAIN_SUFFIXES)
+
+
+def url_host(target: str) -> str:
+    """ชื่อโดเมน (ตัวพิมพ์เล็ก) ของ URL หรือโดเมนเปล่า"""
+    t = (target or "").strip()
+    if "://" in t:
+        t = t.split("://", 1)[1]
+    t = re.split(r"[/?#]", t, maxsplit=1)[0]
+    t = t.rsplit("@", 1)[-1]          # ตัดส่วน user:pass@ ออก
+    t = re.sub(r":\d+$", "", t)         # ตัดเลขพอร์ต
+    return t.strip().lower().rstrip(".")
+
+
+def _valid_bare_domain(domain: str) -> bool:
+    tld = domain.rsplit(".", 1)[-1].lower()
+    if tld in _FILE_LIKE_TLDS:
+        return False
+    return len(tld) == 2 or tld in _COMMON_TLDS
+
+
+def extract_urls(text: str, exclude_hosts=()) -> list:
+    """ดึง URL (http/https) และโดเมนเปล่าจากข้อความ ไม่ซ้ำ เรียงตามลำดับที่พบ
+    รองรับรูปแบบที่ทำให้กดไม่ได้ (hxxp://, [.]) ตัดโดเมนภายใน ชื่อไฟล์ อีเมล และชื่อเครื่องของ Ticket (exclude_hosts) ออก"""
+    text = text or ""
+    text = re.sub(r"\bhxxp(s?)://", r"http\1://", text, flags=re.IGNORECASE)
+    text = re.sub(r"\[\.\]|\(\.\)|\{\.\}", ".", text)
+    skip = {url_host(h) for h in exclude_hosts if h}
+    found, hosts = [], set()
+
+    def _add(item, host):
+        if host and not is_internal_host(host) and host not in skip and item not in found:
+            found.append(item)
+            hosts.add(host)
+
+    for m in _URL_RE.finditer(text):
+        url = m.group(0).rstrip(".,;:)]}'\"")
+        _add(url, url_host(url))
+    without_urls = _URL_RE.sub(" ", text)
+    for m in _DOMAIN_RE.finditer(without_urls):
+        dom = m.group(1).lower()
+        if dom not in hosts and _valid_bare_domain(dom):
+            _add(dom, dom)
+    return found
+
+
+async def _vt_get(client, url: str):
+    """ยิง GET ไป VirusTotal โดยหมุน key (ข้าม key ที่โดน 429/401/403) คืน response สุดท้าย หรือ None ถ้าไม่มี key"""
+    response = None
+    for key in _vt_key_order():
+        response = await client.get(url, headers={"x-apikey": key})
+        if response.status_code not in (401, 403, 429):
+            break
+    return response
+
+
+def _vt_stats(response) -> dict:
+    stats = response.json().get("data", {}).get("attributes", {}).get("last_analysis_stats", {}) or {}
+    mal, sus = stats.get("malicious", 0), stats.get("suspicious", 0)
+    return {"vt_malicious": mal, "vt_suspicious": sus, "vt_total": sum(stats.values()) if stats else 0,
+            "is_malicious": (mal >= 2 or (mal + sus) >= 3)}
+
+
+# ตรวจ URL หรือโดเมนกับ VirusTotal (ดูผลที่มีอยู่แล้วเท่านั้น ไม่ส่ง URL ใหม่ให้สแกน)
+# URL ที่ VirusTotal ไม่เคยเห็น (404) ตรวจที่โดเมนแทน (checked_as = "domain")
+async def check_virustotal_url(target: str) -> dict:
+    host = url_host(target)
+    res = {"url": target, "host": host, "checked_as": None, "vt_malicious": 0, "vt_suspicious": 0, "vt_total": 0,
+           "is_malicious": False, "status": "unavailable"}
+    if is_internal_host(host):
+        return {**res, "status": "skipped_internal"}
+    if not VIRUSTOTAL_KEYS:
+        return {**res, "status": "no_api_key"}
+
+    lookups = []
+    if "://" in target:
+        url_id = base64.urlsafe_b64encode(target.encode("utf-8")).decode("ascii").strip("=")
+        lookups.append(("url", f"https://www.virustotal.com/api/v3/urls/{url_id}"))
+    lookups.append(("domain", f"https://www.virustotal.com/api/v3/domains/{host}"))
+
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            for kind, api_url in lookups:
+                response = await _vt_get(client, api_url)
+                if response is None:
+                    break
+                if response.status_code == 200:
+                    return {**res, **_vt_stats(response), "checked_as": kind, "status": "ok"}
+                if response.status_code == 404:
+                    res = {**res, "status": "not_found"}   # VirusTotal ยังไม่มีข้อมูล ลองระดับโดเมนต่อ
+                    continue
+                print(f"VT: ตรวจ {kind} {host} ไม่สำเร็จ (HTTP {response.status_code})")
+                return {**res, "status": "unavailable"}
+    except Exception as e:
+        print(f"VT URL Error for {host}: {type(e).__name__}")
+        return {**res, "status": "unavailable"}
+    return res

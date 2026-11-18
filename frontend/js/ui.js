@@ -130,6 +130,7 @@ Source IP: ${String(data.source_ip || 'N/A').split('\n').join('\n' + ' '.repeat(
 Destination IP: ${data.destination_ip || 'N/A'}
 Detected Time: ${data.detected_time ? formatDateTime(data.detected_time) : 'N/A'}
 Action: ${data.action || 'Detected'}
+URL: ${String(data.url_display || 'N/A').split('\n').join('\n' + ' '.repeat('URL: '.length))}
 
 ${data.analysis || ''}
 

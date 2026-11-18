@@ -1558,6 +1558,78 @@ def main():
           _vt_used == ["k1", "k2", "k3", "k3"] and all(r["status"] == "ok" and r["vt_total_engines"] == 10 for r in _vt_r),
           f"{_vt_used} / {[r['status'] for r in _vt_r]}")
 
+    # --- URL/โดเมนใน log: ดึง URL (รวม hxxp/[.]) + โดเมนเปล่า ตัดชื่อไฟล์/โดเมนภายใน/อีเมล/ชื่อเครื่อง, ตรวจ VirusTotal, ติดธงอย่างเดียว ---
+    _url_text = ("URL: hxxp://cdn.bad-site[.]com/a?x=1, cdn.pulorahivotuto.com และ chrome.exe juckchai_wat.dtgsiam.local "
+                 "alice@corp.com mail.dtgo.com System.Management.Automation run.py srv1.corp-th.co.th https://10.1.1.1/x")
+    _urls = _ti_vt.extract_urls(_url_text, exclude_hosts=["srv1.corp-th.co.th"])
+    check("URL: ดึง URL (แปลง hxxp/[.] กลับ) และโดเมนเปล่า ตัดชื่อไฟล์ โดเมนภายใน อีเมล IP ภายใน และชื่อเครื่องของ Ticket ออก",
+          _urls == ["http://cdn.bad-site.com/a?x=1", "cdn.pulorahivotuto.com"], str(_urls))
+
+    _vt_paths = []
+
+    class _VtUrlResp:
+        def __init__(self, code):
+            self.status_code = code
+
+        def json(self):
+            return {"data": {"attributes": {"last_analysis_stats": {"malicious": 3, "harmless": 90}}}}
+
+    async def _fake_vt_url_get(self, url, headers=None, **kw):
+        _vt_paths.append(url)
+        return _VtUrlResp(404 if "/urls/" in url else 200)
+
+    _vt_saved = (httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next)
+    httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = _fake_vt_url_get, ["k1"], 0
+    try:
+        _vu = loop.run_until_complete(_ti_vt.check_virustotal_url("http://cdn.bad-site.com/a?x=1"))
+        _vu_int = loop.run_until_complete(_ti_vt.check_virustotal_url("http://intra.dtgo.com/x"))
+    finally:
+        httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = _vt_saved
+    import base64 as _b64
+    _uid = _b64.urlsafe_b64encode(b"http://cdn.bad-site.com/a?x=1").decode().strip("=")
+    check("URL: ตรวจ VirusTotal ด้วยรหัส URL (base64 ไม่มี =) ไม่พบ (404) ตรวจที่โดเมนแทน และโดเมนภายในไม่ถูกส่งออกไป",
+          _vt_paths == [f"https://www.virustotal.com/api/v3/urls/{_uid}", "https://www.virustotal.com/api/v3/domains/cdn.bad-site.com"]
+          and _vu["status"] == "ok" and _vu["checked_as"] == "domain" and _vu["vt_malicious"] == 3 and _vu["vt_total"] == 93
+          and _vu["is_malicious"] and _vu_int["status"] == "skipped_internal", f"{_vt_paths} / {_vu} / {_vu_int}")
+
+    _orig_vt_url = _lp.check_virustotal_url
+    _url_payloads = []
+
+    async def _bad_vt_url(u):
+        bad = "bad-site" in u
+        return {"url": u, "checked_as": "domain" if "://" in u else "domain", "vt_malicious": 5 if bad else 0, "vt_suspicious": 0,
+                "vt_total": 90, "is_malicious": bad, "status": "ok"}
+
+    async def _spy_ai2(payload):
+        _url_payloads.append(payload)
+        return await _orig_ai(payload)
+
+    _lp.check_virustotal_url, _lp.generate_ai_analysis = _bad_vt_url, _spy_ai2
+    try:
+        r_url = loop.run_until_complete(process_log_analysis(
+            "Policyname: ESET Filtered Website\nHostname: pc-url-1\nSeverity: Low\nUsername: u\nDeviceaction: Blocked URL\n"
+            "URL: http://cdn.bad-site.com/a\nOther: cdn.clean-site.net"))
+    finally:
+        _lp.check_virustotal_url, _lp.generate_ai_analysis = _orig_vt_url, _orig_ai
+    _url_lines = r_url["url_display"].split("\n")
+    check("URL: แสดงผล 1 URL ต่อบรรทัดพร้อมผล VirusTotal, URL อันตรายติดธงประเภทความเสี่ยง แต่ไม่เปลี่ยน Verdict (เจ้าของเลือก)",
+          _url_lines == ["http://cdn.bad-site.com/a (VT โดเมน: 5/90)", "cdn.clean-site.net (VT: 0/90)"]
+          and r_url["verdict"] == "False Positive" and r_url["needs_review"] == 1
+          and "Threat Intel พบ URL" in r_url["review_reasons"], f"{r_url['url_display']} / {r_url['verdict']} / {r_url['review_reasons']}")
+    check("URL: ส่งผล VirusTotal ของ URL ให้ AI ใน prompt (url_summary)",
+          _url_payloads and "cdn.bad-site.com" in (_url_payloads[0].get("url_summary") or "")
+          and "url_line" in open(os.path.join(BASE, "backend", "log_parser.py"), encoding="utf-8").read())
+    db.save_incident({**r_url, "incident_id": "DTGO-INC-900078"})
+    _url_db = json.loads(db.get_incident_by_id("DTGO-INC-900078").get("url_intel_details") or "[]")
+    check("URL: บันทึกผลแยกทีละ URL ลงคอลัมน์ url_intel_details",
+          [d.get("url") for d in _url_db] == ["http://cdn.bad-site.com/a", "cdn.clean-site.net"] and _url_db[0].get("vt_malicious") == 5, str(_url_db)[:200])
+    _ui_js = open(os.path.join(BASE, "frontend", "js", "ui.js"), encoding="utf-8").read()
+    _hc_js = open(os.path.join(BASE, "frontend", "js", "historycase.js"), encoding="utf-8").read()
+    _hi_js = open(os.path.join(BASE, "frontend", "js", "history.js"), encoding="utf-8").read()
+    check("URL: รายงาน Tab 1 มีบรรทัด URL ต่อจาก Action, หน้ารายละเอียด Ticket แสดง url_intel_details ผ่าน escapeHtml, ธงจัดเป็นความเสี่ยง",
+          "Action: ${data.action || 'Detected'}\nURL: ${" in _ui_js and "item.url_intel_details" in _hc_js
+          and "escapeHtml(d.url" in _hc_js and "'Threat Intel พบ URL'" in _hi_js)
+
     conn = db.get_connection()
     conn.execute("UPDATE vendor_incidents SET sla_vendor_minutes = 240 WHERE incident_id = 'DTGO-INC-900003'")
     conn.commit()

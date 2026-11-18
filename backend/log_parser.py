@@ -7,7 +7,7 @@ import httpx  # ยิง HTTP request แบบ async
 from datetime import datetime  # วันที่และเวลา
 from typing import Dict, Any, Optional  # ชนิดข้อมูลสำหรับ type hint
 
-from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip
+from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip, extract_urls, check_virustotal_url, URL_MAX_CHECK
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
 from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
 from backend.log_source_ref import log_source_type
@@ -202,6 +202,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
         src_line = f"- Log Source: {_prompt_text(payload['log_source'], 100)}" + (f" (ชนิด: {src_type[1]})" if src_type else " (ไม่อยู่ในตารางชนิด Log Source)") + "\n"
     log_ports = extract_ports(payload.get("raw_log", ""))   # {พอร์ต: src/dst/None} ใช้ทั้งใน prompt และเติมวงเล็บในคำตอบ
     port_line = f"- พอร์ตที่พบใน log (ความหมายจากตารางพอร์ตของระบบ): {ports_prompt_line(log_ports)}\n" if log_ports else ""
+    url_line = (f"- URL/โดเมนที่พบใน log (ผลตรวจ VirusTotal: จำนวน engine ที่ระบุว่าอันตราย/ทั้งหมด): {_prompt_text(payload['url_summary'], 1200)}\n"
+                if payload.get("url_summary") else "")
     evidence_lines = ""
     if payload.get("evidence_summary"):
         evidence_lines = (f"- บทวิเคราะห์เดิม (จากรายงาน PDF): {_prompt_text(payload.get('previous_analysis') or 'N/A', 1500)}\n"
@@ -221,7 +223,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - Calculated Internal Severity: {_prompt_text(payload['internal_severity'], 40)} ({policy_info['level_th']})
 - Threat Intel Status: {_prompt_text(payload.get('intel_status', 'unknown'), 40)} (ok = ตรวจ IP สาธารณะสำเร็จ, no_public_ip = ไม่มี IP สาธารณะให้ตรวจ, unavailable/partial = ตรวจไม่สำเร็จ)
 - IP ที่พบใน log: {_prompt_text(payload.get('ip_summary', 'N/A'), 800)}
-{port_line}- คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
+{port_line}{url_line}- คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
 {evidence_lines}</log_data>"""
     spent = {"cost": 0.0, "tokens": 0}   # ต้นทุน AI สะสมทุกครั้งที่ OpenRouter ตอบ 200 (รวมครั้งที่คำตอบใช้ไม่ได้ ซึ่งคิดเงินแล้ว)
 
@@ -375,6 +377,37 @@ async def check_ips_intel(valid_ips, max_public=None) -> dict:
             "any_malicious": is_any_ip_malicious, "seconds": _t_intel, "checked": ips_to_check}
 
 
+# ตรวจ URL/โดเมนที่พบใน log กับ VirusTotal (พร้อมกัน ไม่เกิน URL_MAX_CHECK รายการ) คืนผลแยกทีละ URL + ข้อความแสดง 1 URL ต่อบรรทัด
+# ผลอันตรายใช้ติดธงรอตรวจสอบเท่านั้น ไม่เปลี่ยน Verdict (เจ้าของเลือก 18 พ.ย. 2026)
+async def check_urls_intel(urls) -> dict:
+    to_check = list(urls)[:URL_MAX_CHECK]
+    results = await asyncio.gather(*[check_virustotal_url(u) for u in to_check]) if to_check else []
+    details, lines = [], []
+    for u, r in zip(to_check, results):
+        info = {"url": u, "checked_as": r.get("checked_as"), "vt_malicious": r.get("vt_malicious", 0),
+                "vt_suspicious": r.get("vt_suspicious", 0), "vt_total": r.get("vt_total", 0),
+                "is_malicious": bool(r.get("is_malicious")), "status": r.get("status", "unavailable")}
+        shown = u if len(u) <= 120 else u[:117] + "..."
+        if info["status"] == "ok":
+            label = "VT โดเมน" if (info["checked_as"] == "domain" and "://" in u) else "VT"
+            line = f"{shown} ({label}: {info['vt_malicious']}/{info['vt_total']})"
+        elif info["status"] == "not_found":
+            line = f"{shown} (VirusTotal ยังไม่มีข้อมูล)"
+        else:
+            line = f"{shown} [ตรวจไม่สำเร็จ]"
+        details.append(info)
+        lines.append(line)
+    for u in list(urls)[URL_MAX_CHECK:]:
+        details.append({"url": u, "status": "unchecked"})
+        lines.append(f"{u[:120]} (ไม่ได้ตรวจ เพราะเกิน {URL_MAX_CHECK} รายการต่อ Ticket)")
+
+    statuses = [d["status"] for d in details if d["status"] != "unchecked"]
+    done = [st in ("ok", "not_found") for st in statuses]
+    status = "no_url" if not statuses else "ok" if all(done) else "partial" if any(done) else "unavailable"
+    malicious = [d for d in details if d.get("is_malicious")]
+    return {"details": details, "display": "\n".join(lines) if lines else "N/A", "status": status, "malicious": malicious}
+
+
 # ฟังก์ชันหลัก: แยกฟิลด์จาก log, ตัดสิน Verdict/Severity, ตรวจ Threat Intel, เรียก AI แล้วบันทึกลง DB
 async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] = None, from_image: bool = False) -> Dict[str, Any]:
     # PDF ของ vendor บางไฟล์ให้ตัวอักษร NUL (\x00) แทนวรรณยุกต์ไทย: ตัดทิ้งก่อนวิเคราะห์/บันทึก
@@ -468,6 +501,16 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
 
     if intel_status in ("partial", "unavailable"):
         review_reasons.append("Threat Intel ตรวจ IP ไม่สำเร็จ (ผลที่เป็น 0% ไม่ได้แปลว่าสะอาด)")
+
+    # 🎯 7.5 URL/โดเมนใน log ตรวจกับ VirusTotal (ไม่รวมชื่อเครื่องของ Ticket และโดเมนภายใน)
+    url_intel = await check_urls_intel(extract_urls(log_text, exclude_hosts=[hostname]))
+    if url_intel["malicious"]:
+        worst = max(url_intel["malicious"], key=lambda d: d.get("vt_malicious", 0))
+        # ขึ้นต้น "Threat Intel พบ URL" ให้ตัวกรอง History จัดเป็นธงประเภท "ความเสี่ยง" (REVIEW_RISK_PATTERNS ใน history.js)
+        review_reasons.append(f"Threat Intel พบ URL/โดเมนที่ VirusTotal ระบุว่าอันตราย {len(url_intel['malicious'])} รายการ "
+                              f"(สูงสุด {worst['url'][:80]} VT {worst['vt_malicious']}/{worst['vt_total']}) ระบบไม่เปลี่ยน Verdict ตรวจซ้ำ")
+    elif url_intel["status"] in ("partial", "unavailable"):
+        review_reasons.append("Threat Intel ตรวจ URL/โดเมนไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)")
 
     # 🎯 Verdict Check
     # ตัดสินจากชื่อ policy เท่านั้น (เดิมค้นทั้ง log ทำให้คำใน Description/Recommendation ของ vendor ดัน FP เป็น TP)
@@ -619,6 +662,7 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "raw_log": log_text,
         "intel_status": intel_status,
         "ip_summary": src_ip_display,
+        "url_summary": url_intel["display"] if url_intel["details"] else None,
         "vendor_narrative": vendor_narrative
     })
 
@@ -646,6 +690,9 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "account_name": account_name,
         "source_ip": src_ip_display,        # 👈 แสดงรายชื่อ IP พร้อม Score ทุกตัว (1 บรรทัดต่อ 1 IP)
         "ip_intel_details": ip_intel_details,  # 👈 ผล Threat Intel แยกทีละ IP
+        "url_display": url_intel["display"],          # 👈 URL/โดเมนพร้อมผล VirusTotal (1 บรรทัดต่อ 1 URL)
+        "url_intel_details": url_intel["details"],    # 👈 ผล VirusTotal แยกทีละ URL (เก็บลง DB)
+        "url_intel_status": url_intel["status"],
         "destination_ip": "N/A",
         "source_address": all_src_ips_str,  # 👈 บันทึก IP ทั้งหมดลง DB
         "destination_address": "N/A",
