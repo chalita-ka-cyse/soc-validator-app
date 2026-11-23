@@ -295,7 +295,7 @@ function renderCaseDetail(editing, msg) {
     const evidenceHtml = caseRawEvidenceHtml(item, evidence);
 
     const recs = parseRecommendations(item.recommended_actions);
-    // first_action ใน DB คือสถานะที่ vendor ทำ (Detected / Log Only / Allowed) ไม่ใช่คำแนะนำ จึงไม่แสดง ข้อแรกของลิสต์คือ (First Action) ที่ AI เขียน
+    // first_action ใน DB คือสถานะที่ vendor ทำ (Detected / Log Only / Allowed) แสดงเป็นช่อง "Action" ต่อจาก Destination IP (ไม่ใช่คำแนะนำ) ข้อแรกของลิสต์คือ (First Action) ที่ AI เขียน
     const recItems = recs.map(r => r.replace(/^\s*\(First Action\)\s*/i, '').trim()).filter(Boolean);
     const recsHtml = recItems.length
         ? `<div class="mt-4"><div class="text-[11px] font-mono text-slate-500 mb-1">คำแนะนำ (สิ่งที่ควรทำ)</div>
@@ -305,7 +305,7 @@ function renderCaseDetail(editing, msg) {
     body.innerHTML = `
         ${reviewHtml}
         ${caseStatusSectionHtml(item)}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 mt-3">${fieldRows}</div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 mt-3">${fieldRows}${row('Action', escapeHtml(item.first_action || '—'))}</div>
         <div class="border-t border-slate-800 mt-4 pt-4 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
             ${row('Internal Severity (คำนวณตามระเบียบ)', escapeHtml(item.internal_severity || '—'))}
             ${row('Verdict (สุดท้าย)', escapeHtml(finalVerdict) + (item.override_verdict ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">Analyst แก้</span>' : ''))}
