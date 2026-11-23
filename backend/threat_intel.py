@@ -15,7 +15,7 @@ load_dotenv()
 ABUSEIPDB_KEYS = [k.strip() for k in os.getenv("ABUSEIPDB_API_KEYS", os.getenv("ABUSEIPDB_API_KEY", "")).split(",") if k.strip()]
 VIRUSTOTAL_KEYS = [k.strip() for k in os.getenv("VIRUSTOTAL_API_KEYS", os.getenv("VIRUSTOTAL_API_KEY", "")).split(",") if k.strip()]
 
-ABUSEIPDB_API_KEY = ABUSEIPDB_KEYS[0] if ABUSEIPDB_KEYS else ""
+ABUSEIPDB_API_KEY = ABUSEIPDB_KEYS[0] if ABUSEIPDB_KEYS else ""   # ค่าเดิม (key แรก) เก็บไว้เพื่อความเข้ากันได้ โค้ดที่ยิง API ใช้ abuse_get() ที่หมุนทุก key
 VIRUSTOTAL_API_KEY = VIRUSTOTAL_KEYS[0] if VIRUSTOTAL_KEYS else ""
 
 # VirusTotal แบบฟรีจำกัด 4 ครั้ง/นาที ต่อ key จึงหมุนใช้ทุก key (ใน .env: VIRUSTOTAL_API_KEYS=key1,key2,...)
@@ -31,6 +31,49 @@ def _vt_key_order() -> list:
     start = _vt_next % len(VIRUSTOTAL_KEYS)
     _vt_next += 1
     return VIRUSTOTAL_KEYS[start:] + VIRUSTOTAL_KEYS[:start]
+
+
+# AbuseIPDB หมุนใช้ทุก key แบบเดียวกับ VirusTotal (ใน .env: ABUSEIPDB_API_KEYS=key1,key2,...) ใช้ทั้งวิเคราะห์ Ticket และ IP Quick Check
+# key ที่ตอบ 429 (โควตาหมด) / 401 / 403 (key ใช้ไม่ได้) ข้ามไป key ถัดไป
+ABUSEIPDB_URL = "https://api.abuseipdb.com/api/v2/check"
+_abuse_next = 0
+# โควตาที่เหลือล่าสุดของแต่ละ key (ลำดับ key -> (ค่า, วันที่ UTC)) โควตา AbuseIPDB รีเซ็ตทุกวันตามเวลา UTC
+_abuse_remaining = {}
+
+
+def _abuse_key_order() -> list:
+    """ลำดับ (ลำดับ key, key) ที่จะลองสำหรับคำขอนี้ (เริ่มที่ key ถัดจากคำขอก่อน แล้ววนรอบ)"""
+    global _abuse_next
+    if not ABUSEIPDB_KEYS:
+        return []
+    start = _abuse_next % len(ABUSEIPDB_KEYS)
+    _abuse_next += 1
+    order = list(range(start, len(ABUSEIPDB_KEYS))) + list(range(start))
+    return [(i, ABUSEIPDB_KEYS[i]) for i in order]
+
+
+async def abuse_get(client, params: dict):
+    """ยิง GET ไป AbuseIPDB โดยหมุน key (ข้าม key ที่โดน 429/401/403) คืน response สุดท้าย หรือ None ถ้าไม่มี key
+    จดโควตาที่เหลือของแต่ละ key จาก header X-RateLimit-Remaining (429 = เหลือ 0)"""
+    response = None
+    for idx, key in _abuse_key_order():
+        response = await client.get(ABUSEIPDB_URL, headers={"Accept": "application/json", "Key": key}, params=params)
+        remaining = (getattr(response, "headers", None) or {}).get("X-RateLimit-Remaining")
+        today = datetime.now(zoneinfo.ZoneInfo("UTC")).date()
+        if response.status_code == 429:
+            _abuse_remaining[idx] = (0, today)
+        elif remaining is not None and str(remaining).isdigit():
+            _abuse_remaining[idx] = (int(remaining), today)
+        if response.status_code not in (401, 403, 429):
+            break
+    return response
+
+
+def abuse_remaining_total():
+    """โควตาที่เหลือวันนี้รวมทุก key ที่รู้ค่า (key ที่ยังไม่ได้ใช้วันนี้ไม่นับ) หรือ None ถ้ายังไม่รู้ค่าเลย"""
+    today = datetime.now(zoneinfo.ZoneInfo("UTC")).date()
+    vals = [v for i, (v, d) in _abuse_remaining.items() if d == today and i < len(ABUSEIPDB_KEYS)]
+    return sum(vals) if vals else None
 
 
 def is_public_ip(ip_str: str) -> bool:
@@ -129,18 +172,16 @@ async def check_abuseipdb(ip: str) -> dict:
 
     if not is_public_ip(ip):
         return {**default_res, "status": "skipped_private_ip"}
-    if not ABUSEIPDB_API_KEY:
+    if not ABUSEIPDB_KEYS:
         return {**default_res, "status": "no_api_key"}
 
-    url = "https://api.abuseipdb.com/api/v2/check"
-    headers = {"Accept": "application/json", "Key": ABUSEIPDB_API_KEY}
     # ตรวจสอบประวัติย้อนหลัง 365 วัน (1 ปี)
     params = {"ipAddress": ip.strip(), "maxAgeInDays": "365", "verbose": ""}
 
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
-            res = await client.get(url, headers=headers, params=params)
-            if res.status_code == 200:
+            res = await abuse_get(client, params)
+            if res is not None and res.status_code == 200:
                 data = res.json().get("data", {})
 
                 score = data.get("abuseConfidenceScore", 0)

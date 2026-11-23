@@ -1045,9 +1045,10 @@ def main():
             "lastReportedAt": "2026-09-01T00:00:00+00:00",
             "reports": [{"categories": [18, 22]}, {"categories": [22, 14]}]})
 
-    saved = (httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_API_KEY, ipc.RETRY_SLEEP_SECONDS)
-    httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_API_KEY, ipc.RETRY_SLEEP_SECONDS = _fake_abuse_get, "test-key", 0
+    saved = (httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.RETRY_SLEEP_SECONDS, ipc.ti._abuse_next)
+    httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.RETRY_SLEEP_SECONDS, ipc.ti._abuse_next = _fake_abuse_get, ["test-key"], 0, 0
     ipc._cache.clear()
+    ipc.ti._abuse_remaining.clear()
     try:
         r = client.post("/api/v1/ip-check", json={"ips": ["8.8.8.8", "8.8.8.8", "10.0.0.1", "not-an-ip", "1.1.1.1"], "max_age_days": 90})
         jb = r.json() if r.status_code == 200 else {}
@@ -1068,16 +1069,53 @@ def main():
         r3 = client.post("/api/v1/ip-check", json={"ips": ["9.9.9.9", "1.0.0.1"]})
         check("ip-check: โดน 429 ลองซ้ำ 3 ครั้งแล้วหยุด (ไม่วนไม่จบ) และแจ้ง rate_limited",
               r3.status_code == 200 and r3.json()["rate_limited"] is True and calls.count("9.9.9.9") == 3, f"{calls}")
-        ipc.ti.ABUSEIPDB_API_KEY = ""
+        ipc.ti.ABUSEIPDB_KEYS = []
         check("ip-check: ไม่มี API key -> 400", client.post("/api/v1/ip-check", json={"ips": ["8.8.4.4"]}).status_code == 400)
-        ipc.ti.ABUSEIPDB_API_KEY = "test-key"
+        ipc.ti.ABUSEIPDB_KEYS = ["test-key"]
         check("ip-check: เกิน 500 IP ต่อครั้ง -> 400",
               client.post("/api/v1/ip-check", json={"ips": [f"11.0.{i // 250}.{i % 250 + 1}" for i in range(501)]}).status_code == 400)
         check("ip-check: ไม่มี IP ที่ถูกต้องเลย -> 400", client.post("/api/v1/ip-check", json={"ips": ["abc", "999.1.1.1"]}).status_code == 400)
         check("ip-check: ช่วงย้อนหลังแปลก -> 400", client.post("/api/v1/ip-check", json={"ips": ["8.8.8.8"], "max_age_days": 7}).status_code == 400)
     finally:
-        httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_API_KEY, ipc.RETRY_SLEEP_SECONDS = saved
+        httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.RETRY_SLEEP_SECONDS, ipc.ti._abuse_next = saved
         ipc._cache.clear()
+        ipc.ti._abuse_remaining.clear()
+
+    # --- AbuseIPDB หมุนใช้หลาย key (วิเคราะห์ Ticket + IP Quick Check): คำขอถัดไปเริ่มที่ key ถัดไป, key ที่โดน 429 ข้ามไป key ถัดไป ---
+    _ab_used = []
+
+    class _AbRotResp:
+        def __init__(self, code, remaining):
+            self.status_code = code
+            self.headers = {"X-RateLimit-Remaining": str(remaining)}
+
+        def json(self):
+            return {"data": {"abuseConfidenceScore": 80, "totalReports": 3, "countryCode": "NL", "numDistinctUsers": 2}}
+
+    async def _fake_ab_rot_get(self, url, headers=None, **kw):
+        k = headers.get("Key")
+        _ab_used.append(k)
+        return _AbRotResp(429, 0) if k == "a2" else _AbRotResp(200, {"a1": 100, "a3": 300}[k])
+
+    _ab_saved = (httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.ti._abuse_next, ipc.RETRY_SLEEP_SECONDS)
+    httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.ti._abuse_next, ipc.RETRY_SLEEP_SECONDS = _fake_ab_rot_get, ["a1", "a2", "a3"], 0, 0
+    ipc.ti._abuse_remaining.clear()
+    ipc._cache.clear()
+    try:
+        _ab_r = [loop.run_until_complete(ipc.ti.check_abuseipdb("8.8.8.8")) for _ in range(3)]
+        _ab_quota = ipc.ti.abuse_remaining_total()
+        _ab_used_case = list(_ab_used)
+        _ab_used.clear()
+        _ab_ipc, _ab_ipc_quota = loop.run_until_complete(ipc.check_ips(["1.1.1.1"]))
+    finally:
+        httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.ti._abuse_next, ipc.RETRY_SLEEP_SECONDS = _ab_saved
+        ipc.ti._abuse_remaining.clear()
+        ipc._cache.clear()
+    check("AbuseIPDB: หมุนใช้ key ทีละตัว, key ที่ตอบ 429 ข้ามไป key ถัดไปจนได้ผล, โควตารวมทุก key (429 = 0)",
+          _ab_used_case == ["a1", "a2", "a3", "a3"] and all(r["status"] == "ok" and r["abuse_score"] == 80 for r in _ab_r)
+          and _ab_quota == 400, f"{_ab_used_case} / {[r['status'] for r in _ab_r]} / {_ab_quota}")
+    check("AbuseIPDB: IP Quick Check ใช้ตัวหมุน key เดียวกัน (ต่อจากคำขอก่อน) และรายงานโควตารวม",
+          _ab_used == ["a1"] and _ab_ipc[0].get("score") == 80 and _ab_ipc_quota == 400, f"{_ab_used} / {_ab_ipc_quota}")
 
     # --- ส่งออก Excel (Incident History) ---
     import io

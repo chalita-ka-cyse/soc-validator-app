@@ -2,7 +2,8 @@
 Quick IP Check: ตรวจหลาย IP กับ AbuseIPDB แบบด่วน (ย้ายมาจากสคริปต์ "check ip.py")
 - ใช้ API key จาก .env ผ่าน backend/threat_intel.py (ห้ามฝัง key ในโค้ด)
 - ตัด IP ซ้ำ, ข้าม IP ภายใน (private), ตรวจพร้อมกันได้ไม่เกิน CONCURRENCY
-- โควตาหมด (HTTP 429): ลองซ้ำ 2 ครั้งแล้วหยุดเรียก API ที่เหลือทั้งหมด (สคริปต์เดิมวนซ้ำไม่จบ)
+- หมุนใช้ทุก key ใน ABUSEIPDB_API_KEYS ผ่าน threat_intel.abuse_get (key ที่โดน 429/401/403 ข้ามไปตัวถัดไป)
+- ทุก key โควตาหมด (HTTP 429): ลองซ้ำ 2 ครั้งแล้วหยุดเรียก API ที่เหลือทั้งหมด (สคริปต์เดิมวนซ้ำไม่จบ)
 - เก็บผลไว้ในหน่วยความจำ CACHE_TTL_SECONDS กันตรวจ IP เดิมซ้ำเปลืองโควตา
 """
 import asyncio  # งานแบบ async (ทำหลายอย่างพร้อมกัน)
@@ -93,17 +94,14 @@ async def _check_one(client, sem, ip, days, state):
             if state["rate_limited"]:
                 break
             try:
-                r = await client.get(
-                    ABUSEIPDB_URL,
-                    headers={"Accept": "application/json", "Key": ti.ABUSEIPDB_API_KEY},
-                    params={"ipAddress": ip, "maxAgeInDays": str(days), "verbose": "true"})
+                # หมุนใช้ทุก key ใน ABUSEIPDB_API_KEYS (ข้าม key ที่โดน 429/401/403) ได้ 429 = ทุก key โดนจำกัดแล้ว
+                r = await ti.abuse_get(client, {"ipAddress": ip, "maxAgeInDays": str(days), "verbose": "true"})
             except Exception as e:
                 res.update(status="error", note=f"เชื่อมต่อ AbuseIPDB ไม่สำเร็จ ({type(e).__name__})")
                 return res
-
-            remaining = r.headers.get("X-RateLimit-Remaining")
-            if remaining is not None and str(remaining).isdigit():
-                state["remaining"] = min(state["remaining"], int(remaining)) if state["remaining"] is not None else int(remaining)
+            if r is None:
+                res.update(status="error", note="ไม่มี API key ของ AbuseIPDB")
+                return res
 
             if r.status_code == 200:
                 data = r.json().get("data", {})
@@ -141,10 +139,11 @@ async def _check_one(client, sem, ip, days, state):
 
 async def check_ips(ips, days=90):
     """ตรวจรายการ IP (ผ่าน parse_ips แล้ว) คืน (ผลลัพธ์ตามลำดับเดิม, โควตาที่เหลือหรือ None)"""
-    if not ti.ABUSEIPDB_API_KEY:
+    if not ti.ABUSEIPDB_KEYS:
         raise NoApiKeyError()
-    state = {"rate_limited": False, "remaining": None}
+    state = {"rate_limited": False}
     sem = asyncio.Semaphore(CONCURRENCY)
     async with httpx.AsyncClient(timeout=10.0) as client:
         results = await asyncio.gather(*[_check_one(client, sem, ip, days, state) for ip in ips])
-    return list(results), state["remaining"]
+    # โควตาที่เหลือวันนี้รวมทุก key ที่รู้ค่า (key ที่ยังไม่ได้ใช้วันนี้ไม่นับ)
+    return list(results), ti.abuse_remaining_total()
