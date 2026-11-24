@@ -1,10 +1,12 @@
 import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
 import re  # ค้นหา URL/โดเมนในข้อความ
+import time  # จับเวลาพัก key ที่โดนจำกัด
+import asyncio  # รอ key กลับมาใช้ได้ (พักครบนาที)
 import base64  # สร้างรหัส URL ตามรูปแบบของ VirusTotal
 import httpx  # ยิง HTTP request แบบ async
 import ipaddress  # ตรวจและแยกประเภท IP
 import pycountry  # แปลงรหัสประเทศเป็นชื่อประเทศ
-from datetime import datetime  # วันที่และเวลา
+from datetime import datetime, timedelta  # วันที่และเวลา
 import zoneinfo  # โซนเวลา (เช่น Asia/Bangkok)
 from dotenv import load_dotenv  # โหลดค่าจากไฟล์ .env
 
@@ -18,23 +20,123 @@ VIRUSTOTAL_KEYS = [k.strip() for k in os.getenv("VIRUSTOTAL_API_KEYS", os.getenv
 ABUSEIPDB_API_KEY = ABUSEIPDB_KEYS[0] if ABUSEIPDB_KEYS else ""   # ค่าเดิม (key แรก) เก็บไว้เพื่อความเข้ากันได้ โค้ดที่ยิง API ใช้ abuse_get() ที่หมุนทุก key
 VIRUSTOTAL_API_KEY = VIRUSTOTAL_KEYS[0] if VIRUSTOTAL_KEYS else ""
 
-# VirusTotal แบบฟรีจำกัด 4 ครั้ง/นาที ต่อ key จึงหมุนใช้ทุก key (ใน .env: VIRUSTOTAL_API_KEYS=key1,key2,...)
-# แต่ละคำขอเริ่มที่ key ถัดไป ถ้า key นั้นโดนจำกัด (429) หรือใช้ไม่ได้ (401/403) ลอง key ถัดไปจนครบ
+# ===================== หมุนใช้ API key (VirusTotal / AbuseIPDB) =====================
+# ทุกคำขอเริ่มที่ key ถัดไป (กระจายงานไปทุก key คำขอที่ทำพร้อมกันจึงใช้คนละ key)
+# key ที่โควตาหมด/ใช้ไม่ได้ถูก "พัก" (ไม่ส่งคำขอไปอีกจนครบเวลา) แล้วใช้ key ที่เหลือต่อ ทุก key ถูกพัก = คืน 429 ทันทีโดยไม่ยิง API
+# สถานะการพักเก็บในหน่วยความจำ รีสตาร์ตแอปแล้วเริ่มใหม่ (key ที่หมดจริงจะตอบ 429 แล้วถูกพักอีกรอบเอง)
+# VirusTotal แบบฟรี: 4 ครั้ง/นาที และ 500 ครั้ง/วัน ต่อ key; ตอบ 429 เหมือนกันทั้งสองกรณี จึงแยกด้วยวิธีนี้:
+#   429 ครั้งแรก = พัก VT_COOLDOWN_SECONDS (จำกัดรายนาที) ถ้ายัง 429 หลังพักครบ ติดกัน VT_DAILY_STRIKES ครั้ง = โควตารายวันหมด พักถึงเที่ยงคืน UTC (07:00 เวลาไทย)
+#   ใช้ครบ VT_DAILY_LIMIT ครั้งในวัน (นับเฉพาะตั้งแต่เปิดแอป) = พักถึงเที่ยงคืน UTC ทันที ไม่ต้องรอโดน 429 (0 = ไม่จำกัด สำหรับ key แบบเสียเงิน)
+# AbuseIPDB: 429 = โควตาหมด พักตาม header Retry-After (ไม่มี = ถึงเที่ยงคืน UTC), X-RateLimit-Remaining = 0 พักทันที
+# 401/403 (key ผิด/ไม่มีสิทธิ์) พักถึงเที่ยงคืน UTC ทั้งสองบริการ
+VT_COOLDOWN_SECONDS = 60
+VT_DAILY_STRIKES = 3
+VT_DAILY_LIMIT = int(os.getenv("VIRUSTOTAL_DAILY_LIMIT", "500") or 0)
+KEY_WAIT_MAX_SECONDS = 65   # ทุก key พักอยู่แต่มี key ที่จะกลับมาภายในเวลานี้ = รอแล้วลองใหม่ 1 รอบ (ไม่ปล่อยให้ล้ม)
+
+_key_block = {}     # (บริการ, key) -> (พักถึงเวลา epoch, เหตุผล)
+_key_strikes = {}   # ("vt", key) -> (จำนวน 429 ที่เกิดหลังพักครบ, เวลาครั้งล่าสุด)
+_key_used = {}      # ("vt", key) -> (จำนวนคำขอที่ได้คำตอบวันนี้, วันที่ UTC)
+
+
+class _AllKeysBlocked:
+    """คำตอบแทนเมื่อทุก key ถูกพัก (ไม่ได้ยิง API) ให้โค้ดเดิมเห็นเป็น 429"""
+    status_code = 429
+    headers = {}
+
+    def json(self):
+        return {}
+
+
+def _seconds_to_utc_midnight() -> float:
+    now = datetime.now(zoneinfo.ZoneInfo("UTC"))
+    nxt = (now + timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
+    return (nxt - now).total_seconds()
+
+
+def _key_label(service: str, key: str) -> str:
+    """ชื่อ key สำหรับพิมพ์ลงเทอร์มินัล (บอกแค่ลำดับ ไม่พิมพ์ค่า key)"""
+    keys, name = (VIRUSTOTAL_KEYS, "VirusTotal") if service == "vt" else (ABUSEIPDB_KEYS, "AbuseIPDB")
+    return f"{name} key ลำดับที่ {keys.index(key) + 1}" if key in keys else f"{name} key"
+
+
+def _blocked_left(service: str, key: str) -> float:
+    b = _key_block.get((service, key))
+    return max(0.0, b[0] - time.time()) if b else 0.0
+
+
+def _block_key(service: str, key: str, seconds: float, reason: str):
+    until = time.time() + max(0.0, seconds)
+    prev = _key_block.get((service, key))
+    if prev and prev[0] >= until:
+        return
+    _key_block[(service, key)] = (until, reason)
+    if seconds > KEY_WAIT_MAX_SECONDS:   # พิมพ์เฉพาะการพักยาว (พักรายนาทีเกิดบ่อย ไม่ต้องแจ้ง)
+        th = datetime.fromtimestamp(until, zoneinfo.ZoneInfo("Asia/Bangkok")).strftime("%d/%m %H:%M")
+        print(f"[Threat Intel] {_key_label(service, key)}: {reason} หยุดใช้ถึง {th} น. (เวลาไทย) ใช้ key ที่เหลือแทน")
+
+
+def _rotated(service: str, keys: list, start: int) -> list:
+    """key เรียงจากลำดับ start แล้ววนรอบ ตัด key ที่ถูกพักออก"""
+    n = len(keys)
+    return [keys[(start + i) % n] for i in range(n) if _blocked_left(service, keys[(start + i) % n]) == 0]
+
+
+def key_pool_status() -> dict:
+    """จำนวน key ทั้งหมด/ใช้ได้/ถูกพัก ของแต่ละบริการ (ไม่คืนค่า key)"""
+    out = {}
+    for name, svc, keys in (("virustotal", "vt", VIRUSTOTAL_KEYS), ("abuseipdb", "abuse", ABUSEIPDB_KEYS)):
+        blocked = sum(1 for k in keys if _blocked_left(svc, k) > 0)
+        out[name] = {"total": len(keys), "usable": len(keys) - blocked, "blocked": blocked}
+    return out
+
+
+def reset_key_pool():
+    """ล้างสถานะการพัก key ทั้งหมด (ใช้ในเทส)"""
+    _key_block.clear()
+    _key_strikes.clear()
+    _key_used.clear()
+
+
 _vt_next = 0
 
 
 def _vt_key_order() -> list:
-    """ลำดับ key ที่จะลองสำหรับคำขอนี้ (เริ่มที่ key ถัดจากคำขอก่อน แล้ววนรอบ)"""
+    """ลำดับ key VirusTotal ที่จะลองสำหรับคำขอนี้ (เริ่มที่ key ถัดจากคำขอก่อน วนรอบ ข้าม key ที่ถูกพัก)"""
     global _vt_next
     if not VIRUSTOTAL_KEYS:
         return []
     start = _vt_next % len(VIRUSTOTAL_KEYS)
     _vt_next += 1
-    return VIRUSTOTAL_KEYS[start:] + VIRUSTOTAL_KEYS[:start]
+    return _rotated("vt", VIRUSTOTAL_KEYS, start)
+
+
+def _vt_after_response(key: str, code: int):
+    """จดผลคำขอ VirusTotal ของ key นี้ แล้วพัก key ตามกฎด้านบน"""
+    k = ("vt", key)
+    if code == 429:
+        cnt, last = _key_strikes.get(k, (0, 0.0))
+        now = time.time()
+        if now - last >= VT_COOLDOWN_SECONDS:   # นับเฉพาะ 429 หลังพักครบ (คำขอพร้อมกันหลายอันไม่นับซ้ำ)
+            cnt, last = cnt + 1, now
+        _key_strikes[k] = (cnt, last)
+        if cnt >= VT_DAILY_STRIKES:
+            _block_key("vt", key, _seconds_to_utc_midnight(), "โควตารายวันหมด (ตอบ 429 ต่อเนื่องหลังพัก)")
+        else:
+            _block_key("vt", key, VT_COOLDOWN_SECONDS, "ถูกจำกัดความถี่รายนาที (429)")
+    elif code in (401, 403):
+        _block_key("vt", key, _seconds_to_utc_midnight(), f"key ใช้ไม่ได้ (HTTP {code})")
+    else:
+        _key_strikes.pop(k, None)
+        today = datetime.now(zoneinfo.ZoneInfo("UTC")).date()
+        n, d = _key_used.get(k, (0, today))
+        n = n + 1 if d == today else 1
+        _key_used[k] = (n, today)
+        if VT_DAILY_LIMIT and n >= VT_DAILY_LIMIT:
+            _block_key("vt", key, _seconds_to_utc_midnight(), f"ใช้ครบ {VT_DAILY_LIMIT} ครั้งวันนี้")
 
 
 # AbuseIPDB หมุนใช้ทุก key แบบเดียวกับ VirusTotal (ใน .env: ABUSEIPDB_API_KEYS=key1,key2,...) ใช้ทั้งวิเคราะห์ Ticket และ IP Quick Check
-# key ที่ตอบ 429 (โควตาหมด) / 401 / 403 (key ใช้ไม่ได้) ข้ามไป key ถัดไป
 ABUSEIPDB_URL = "https://api.abuseipdb.com/api/v2/check"
 _abuse_next = 0
 # โควตาที่เหลือล่าสุดของแต่ละ key (ลำดับ key -> (ค่า, วันที่ UTC)) โควตา AbuseIPDB รีเซ็ตทุกวันตามเวลา UTC
@@ -42,31 +144,45 @@ _abuse_remaining = {}
 
 
 def _abuse_key_order() -> list:
-    """ลำดับ (ลำดับ key, key) ที่จะลองสำหรับคำขอนี้ (เริ่มที่ key ถัดจากคำขอก่อน แล้ววนรอบ)"""
+    """ลำดับ (ลำดับ key, key) ที่จะลองสำหรับคำขอนี้ (เริ่มที่ key ถัดจากคำขอก่อน วนรอบ ข้าม key ที่ถูกพัก)"""
     global _abuse_next
     if not ABUSEIPDB_KEYS:
         return []
     start = _abuse_next % len(ABUSEIPDB_KEYS)
     _abuse_next += 1
-    order = list(range(start, len(ABUSEIPDB_KEYS))) + list(range(start))
-    return [(i, ABUSEIPDB_KEYS[i]) for i in order]
+    return [(ABUSEIPDB_KEYS.index(k), k) for k in _rotated("abuse", ABUSEIPDB_KEYS, start)]
+
+
+def abuse_keys_usable() -> int:
+    """จำนวน key AbuseIPDB ที่ยังไม่ถูกพัก"""
+    return sum(1 for k in ABUSEIPDB_KEYS if _blocked_left("abuse", k) == 0)
 
 
 async def abuse_get(client, params: dict):
-    """ยิง GET ไป AbuseIPDB โดยหมุน key (ข้าม key ที่โดน 429/401/403) คืน response สุดท้าย หรือ None ถ้าไม่มี key
+    """ยิง GET ไป AbuseIPDB โดยหมุน key (ข้าม key ที่ถูกพัก, key ที่ตอบ 429/401/403 ถูกพักแล้วลอง key ถัดไป)
+    คืน response สุดท้าย, None ถ้าไม่มี key, หรือคำตอบ 429 แทน (ไม่ยิง API) ถ้าทุก key ถูกพัก
     จดโควตาที่เหลือของแต่ละ key จาก header X-RateLimit-Remaining (429 = เหลือ 0)"""
+    if not ABUSEIPDB_KEYS:
+        return None
     response = None
     for idx, key in _abuse_key_order():
         response = await client.get(ABUSEIPDB_URL, headers={"Accept": "application/json", "Key": key}, params=params)
-        remaining = (getattr(response, "headers", None) or {}).get("X-RateLimit-Remaining")
+        headers = getattr(response, "headers", None) or {}
+        remaining = headers.get("X-RateLimit-Remaining")
         today = datetime.now(zoneinfo.ZoneInfo("UTC")).date()
         if response.status_code == 429:
             _abuse_remaining[idx] = (0, today)
+            ra = str(headers.get("Retry-After") or "").strip()
+            _block_key("abuse", key, int(ra) if ra.isdigit() and int(ra) > 0 else _seconds_to_utc_midnight(), "โควตาหมด (429)")
+        elif response.status_code in (401, 403):
+            _block_key("abuse", key, _seconds_to_utc_midnight(), f"key ใช้ไม่ได้ (HTTP {response.status_code})")
         elif remaining is not None and str(remaining).isdigit():
             _abuse_remaining[idx] = (int(remaining), today)
+            if int(remaining) == 0:
+                _block_key("abuse", key, _seconds_to_utc_midnight(), "ใช้โควตาวันนี้ครบแล้ว")
         if response.status_code not in (401, 403, 429):
-            break
-    return response
+            return response
+    return response if response is not None else _AllKeysBlocked()
 
 
 def abuse_remaining_total():
@@ -230,12 +346,8 @@ async def check_virustotal(ip: str) -> dict:
 
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
-            response = None
-            for key in _vt_key_order():
-                response = await client.get(url, headers={"x-apikey": key})
-                if response.status_code not in (401, 403, 429):
-                    break   # ได้คำตอบแล้ว (สำเร็จหรือ error อื่น) ไม่ต้องลอง key อื่น
-            else:
+            response = await _vt_get(client, url)   # หมุน key + พัก key ที่หมด (ดู _vt_get)
+            if response is not None and response.status_code in (401, 403, 429):
                 print(f"VT: ทุก key ถูกจำกัดจำนวนครั้งหรือใช้ไม่ได้ ตรวจ {ip} ไม่สำเร็จ (HTTP {response.status_code})")
             if response is not None and response.status_code == 200:
                 data = response.json()
@@ -342,13 +454,24 @@ def extract_urls(text: str, exclude_hosts=()) -> list:
 
 
 async def _vt_get(client, url: str):
-    """ยิง GET ไป VirusTotal โดยหมุน key (ข้าม key ที่โดน 429/401/403) คืน response สุดท้าย หรือ None ถ้าไม่มี key"""
+    """ยิง GET ไป VirusTotal โดยหมุน key (ข้าม key ที่ถูกพัก, key ที่ตอบ 429/401/403 ถูกพักแล้วลอง key ถัดไป)
+    ทุก key พักแค่รายนาที (กลับมาภายใน KEY_WAIT_MAX_SECONDS) = รอแล้วลองใหม่ 1 รอบ
+    คืน response สุดท้าย, None ถ้าไม่มี key, หรือคำตอบ 429 แทน (ไม่ยิง API) ถ้าทุก key ถูกพัก"""
+    if not VIRUSTOTAL_KEYS:
+        return None
     response = None
-    for key in _vt_key_order():
-        response = await client.get(url, headers={"x-apikey": key})
-        if response.status_code not in (401, 403, 429):
-            break
-    return response
+    for attempt in range(2):
+        for key in _vt_key_order():
+            response = await client.get(url, headers={"x-apikey": key})
+            _vt_after_response(key, response.status_code)
+            if response.status_code not in (401, 403, 429):
+                return response
+        wait = min(_blocked_left("vt", k) for k in VIRUSTOTAL_KEYS)
+        if attempt == 0 and 0 < wait <= KEY_WAIT_MAX_SECONDS:
+            await asyncio.sleep(wait + 0.2)
+            continue
+        break
+    return response if response is not None else _AllKeysBlocked()
 
 
 def _vt_stats(response) -> dict:

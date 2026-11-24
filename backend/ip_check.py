@@ -2,8 +2,8 @@
 Quick IP Check: ตรวจหลาย IP กับ AbuseIPDB แบบด่วน (ย้ายมาจากสคริปต์ "check ip.py")
 - ใช้ API key จาก .env ผ่าน backend/threat_intel.py (ห้ามฝัง key ในโค้ด)
 - ตัด IP ซ้ำ, ข้าม IP ภายใน (private), ตรวจพร้อมกันได้ไม่เกิน CONCURRENCY
-- หมุนใช้ทุก key ใน ABUSEIPDB_API_KEYS ผ่าน threat_intel.abuse_get (key ที่โดน 429/401/403 ข้ามไปตัวถัดไป)
-- ทุก key โควตาหมด (HTTP 429): ลองซ้ำ 2 ครั้งแล้วหยุดเรียก API ที่เหลือทั้งหมด (สคริปต์เดิมวนซ้ำไม่จบ)
+- หมุนใช้ทุก key ใน ABUSEIPDB_API_KEYS ผ่าน threat_intel.abuse_get (key ที่โดน 429/401/403 ถูกพัก แล้วใช้ key ที่เหลือ)
+- ทุก key ถูกพัก (โควตาหมด) หยุดเรียก API ที่เหลือทั้งหมดทันที; ยังมี key ที่ใช้ได้แต่ได้ 429 ลองซ้ำไม่เกิน 2 ครั้ง
 - เก็บผลไว้ในหน่วยความจำ CACHE_TTL_SECONDS กันตรวจ IP เดิมซ้ำเปลืองโควตา
 """
 import asyncio  # งานแบบ async (ทำหลายอย่างพร้อมกัน)
@@ -122,7 +122,7 @@ async def _check_one(client, sem, ip, days, state):
                 _cache[(ip, days)] = (time.time(), dict(res))
                 return res
             if r.status_code == 429:
-                if attempt < 2:
+                if attempt < 2 and ti.abuse_keys_usable():   # ทุก key ถูกพักแล้ว = ไม่ต้องรอลองซ้ำ
                     await asyncio.sleep(RETRY_SLEEP_SECONDS)
                     continue
                 state["rate_limited"] = True   # หยุดเรียก API ของ IP ที่เหลือ ไม่ยิงซ้ำให้เปลืองและโดนบล็อก

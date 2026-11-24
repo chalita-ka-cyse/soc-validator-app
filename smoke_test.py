@@ -1049,6 +1049,7 @@ def main():
     httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.RETRY_SLEEP_SECONDS, ipc.ti._abuse_next = _fake_abuse_get, ["test-key"], 0, 0
     ipc._cache.clear()
     ipc.ti._abuse_remaining.clear()
+    ipc.ti.reset_key_pool()
     try:
         r = client.post("/api/v1/ip-check", json={"ips": ["8.8.8.8", "8.8.8.8", "10.0.0.1", "not-an-ip", "1.1.1.1"], "max_age_days": 90})
         jb = r.json() if r.status_code == 200 else {}
@@ -1067,8 +1068,9 @@ def main():
               len(calls) == n_before and r2.json()["results"][0]["cached"] is True)
         calls.clear()
         r3 = client.post("/api/v1/ip-check", json={"ips": ["9.9.9.9", "1.0.0.1"]})
-        check("ip-check: โดน 429 ลองซ้ำ 3 ครั้งแล้วหยุด (ไม่วนไม่จบ) และแจ้ง rate_limited",
-              r3.status_code == 200 and r3.json()["rate_limited"] is True and calls.count("9.9.9.9") == 3, f"{calls}")
+        check("ip-check: โดน 429 = key ถูกพัก ทุก key พักแล้วหยุดทันที ไม่ยิงซ้ำ และแจ้ง rate_limited",
+              r3.status_code == 200 and r3.json()["rate_limited"] is True and calls.count("9.9.9.9") == 1, f"{calls}")
+        ipc.ti.reset_key_pool()
         ipc.ti.ABUSEIPDB_KEYS = []
         check("ip-check: ไม่มี API key -> 400", client.post("/api/v1/ip-check", json={"ips": ["8.8.4.4"]}).status_code == 400)
         ipc.ti.ABUSEIPDB_KEYS = ["test-key"]
@@ -1080,6 +1082,7 @@ def main():
         httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.RETRY_SLEEP_SECONDS, ipc.ti._abuse_next = saved
         ipc._cache.clear()
         ipc.ti._abuse_remaining.clear()
+        ipc.ti.reset_key_pool()
 
     # --- AbuseIPDB หมุนใช้หลาย key (วิเคราะห์ Ticket + IP Quick Check): คำขอถัดไปเริ่มที่ key ถัดไป, key ที่โดน 429 ข้ามไป key ถัดไป ---
     _ab_used = []
@@ -1116,6 +1119,30 @@ def main():
           and _ab_quota == 400, f"{_ab_used_case} / {[r['status'] for r in _ab_r]} / {_ab_quota}")
     check("AbuseIPDB: IP Quick Check ใช้ตัวหมุน key เดียวกัน (ต่อจากคำขอก่อน) และรายงานโควตารวม",
           _ab_used == ["a1"] and _ab_ipc[0].get("score") == 80 and _ab_ipc_quota == 400, f"{_ab_used} / {_ab_ipc_quota}")
+
+    # --- AbuseIPDB พัก key ที่หมด: key ที่ตอบ 429 / เหลือ 0 ไม่ถูกส่งคำขออีก, ทุก key พัก = คืน 429 โดยไม่ยิง API ---
+    _ab_used.clear()
+
+    async def _fake_ab_pool_get(self, url, headers=None, **kw):
+        k = headers.get("Key")
+        _ab_used.append(k)
+        if k == "p1":
+            return _AbRotResp(429, 0)
+        return _AbRotResp(200, 1 if len([u for u in _ab_used if u == "p2"]) == 1 else 0)
+
+    _ab_saved = (httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.ti._abuse_next)
+    httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.ti._abuse_next = _fake_ab_pool_get, ["p1", "p2"], 0
+    ipc.ti.reset_key_pool()
+    try:
+        _abp = [loop.run_until_complete(ipc.ti.check_abuseipdb("8.8.8.8")) for _ in range(4)]
+        _abp_status = ipc.ti.key_pool_status()["abuseipdb"]
+    finally:
+        httpx.AsyncClient.get, ipc.ti.ABUSEIPDB_KEYS, ipc.ti._abuse_next = _ab_saved
+        ipc.ti._abuse_remaining.clear()
+        ipc.ti.reset_key_pool()
+    check("AbuseIPDB: key ที่โควตาหมดถูกพัก ใช้ key ที่เหลือต่อจนหมด แล้วหยุดยิง API (ไม่มีคำขอเปล่า)",
+          _ab_used == ["p1", "p2", "p2"] and [r["status"] for r in _abp] == ["ok", "ok", "unavailable", "unavailable"]
+          and _abp_status == {"total": 2, "usable": 0, "blocked": 2}, f"{_ab_used} / {[r['status'] for r in _abp]} / {_abp_status}")
 
     # --- ส่งออก Excel (Incident History) ---
     import io
@@ -1595,6 +1622,53 @@ def main():
     check("VirusTotal: หมุนใช้ key ทีละตัว และ key ที่ตอบ 429 ข้ามไปใช้ key ถัดไปจนได้ผล",
           _vt_used == ["k1", "k2", "k3", "k3"] and all(r["status"] == "ok" and r["vt_total_engines"] == 10 for r in _vt_r),
           f"{_vt_used} / {[r['status'] for r in _vt_r]}")
+
+    # --- VirusTotal พัก key: 429 ซ้ำหลังพักครบ 3 ครั้ง = โควตารายวันหมด พักทั้งวัน, ใช้ครบเพดานรายวัน = พัก, พักรายนาทีทุก key = รอแล้วลองใหม่ ---
+    _vt_cfg = (_ti_vt.VT_COOLDOWN_SECONDS, _ti_vt.VT_DAILY_LIMIT, _ti_vt.KEY_WAIT_MAX_SECONDS)
+    _vt_used.clear()
+
+    async def _fake_vt_pool_get(self, url, headers=None, **kw):
+        k = headers.get("x-apikey")
+        _vt_used.append(k)
+        if k == "v1":
+            return _VtResp(429)
+        if k == "w1":   # ครั้งแรก 429 (จำกัดรายนาที) ครั้งต่อไปได้ผล
+            return _VtResp(429 if _vt_used.count("w1") == 1 else 200)
+        return _VtResp(200)
+
+    _vt_saved = (httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next)
+    httpx.AsyncClient.get = _fake_vt_pool_get
+    try:
+        # (1) v1 ตอบ 429 ตลอด (พักรายนาที = 0 วิในเทส จึงนับครบ 3 ครั้งเร็ว) -> พักทั้งวัน ไม่ถูกเรียกอีก
+        _ti_vt.reset_key_pool()
+        _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = ["v1", "v2"], 0
+        _ti_vt.VT_COOLDOWN_SECONDS, _ti_vt.VT_DAILY_LIMIT, _ti_vt.KEY_WAIT_MAX_SECONDS = 0, 0, 0
+        _vp = [loop.run_until_complete(_ti_vt.check_virustotal("8.8.8.8")) for _ in range(8)]
+        _vp_v1 = _vt_used.count("v1")
+        _vp_status = _ti_vt.key_pool_status()["virustotal"]
+        # (2) เพดานรายวัน 2 ครั้ง key เดียว -> ครั้งที่ 3 คืน unavailable โดยไม่ยิง API
+        _ti_vt.reset_key_pool()
+        _vt_used.clear()
+        _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next, _ti_vt.VT_DAILY_LIMIT = ["v2"], 0, 2
+        _vl = [loop.run_until_complete(_ti_vt.check_virustotal("8.8.8.8"))["status"] for _ in range(3)]
+        _vl_calls = len(_vt_used)
+        # (3) key เดียวโดนจำกัดรายนาที -> รอพักครบแล้วลองใหม่ได้ผล (ไม่ล้ม)
+        _ti_vt.reset_key_pool()
+        _vt_used.clear()
+        _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = ["w1"], 0
+        _ti_vt.VT_COOLDOWN_SECONDS, _ti_vt.VT_DAILY_LIMIT, _ti_vt.KEY_WAIT_MAX_SECONDS = 0.3, 0, 5
+        _vw = loop.run_until_complete(_ti_vt.check_virustotal("8.8.8.8"))
+    finally:
+        httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = _vt_saved
+        _ti_vt.VT_COOLDOWN_SECONDS, _ti_vt.VT_DAILY_LIMIT, _ti_vt.KEY_WAIT_MAX_SECONDS = _vt_cfg
+        _ti_vt.reset_key_pool()
+    check("VirusTotal: key ที่ตอบ 429 ต่อเนื่องหลังพัก 3 ครั้งถูกพักทั้งวัน ใช้ key ที่เหลือต่อ (ทุกคำขอได้ผล)",
+          _vp_v1 == 3 and all(r["status"] == "ok" for r in _vp) and _vp_status == {"total": 2, "usable": 1, "blocked": 1},
+          f"v1={_vp_v1} / {[r['status'] for r in _vp]} / {_vp_status}")
+    check("VirusTotal: ใช้ครบเพดานรายวันแล้วพัก key ทุก key พัก = ตอบ unavailable ทันทีโดยไม่ยิง API",
+          _vl == ["ok", "ok", "unavailable"] and _vl_calls == 2, f"{_vl} / calls={_vl_calls}")
+    check("VirusTotal: ทุก key พักแค่รายนาที = รอแล้วลองใหม่ได้ผล",
+          _vw["status"] == "ok" and _vt_used == ["w1", "w1"], f"{_vw['status']} / {_vt_used}")
 
     # --- URL/โดเมนใน log: ดึง URL (รวม hxxp/[.]) + โดเมนเปล่า ตัดชื่อไฟล์/โดเมนภายใน/อีเมล/ชื่อเครื่อง, ตรวจ VirusTotal, ติดธงอย่างเดียว ---
     _url_text = ("URL: hxxp://cdn.bad-site[.]com/a?x=1, cdn.pulorahivotuto.com และ chrome.exe juckchai_wat.dtgsiam.local "
