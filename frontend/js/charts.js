@@ -77,16 +77,16 @@ async function loadInternalDashboardData() {
         const medPct = total > 0 ? ((mediumCnt / total) * 100).toFixed(1) : 0;
         const lowPct = total > 0 ? ((lowCnt / total) * 100).toFixed(1) : 0;
 
-        if (document.getElementById('cntSevCritical')) document.getElementById('cntSevCritical').innerText = criticalCnt;
+        if (document.getElementById('cntSevCritical')) document.getElementById('cntSevCritical').innerText = fmtNum(criticalCnt);
         if (document.getElementById('pctSevCritical')) document.getElementById('pctSevCritical').innerText = `(${critPct}%)`;
 
-        if (document.getElementById('cntSevHigh')) document.getElementById('cntSevHigh').innerText = highCnt;
+        if (document.getElementById('cntSevHigh')) document.getElementById('cntSevHigh').innerText = fmtNum(highCnt);
         if (document.getElementById('pctSevHigh')) document.getElementById('pctSevHigh').innerText = `(${highPct}%)`;
 
-        if (document.getElementById('cntSevMedium')) document.getElementById('cntSevMedium').innerText = mediumCnt;
+        if (document.getElementById('cntSevMedium')) document.getElementById('cntSevMedium').innerText = fmtNum(mediumCnt);
         if (document.getElementById('pctSevMedium')) document.getElementById('pctSevMedium').innerText = `(${medPct}%)`;
 
-        if (document.getElementById('cntSevLow')) document.getElementById('cntSevLow').innerText = lowCnt;
+        if (document.getElementById('cntSevLow')) document.getElementById('cntSevLow').innerText = fmtNum(lowCnt);
         if (document.getElementById('pctSevLow')) document.getElementById('pctSevLow').innerText = `(${lowPct}%)`;
 
         // 🎯 ร่างอัตโนมัติ (Summary + การ์ดข้อเสนอแนะ) สร้างจากกฎใน dashinsights.js เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน
@@ -107,10 +107,10 @@ async function loadInternalDashboardData() {
 
 // ใส่ตัวเลขลงการ์ด KPI (รวม ROI และต้นทุน AI) บน Dashboard
 function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved, aiCostUsd, aiTrackedCnt) {
-    if (document.getElementById('kpiTotal')) document.getElementById('kpiTotal').innerText = total;
-    if (document.getElementById('kpiTP')) document.getElementById('kpiTP').innerText = tp;
-    if (document.getElementById('kpiFP')) document.getElementById('kpiFP').innerText = fp;
-    if (document.getElementById('kpiHighRisk')) document.getElementById('kpiHighRisk').innerText = highRisk;
+    if (document.getElementById('kpiTotal')) document.getElementById('kpiTotal').innerText = fmtNum(total);
+    if (document.getElementById('kpiTP')) document.getElementById('kpiTP').innerText = fmtNum(tp);
+    if (document.getElementById('kpiFP')) document.getElementById('kpiFP').innerText = fmtNum(fp);
+    if (document.getElementById('kpiHighRisk')) document.getElementById('kpiHighRisk').innerText = fmtNum(highRisk);
 
     if (document.getElementById('kpiTPPercent')) document.getElementById('kpiTPPercent').innerText = `${tpPct}% (Threat Real)`;
     if (document.getElementById('kpiFPPercent')) document.getElementById('kpiFPPercent').innerText = `${fpPct}% (Filtered Noise)`;
@@ -133,7 +133,7 @@ function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workD
     }
     if (document.getElementById('txtAiCostNote')) {
         document.getElementById('txtAiCostNote').innerText = aiCnt > 0
-            ? `เฉลี่ย $${(aiCost / aiCnt).toFixed(4)} / Ticket (นับจาก ${aiCnt} จาก ${total || 0} Ticket ที่มีบันทึก)`
+            ? `เฉลี่ย $${(aiCost / aiCnt).toFixed(4)} / Ticket (นับจาก ${fmtNum(aiCnt)} จาก ${fmtNum(total || 0)} Ticket ที่มีบันทึก)`
             : 'ยังไม่มีบันทึกต้นทุน AI ในช่วงนี้';
     }
     if (document.getElementById('txtEffRate')) {
@@ -388,7 +388,7 @@ function renderSeverityDoughnutChart(critical, high, medium, low) {
                             const val = ctx.raw;
                             const totalVal = ctx.dataset.data.reduce((a, b) => a + b, 0);
                             const pct = totalVal > 0 ? ((val / totalVal) * 100).toFixed(1) : 0;
-                            return ` ${ctx.label}: ${val} cases (${pct}%)`;
+                            return ` ${ctx.label}: ${fmtNum(val)} cases (${pct}%)`;
                         } 
                     } 
                 }
@@ -498,7 +498,7 @@ function renderTopTargetedAssets(items) {
                 },
                 plugins: {
                     legend: { display: false },
-                    tooltip: { callbacks: { label: (ctx) => ` ${ctx.raw} incident cases` } }
+                    tooltip: { callbacks: { label: (ctx) => ` ${fmtNum(ctx.raw)} incident cases` } }
                 }
             }
         });
@@ -511,7 +511,7 @@ function renderTopTargetedAssets(items) {
             <div class="p-2 rounded bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 transition-colors">
                 <div class="flex justify-between items-center mb-1">
                     <span class="${colorClass} truncate max-w-[260px]" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-                    <span class="text-slate-300 font-bold text-xs">${count} <span class="text-[10px] font-normal text-slate-400">cases</span></span>
+                    <span class="text-slate-300 font-bold text-xs">${fmtNum(count)} <span class="text-[10px] font-normal text-slate-400">cases</span></span>
                 </div>
                 <div class="w-full bg-slate-800/80 h-1 rounded-full overflow-hidden">
                     <div class="${bgClass} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>

@@ -65,7 +65,7 @@ function execPresentEventRow(g, ref, sevLabel, lead) {
                 <button type="button" onclick="execGoToEvent('${sevLabel}', '${ref}')" title="ดู Ticket ของเหตุการณ์นี้ใน Tab Incident History Logs"
                     class="text-left text-slate-200 hover:text-sky-300 hover:underline cursor-pointer break-words max-w-full font-bold">${escapeHtml(g.name)}</button>
             </td>
-            <td class="p-2.5 text-slate-200 whitespace-nowrap">${g.count} Ticket</td>
+            <td class="p-2.5 text-slate-200 whitespace-nowrap">${fmtNum(g.count)} Ticket</td>
             <td class="p-2.5 text-slate-300 break-words font-sans text-sm">${execPresentDescOf(g.name)}</td>
             <td class="p-2.5">${execEventStatusHtml(g)}</td>
         </tr>`;
@@ -110,9 +110,9 @@ function execPresentFillEvents() {
         execEventNames[r.ref] = r.g.name;
         return execPresentEventRow(r.g, r.ref, r.s.label, `<span class="${r.s.text} font-bold">${r.s.label}</span>`);
     }).join('');
-    const sevCounts = ['critical', 'high', 'medium'].map(k => `${EXEC_SEVERITIES.find(x => x.key === k).label} ${st.buckets[k].length}`).join(' · ');
+    const sevCounts = ['critical', 'high', 'medium'].map(k => `${EXEC_SEVERITIES.find(x => x.key === k).label} ${fmtNum(st.buckets[k].length)}`).join(' · ');
     const moreNote = severe.length > shown.length
-        ? `<div class="text-xs font-mono text-slate-500 mt-2">และอีก ${severe.length - shown.length} เหตุการณ์ (ดูทั้งหมดได้ในหน้า Executive ปกติหรือ Tab Incident History Logs)</div>` : '';
+        ? `<div class="text-xs font-mono text-slate-500 mt-2">และอีก ${fmtNum(severe.length - shown.length)} เหตุการณ์ (ดูทั้งหมดได้ในหน้า Executive ปกติหรือ Tab Incident History Logs)</div>` : '';
     const sevHtml = severe.length ? execPresentTable(sevRows, 'ระดับ') + moreNote
         : '<div class="text-center text-emerald-400 font-mono text-sm py-4">เดือนนี้ไม่มี Ticket ระดับ Critical / High / Medium</div>';
 

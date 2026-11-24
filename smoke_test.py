@@ -2221,6 +2221,12 @@ def main():
               not out_of_scale, f"ไม่อยู่ในสเกล: {out_of_scale}")
         check("ตัวอักษรบนกราฟ: ใช้ chartFontSize() ตามสเกล ไม่ฝังขนาด px ตายตัว",
               "function chartFontSize" in cfg and not re.search(r"size:\s*\d+", charts) and charts.count("chartFontSize()") >= 4)
+        # ตัวเลขหลักพันใส่ , (1,234) ใน Tab Dashboard / Executive / รายงาน PDF ผ่าน fmtNum ใน config.js
+        fmt_files = ["charts.js", "dashinsights.js", "execcharts.js", "executive.js", "execpresent.js", "reportpdf.js"]
+        fmt_missing = [f for f in fmt_files if "fmtNum(" not in js_src.get(f, "")]
+        check("ตัวเลข: มี fmtNum() ใส่ตัวคั่นหลักพัน (รวม % และการ์ด Recommended Security Tuning Actions) และ Dashboard/Executive/รายงาน PDF เรียกใช้ (ตัวเลขบนกราฟ Executive ไม่ใช้ String() ดิบ)",
+              "function fmtNum" in cfg and r"\B(?=(\d{3})+(?!\d))" in cfg and not fmt_missing
+              and "put(String(" not in js_src.get("execcharts.js", ""), f"ไฟล์ที่ยังไม่ใช้: {fmt_missing}")
         check("กราฟ: ทุกกราฟวาดละเอียดอย่างน้อย 2 เท่า (devicePixelRatio: chartDpr()) กันตัวอักษรบนกราฟเบลอ",
               "function chartDpr" in cfg and charts.count("devicePixelRatio: chartDpr()") == charts.count("new Chart(") >= 3,
               f"new Chart={charts.count('new Chart(')} / chartDpr={charts.count('devicePixelRatio: chartDpr()')}")

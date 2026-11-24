@@ -43,7 +43,7 @@ function execStatusCounts(items) {
 function execEventStatusHtml(g) {
     const key = g.st.closed === g.count ? 'closed' : (g.st.pending === g.count ? 'pending' : 'in_progress');
     const partial = (key === 'in_progress' && g.st.closed > 0)
-        ? `<div class="text-[11px] text-slate-500 mt-1">ปิดแล้ว ${g.st.closed}/${g.count}</div>` : '';
+        ? `<div class="text-[11px] text-slate-500 mt-1">ปิดแล้ว ${fmtNum(g.st.closed)}/${fmtNum(g.count)}</div>` : '';
     return getStatusBadge(key) + partial;
 }
 
@@ -206,7 +206,7 @@ async function renderExecutiveReport() {
                     <button type="button" onclick="execGoToEvent('${s.label}', '${ref}')" title="ดู Ticket ของเหตุการณ์นี้ใน Tab 3"
                         class="text-left text-slate-200 hover:text-sky-300 hover:underline cursor-pointer break-words max-w-full">${escapeHtml(g.name)}</button>
                 </td>
-                <td class="p-2.5 text-slate-200 whitespace-nowrap">${g.count} Ticket</td>
+                <td class="p-2.5 text-slate-200 whitespace-nowrap">${fmtNum(g.count)} Ticket</td>
                 <td class="p-2.5 text-slate-300 break-words">${escapeHtml(execSystemText(g))}</td>
                 <td class="p-2.5 text-slate-300 break-words">${escapeHtml(execHostText(g))}</td>
                 <td class="p-2.5 text-slate-300 break-words">${escapeHtml(execTeamText(g))}</td>
@@ -214,7 +214,7 @@ async function renderExecutiveReport() {
             </tr>`;
         }).join('');
         const stc = execStatusCounts(buckets[s.key]);
-        const chip = (n, label, cls) => `<div class="cyber-panel rounded-lg px-4 py-3 border border-slate-700 flex items-baseline gap-2"><span class="text-3xl font-bold ${cls}">${n}</span> <span class="text-base text-slate-300">${label}</span></div>`;
+        const chip = (n, label, cls) => `<div class="cyber-panel rounded-lg px-4 py-3 border border-slate-700 flex items-baseline gap-2"><span class="text-3xl font-bold ${cls}">${fmtNum(n)}</span> <span class="text-base text-slate-300">${label}</span></div>`;
         const statusChips = `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 font-mono">
             ${chip(buckets[s.key].length, 'Ticket ทั้งหมด', s.text)}
             ${chip(stc.closed, 'ปิดแล้ว', 'text-emerald-400')}
@@ -222,7 +222,7 @@ async function renderExecutiveReport() {
             ${chip(stc.pending, 'รอดำเนินการ', 'text-slate-300')}
         </div>`;
         const restHtml = rest.length
-            ? `<div class="text-xs font-mono text-slate-500 mt-2">และอีก ${rest.length} เหตุการณ์ (รวม ${restCases} Ticket)</div>` : '';
+            ? `<div class="text-xs font-mono text-slate-500 mt-2">และอีก ${fmtNum(rest.length)} เหตุการณ์ (รวม ${fmtNum(restCases)} Ticket)</div>` : '';
         return `
         <section class="cyber-panel p-5 rounded-xl border ${s.border.replace(/\s*acc-\S+/, '')}">
             <h4 class="font-bold text-lg mb-1"><span class="${s.text}">Incident ${s.th} (${s.label})</span></h4>

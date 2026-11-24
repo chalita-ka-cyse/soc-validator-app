@@ -65,7 +65,7 @@ function execPctText(part, total) {
     if (!total) return '0';
     if (part >= total) return '100';
     const p = (part / total) * 100;
-    return (p >= 99 || (p < 1 && part > 0)) ? String(Math.floor(p * 10) / 10) : String(Math.round(p));
+    return fmtNum((p >= 99 || (p < 1 && part > 0)) ? Math.floor(p * 10) / 10 : Math.round(p));
 }
 
 // สัดส่วนปิดงาน นับเฉพาะเคสที่ระบุระดับความรุนแรงได้ (ให้ตรงกับการ์ดสถานะในมุมมองรายละเอียด)
@@ -79,10 +79,10 @@ function execClosedStats(items) {
 function execDeltaHtml(cur, prev, upIsBad) {
     if (!prev) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
     const diff = cur - prev;
-    if (diff === 0) return `<div class="text-xs text-slate-400 mt-1">เท่าเดือนก่อน (${prev} Ticket)</div>`;
+    if (diff === 0) return `<div class="text-xs text-slate-400 mt-1">เท่าเดือนก่อน (${fmtNum(prev)} Ticket)</div>`;
     const pct = Math.round((Math.abs(diff) / prev) * 100);
     const bad = (diff > 0) === upIsBad;
-    return `<div class="text-xs ${bad ? 'text-red-400' : 'text-emerald-400'} mt-1">${diff > 0 ? '▲' : '▼'} ${pct}% จากเดือนก่อน (${prev} Ticket)</div>`;
+    return `<div class="text-xs ${bad ? 'text-red-400' : 'text-emerald-400'} mt-1">${diff > 0 ? '▲' : '▼'} ${fmtNum(pct)}% จากเดือนก่อน (${fmtNum(prev)} Ticket)</div>`;
 }
 
 // จัดกลุ่มเคสตามชื่อ (เหตุการณ์ / ระบบ) แยกจำนวนตามระดับ เอา Top N; nameOf คืนค่าว่าง = ไม่ระบุ (นับแยก)
@@ -206,16 +206,16 @@ const execValueLabelsPlugin = {
                 const x = arc.x + Math.cos(mid) * r;
                 const y = arc.y + Math.sin(mid) * r;
                 if (share >= 0.1) {
-                    put(String(values[i]), x, y - fs * 0.55, onFill);
+                    put(fmtNum(values[i]), x, y - fs * 0.55, onFill);
                     put(`${Math.round(share * 100)}%`, x, y + fs * 0.55, onFill);
                 } else {
-                    put(String(values[i]), x, y, onFill);
+                    put(fmtNum(values[i]), x, y, onFill);
                 }
             });
             const center = metas[0].data[0];
             if (total && center) {
                 ctx.font = fontOf(Math.round(fs * 2));
-                put(String(total), center.x, center.y - fs * 0.5, outside);
+                put(fmtNum(total), center.x, center.y - fs * 0.5, outside);
                 ctx.font = fontOf(fs);
                 put('Ticket', center.x, center.y + fs * 1.2, outside);
             }
@@ -223,7 +223,7 @@ const execValueLabelsPlugin = {
             metas.forEach((meta, d) => {
                 if (!chart.isDatasetVisible(d)) return;
                 meta.data.forEach((el, i) => {
-                    if (datasets[d].data[i] > 0) put(String(datasets[d].data[i]), el.x, el.y - 4, outside, 'center', 'bottom');
+                    if (datasets[d].data[i] > 0) put(fmtNum(datasets[d].data[i]), el.x, el.y - 4, outside, 'center', 'bottom');
                 });
             });
         } else {
@@ -239,25 +239,25 @@ const execValueLabelsPlugin = {
                     total += v;
                     if (horizontal) {
                         if (!edge || el.x > edge.x) edge = el;
-                        if (spec.mode === 'stack-h' && Math.abs(el.x - el.base) >= fs * 1.6) put(String(v), (el.x + el.base) / 2, el.y, onFill);
+                        if (spec.mode === 'stack-h' && Math.abs(el.x - el.base) >= fs * 1.6) put(fmtNum(v), (el.x + el.base) / 2, el.y, onFill);
                     } else {
                         if (!edge || el.y < edge.y) edge = el;
-                        if (spec.mode === 'stack-v' && Math.abs(el.base - el.y) >= fs * 1.5) put(String(v), el.x, (el.y + el.base) / 2, onFill);
+                        if (spec.mode === 'stack-v' && Math.abs(el.base - el.y) >= fs * 1.5) put(fmtNum(v), el.x, (el.y + el.base) / 2, onFill);
                     }
                 });
                 if (!total || !edge) continue;
-                if (spec.mode === 'stack-h') put(String(total), edge.x + 6, edge.y, outside, 'left');
+                if (spec.mode === 'stack-h') put(fmtNum(total), edge.x + 6, edge.y, outside, 'left');
                 if (spec.mode === 'stack-v' && spec.top && spec.top[i]) put(spec.top[i], edge.x, edge.y - 6, outside, 'center', 'bottom');
                 if (spec.mode === 'peak') {
                     // ส่งออกรายงาน (execForceValues): ใส่ยอดทุกวัน เพราะบนกระดาษเลื่อนเมาส์ดูไม่ได้ (หน้าเว็บยังติดป้ายเฉพาะวันสูงสุด)
-                    if (execForceValues) { put(String(total), edge.x, edge.y - 4, outside, 'center', 'bottom'); continue; }
+                    if (execForceValues) { put(fmtNum(total), edge.x, edge.y - 4, outside, 'center', 'bottom'); continue; }
                     if (!peaks.length || total > peaks[0].total) peaks = [{ total, x: edge.x, y: edge.y }];
                     else if (total === peaks[0].total) peaks.push({ total, x: edge.x, y: edge.y });
                 }
             }
             // วันแรกใส่ข้อความเต็ม วันที่เท่ากันถัดไปใส่แค่ตัวเลข (ข้อความเต็มกว้างจนทับแท่งข้างเคียง)
             peaks.forEach((pk, n) => {
-                const label = n === 0 ? `สูงสุด ${pk.total} Ticket` : String(pk.total);
+                const label = n === 0 ? `สูงสุด ${fmtNum(pk.total)} Ticket` : fmtNum(pk.total);
                 const half = ctx.measureText(label).width / 2;
                 const x = Math.min(Math.max(pk.x, chart.chartArea.left + half), chart.chartArea.right - half);
                 put(label, x, pk.y - 6, outside, 'center', 'bottom');
@@ -287,7 +287,7 @@ function execDrawSeverityDonut() {
                 legend: { display: false },   // ตัวเลขและ % อยู่ในกล่องสรุปใต้กราฟ (เหมือน Severity Ratio ใน Dashboard)
                 tooltip: { callbacks: { label: (c) => {
                     const total = c.dataset.data.reduce((a, b) => a + b, 0);
-                    return ` ${c.raw} Ticket (${total ? ((c.raw / total) * 100).toFixed(1) : 0}%)`;
+                    return ` ${fmtNum(c.raw)} Ticket (${total ? ((c.raw / total) * 100).toFixed(1) : 0}%)`;
                 } } }
             },
             onClick: (evt, els) => { if (els.length) execGoToHistory(EXEC_SEVERITIES[els[0].index].label); }
@@ -373,7 +373,7 @@ function execDrawStatusBars() {
                 tooltip: { callbacks: { footer: (tips) => {
                     const h = hist[tips[0].dataIndex];
                     const total = h.status.closed + h.status.in_progress + h.status.pending;
-                    return `ปิดแล้ว ${execPctText(h.status.closed, total)}% จาก ${total} Ticket`;
+                    return `ปิดแล้ว ${execPctText(h.status.closed, total)}% จาก ${fmtNum(total)} Ticket`;
                 } } }
             },
             // คลิกตรงไหนในคอลัมน์ของเดือนก็ได้ (แท่งเล็กก็คลิกง่าย) เปิด Ticket ทุกสถานะของเดือนนั้นใน Tab 3
@@ -432,7 +432,7 @@ function execSeverityPanel(span, counts, hasData) {
     const boxes = EXEC_SEVERITIES.map((s, i) => `
         <button type="button" onclick="execGoToHistory('${s.label}')" title="ดู Ticket ${s.label} ของเดือนนี้ใน Tab 3"
             class="cyber-panel rounded-xl p-3 border border-slate-700 ${s.border.replace(/^border-\S+\s*/, '')} text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors font-mono${counts[i] ? '' : ' opacity-50'}">
-            <div class="text-4xl font-bold ${s.text}">${counts[i]}</div>
+            <div class="text-4xl font-bold ${s.text}">${fmtNum(counts[i])}</div>
             <div class="text-sm ${s.text} mt-1">${s.label}</div>
             <div class="text-xs text-slate-400">${total ? ((counts[i] / total) * 100).toFixed(1) : 0}%</div>
         </button>`).join('');
@@ -464,11 +464,11 @@ function execAssetPanel(span, title, tag, group, titleCls, emptyText) {
         <div class="p-2 rounded bg-slate-900/60 border border-slate-800/80">
             <div class="flex justify-between items-center mb-1">
                 <span class="text-slate-200 truncate max-w-[260px]" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</span>
-                <span class="text-slate-300 font-bold text-xs">${g.total} <span class="text-[10px] font-normal text-slate-400">Ticket</span></span>
+                <span class="text-slate-300 font-bold text-xs">${fmtNum(g.total)} <span class="text-[10px] font-normal text-slate-400">Ticket</span></span>
             </div>
             <div class="w-full bg-slate-800/80 h-2 rounded-full overflow-hidden flex">
                 ${EXEC_SEVERITIES.filter(sv => g.sev[sv.key] > 0).map(sv =>
-                    `<div class="${dotCls[sv.key]} h-full" style="width: ${(g.sev[sv.key] / max) * 100}%" title="${sv.label}: ${g.sev[sv.key]}"></div>`).join('')}
+                    `<div class="${dotCls[sv.key]} h-full" style="width: ${(g.sev[sv.key] / max) * 100}%" title="${sv.label}: ${fmtNum(g.sev[sv.key])}"></div>`).join('')}
             </div>
         </div>`).join('') : `<div class="text-slate-500 py-4 text-center">${emptyText}</div>`;
     const legend = EXEC_SEVERITIES.map(sv =>
@@ -549,12 +549,12 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
         : `<div class="text-xs ${pctDiff >= 0 ? 'text-emerald-400' : 'text-red-400'} mt-1">${pctDiff > 0 ? `▲ เพิ่มขึ้น ${pctDiff}%` : (pctDiff < 0 ? `▼ ลดลง ${Math.abs(pctDiff)}%` : '= เท่าเดิม')} จากเดือนก่อน (${closedPrev.text}%)</div>`;
     const kpis = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
-            ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700 acc-white', items.length, 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
-            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-slate-700 acc-orange', severeNow, 'text-orange-400', 'Critical + High',
-                `<div class="text-xs text-slate-400 mt-1">Critical ${cur.critical} · High ${cur.high}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
+            ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700 acc-white', fmtNum(items.length), 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
+            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-slate-700 acc-orange', fmtNum(severeNow), 'text-orange-400', 'Critical + High',
+                `<div class="text-xs text-slate-400 mt-1">Critical ${fmtNum(cur.critical)} · High ${fmtNum(cur.high)}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
             ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'border-slate-700 acc-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
-                `<div class="text-xs text-slate-400 mt-1">${closedNow.closed} จาก ${closedNow.counted} Ticket</div>${pctExtra}`)}
-            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-slate-700 acc-yellow', needReview, 'text-yellow-400', 'รอ Analyst ตรวจสอบ',
+                `<div class="text-xs text-slate-400 mt-1">${fmtNum(closedNow.closed)} จาก ${fmtNum(closedNow.counted)} Ticket</div>${pctExtra}`)}
+            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-slate-700 acc-yellow', fmtNum(needReview), 'text-yellow-400', 'รอ Analyst ตรวจสอบ',
                 '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
         </div>`;
 
@@ -585,14 +585,14 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     const verdictKpis = vNow.total ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
             ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-red', `${sNow.tp}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
-                `<div class="text-xs text-slate-400 mt-1">${vNow.tp} จาก ${vNow.total} Ticket</div>${vPctExtra('tp', 'text-red-400')}`)}
+                `<div class="text-xs text-slate-400 mt-1">${fmtNum(vNow.tp)} จาก ${fmtNum(vNow.total)} Ticket</div>${vPctExtra('tp', 'text-red-400')}`)}
             ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-green', `${sNow.fp}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
-                `<div class="text-xs text-slate-400 mt-1">${vNow.fp} จาก ${vNow.total} Ticket</div>${vPctExtra('fp', 'text-emerald-400')}`)}
+                `<div class="text-xs text-slate-400 mt-1">${fmtNum(vNow.fp)} จาก ${fmtNum(vNow.total)} Ticket</div>${vPctExtra('fp', 'text-emerald-400')}`)}
         </div>` : '';
 
     const unknownNote = unknownSev > 0
-        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3"><i class="ic ic-warn"></i> มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)</div>` : '';
-    const sysNote = st.systems.missing > 0 ? ` · ไม่ระบุระบบ ${st.systems.missing} Ticket` : '';
+        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3"><i class="ic ic-warn"></i> มี ${fmtNum(unknownSev)} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)</div>` : '';
+    const sysNote = st.systems.missing > 0 ? ` · ไม่ระบุระบบ ${fmtNum(st.systems.missing)} Ticket` : '';
 
     execDestroyCharts();
     content.innerHTML = `

@@ -35,7 +35,7 @@ function insBadValue(v) {
     return !s || s === 'UNKNOWN' || s === 'N/A';
 }
 // คำนวณเปอร์เซ็นต์ a ต่อ b เป็นข้อความทศนิยม 1 ตำแหน่ง (b เป็น 0 ได้ 0.0)
-function insPct(a, b) { return b > 0 ? (a / b * 100).toFixed(1) : '0.0'; }
+function insPct(a, b) { return b > 0 ? fmtNum((a / b * 100).toFixed(1)) : '0.0'; }
 
 // นับตามคีย์ (ข้ามค่าว่าง/UNKNOWN/N/A) คืน [[ชื่อ, จำนวน], ...] เรียงมากไปน้อย
 function insCountBy(list, keyFn) {
@@ -61,7 +61,7 @@ function insListParts(entries, n, unit) {
     const parts = [];
     entries.slice(0, n).forEach(([name, cnt], i) => {
         if (i > 0) parts.push(', ');
-        parts.push({ n: name }, ` (${cnt} ${unit})`);
+        parts.push({ n: name }, ` (${fmtNum(cnt)} ${unit})`);
     });
     return parts;
 }
@@ -114,21 +114,21 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     const period = (start || end) ? `ในช่วงเวลาที่เลือก (${start || 'เริ่มต้น'} ถึง ${end || 'ปัจจุบัน'}) ` : 'ในช่วงที่ผ่านมา ';
     const lines = [];
 
-    let l1 = `ภาพรวม: ${period}ระบบวิเคราะห์ Log ทั้งหมด ${total} Ticket เป็นภัยคุกคามจริง (True Positive) ${tp} Ticket (${insPct(tp, total)}%) และสัญญาณรบกวน (False Positive) ${fp} Ticket (${insPct(fp, total)}%)`;
+    let l1 = `ภาพรวม: ${period}ระบบวิเคราะห์ Log ทั้งหมด ${fmtNum(total)} Ticket เป็นภัยคุกคามจริง (True Positive) ${fmtNum(tp)} Ticket (${insPct(tp, total)}%) และสัญญาณรบกวน (False Positive) ${fmtNum(fp)} Ticket (${insPct(fp, total)}%)`;
     if (prevRange && prevTotal > 0) {
         const tpPrev = prevItems.filter(insIsTP).length;
         const sign = changePct >= 0 ? 'เพิ่มขึ้น' : 'ลดลง';
-        l1 += ` เทียบกับช่วงก่อนหน้า (${prevRange.start} ถึง ${prevRange.end}, ${prevTotal} Ticket) ปริมาณ${sign} ${Math.abs(changePct).toFixed(0)}% และ True Positive จาก ${tpPrev} เป็น ${tp} Ticket`;
+        l1 += ` เทียบกับช่วงก่อนหน้า (${prevRange.start} ถึง ${prevRange.end}, ${fmtNum(prevTotal)} Ticket) ปริมาณ${sign} ${fmtNum(Math.abs(changePct).toFixed(0))}% และ True Positive จาก ${fmtNum(tpPrev)} เป็น ${fmtNum(tp)} Ticket`;
     }
     lines.push(l1 + ' ');
 
     // ความเสี่ยง: เคสเร่งด่วนขึ้นก่อนเสมอ
     if (openHigh.length > 0) {
-        lines.unshift(`⚠️ เร่งด่วน: มี Ticket Critical/High ที่ยืนยันแล้วและยังไม่ปิด ${openHigh.length} Ticket (Critical ${sevCnt(openHigh, 'critical')}, High ${sevCnt(openHigh, 'high')}) ต้องรายงาน Technology C-Cell ภายใน 1 ชม. และปิดให้ทันตาม SLA (Critical 4 ชม. / High 8 ชม.)`);
+        lines.unshift(`⚠️ เร่งด่วน: มี Ticket Critical/High ที่ยืนยันแล้วและยังไม่ปิด ${fmtNum(openHigh.length)} Ticket (Critical ${fmtNum(sevCnt(openHigh, 'critical'))}, High ${fmtNum(sevCnt(openHigh, 'high'))}) ต้องรายงาน Technology C-Cell ภายใน 1 ชม. และปิดให้ทันตาม SLA (Critical 4 ชม. / High 8 ชม.)`);
     } else if (highRisk > 0) {
-        lines.push(`ความเสี่ยง: มี Ticket Critical/High ที่ยืนยันแล้ว ${highRisk} Ticket และดำเนินการปิดครบแล้ว`);
+        lines.push(`ความเสี่ยง: มี Ticket Critical/High ที่ยืนยันแล้ว ${fmtNum(highRisk)} Ticket และดำเนินการปิดครบแล้ว`);
     } else if (tp > 0) {
-        lines.push(`ความเสี่ยง: ไม่พบ Ticket ระดับ High/Critical ที่ยืนยันแล้ว ภัยจริง ${tp} Ticket อยู่ในระดับที่ระบบเสนอ (Medium ${mediumTp} Ticket) ระดับ High/Critical ต้องให้ Analyst ยืนยันผลกระทบต่อบริการก่อน`);
+        lines.push(`ความเสี่ยง: ไม่พบ Ticket ระดับ High/Critical ที่ยืนยันแล้ว ภัยจริง ${fmtNum(tp)} Ticket อยู่ในระดับที่ระบบเสนอ (Medium ${fmtNum(mediumTp)} Ticket) ระดับ High/Critical ต้องให้ Analyst ยืนยันผลกระทบต่อบริการก่อน`);
     } else {
         lines.push('ความเสี่ยง: ไม่พบภัยคุกคามจริงในช่วงนี้ ผลวิเคราะห์ส่วนใหญ่เป็นสัญญาณรบกวนที่ระบบคัดกรองออกได้');
     }
@@ -138,20 +138,20 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
         const topTactic = insCountBy(tpItems, x => x.mitre_tactic)[0];
         const topPolicy = insCountBy(tpItems, x => x.policy_name)[0];
         const watch = [];
-        if (topTactic) watch.push(`tactic ที่พบบ่อยที่สุดในภัยจริงคือ ${topTactic[0]} (${topTactic[1]} Ticket)`);
-        if (topPolicy) watch.push(`เหตุการณ์หลักคือ "${topPolicy[0]}" (${topPolicy[1]} Ticket)`);
+        if (topTactic) watch.push(`tactic ที่พบบ่อยที่สุดในภัยจริงคือ ${topTactic[0]} (${fmtNum(topTactic[1])} Ticket)`);
+        if (topPolicy) watch.push(`เหตุการณ์หลักคือ "${topPolicy[0]}" (${fmtNum(topPolicy[1])} Ticket)`);
         if (watch.length) lines.push('สิ่งที่ควรจับตา: ' + watch.join(' และ ') + ' ');
         // สถานะงาน
         lines.push(openTp.length > 0
-            ? `สถานะงาน: Ticket ภัยจริงที่ยังไม่ปิด ${openTp.length} จาก ${tp} Ticket (รอดำเนินการ ${pendingTp}, กำลังดำเนินการ ${inProgTp}, ยังไม่ระบุทีม ${noTeamTp})`
-            : `สถานะงาน: Ticket ภัยจริงทั้ง ${tp} Ticket ปิดครบแล้ว`);
+            ? `สถานะงาน: Ticket ภัยจริงที่ยังไม่ปิด ${fmtNum(openTp.length)} จาก ${fmtNum(tp)} Ticket (รอดำเนินการ ${fmtNum(pendingTp)}, กำลังดำเนินการ ${fmtNum(inProgTp)}, ยังไม่ระบุทีม ${fmtNum(noTeamTp)})`
+            : `สถานะงาน: Ticket ภัยจริงทั้ง ${fmtNum(tp)} Ticket ปิดครบแล้ว`);
     }
 
     // คุณภาพข้อมูล: บอกตรงๆ ว่าตัวเลขเชื่อถือได้แค่ไหน
     if (reviewCnt > 0 || badHostCnt > 0) {
         const dq = [];
-        if (reviewCnt > 0) dq.push(`${reviewCnt} Ticket (${insPct(reviewCnt, total)}%) ติดธงรอตรวจสอบ`);
-        if (badHostCnt > 0) dq.push(`${badHostCnt} Ticket (${insPct(badHostCnt, total)}%) ไม่พบชื่อเครื่อง`);
+        if (reviewCnt > 0) dq.push(`${fmtNum(reviewCnt)} Ticket (${insPct(reviewCnt, total)}%) ติดธงรอตรวจสอบ`);
+        if (badHostCnt > 0) dq.push(`${fmtNum(badHostCnt)} Ticket (${insPct(badHostCnt, total)}%) ไม่พบชื่อเครื่อง`);
         lines.push(`ข้อควรระวังข้อมูล: ${dq.join(' และ ')} ตัวเลขรายเครื่อง/รายบัญชีอาจคลาดเคลื่อนจนกว่าจะตรวจสอบหรือนำเข้าข้อมูลใหม่`);
     }
     const summary = lines.join('\n').trim();
@@ -163,9 +163,9 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     // 1) งานค้าง / การยกระดับ
     if (openTp.length > 0) {
         const urgent = openHigh.length > 0;
-        const evBack = [`ภัยจริงที่ยังไม่ปิด `, { b: `${openTp.length} Ticket` },
-            ` (รอดำเนินการ ${pendingTp}, กำลังดำเนินการ ${inProgTp}, ยังไม่ระบุทีม ${noTeamTp})`];
-        if (urgent) evBack.push(` โดยเป็น Critical/High ${openHigh.length} Ticket`);
+        const evBack = [`ภัยจริงที่ยังไม่ปิด `, { b: `${fmtNum(openTp.length)} Ticket` },
+            ` (รอดำเนินการ ${fmtNum(pendingTp)}, กำลังดำเนินการ ${fmtNum(inProgTp)}, ยังไม่ระบุทีม ${fmtNum(noTeamTp)})`];
+        if (urgent) evBack.push(` โดยเป็น Critical/High ${fmtNum(openHigh.length)} Ticket`);
         evBack.push(urgent
             ? ' ควรรายงาน Technology C-Cell ภายใน 1 ชม. มอบหมายทีม Security/Infra ทันที และติดตามให้ปิดตาม SLA (Critical 4 ชม. / High 8 ชม.)'
             : ' ควรมอบหมายทีมรับผิดชอบ (Security/Infra) ให้ครบ และติดตามให้ปิดตาม SLA ของระดับ Ticket (Medium 24 ชม. / Low 48 ชม.)');
@@ -196,7 +196,7 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     const coreTp = tpItems.filter(x => Number(x.is_core_system) === 1);
     if (coreTp.length > 0) {
         const coreHosts = insCountBy(coreTp, x => x.hostname);
-        const evCore = ['เครื่อง core ถูกโจมตีจริง ', { b: `${coreTp.length} Ticket` }];
+        const evCore = ['เครื่อง core ถูกโจมตีจริง ', { b: `${fmtNum(coreTp.length)} Ticket` }];
         if (coreHosts.length) evCore.push(' ได้แก่ ', ...insListParts(coreHosts, R.topN, 'Ticket'));
         evCore.push(' ข้อเสนอ: ตรวจ Patch, สิทธิ์ผู้ดูแลระบบ และ Process Execution ของเครื่องเหล่านี้ พร้อมทบทวนการบังคับใช้ MFA (ทีม Infra ร่วมกับ Security)');
         add(3, 'Core Asset Hardening', 'red', insSeg(...evCore));
@@ -220,7 +220,7 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
         const evNoisy = ['กฎที่สัญญาณรบกวนสูงและไม่พบภัยจริงเลยในช่วงนี้: '];
         noisy.slice(0, 2).forEach(([name, s], i) => {
             if (i > 0) evNoisy.push(', ');
-            evNoisy.push({ n: name }, ` (FP ${s.fp}/${s.n} Ticket, ${insPct(s.fp, s.n)}%)`);
+            evNoisy.push({ n: name }, ` (FP ${fmtNum(s.fp)}/${fmtNum(s.n)} Ticket, ${insPct(s.fp, s.n)}%)`);
         });
         evNoisy.push(sensitive
             ? ' ข้อเสนอ: เป็นกฎกลุ่มบัญชี/สิทธิ์ จึงไม่แนะนำ Whitelist ทั้งกฎ ให้ทบทวนเงื่อนไข/Threshold และยกเว้นเฉพาะบัญชีหรือเครื่องที่ทราบที่มา (เช่น บัญชีบริการ) แล้วแจ้ง vendor โดยตรวจย้อนหลังก่อนปรับ'
@@ -233,19 +233,19 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     if (overridden.length >= R.overrideMin) {
         const toTp = overridden.filter(x => x.override_verdict === 'True Positive').length;
         const topOv = insCountBy(overridden, x => x.policy_name)[0];
-        const evOv = ['Analyst ปรับ Verdict ', { b: `${overridden.length} Ticket` }, ` (เป็น True Positive ${toTp}, เป็น False Positive ${overridden.length - toTp})`];
-        if (topOv) evOv.push(' เหตุการณ์ที่ถูกปรับบ่อยสุดคือ ', { n: topOv[0] }, ` (${topOv[1]} Ticket)`);
+        const evOv = ['Analyst ปรับ Verdict ', { b: `${fmtNum(overridden.length)} Ticket` }, ` (เป็น True Positive ${fmtNum(toTp)}, เป็น False Positive ${fmtNum(overridden.length - toTp)})`];
+        if (topOv) evOv.push(' เหตุการณ์ที่ถูกปรับบ่อยสุดคือ ', { n: topOv[0] }, ` (${fmtNum(topOv[1])} Ticket)`);
         evOv.push(' ข้อเสนอ: ทบทวนกฎตัดสิน TP/FP ของเหตุการณ์เหล่านี้เพื่อลดงานแก้ด้วยมือ');
         add(5, 'Verdict Rule Review', 'sky', insSeg(...evOv));
     }
 
     // 6) การมองเห็น/คุณภาพข้อมูล (ข้อมูลไม่ครบ หรือปริมาณเปลี่ยนผิดปกติ)
     const dqEv = [], dqAct = [];
-    if (total > 0 && reviewCnt / total >= R.reviewShare) dqEv.push(`${reviewCnt} Ticket (${insPct(reviewCnt, total)}%) ติดธงรอตรวจสอบ`);
-    if (total > 0 && badHostCnt / total >= R.unknownHostShare) dqEv.push(`${badHostCnt} Ticket (${insPct(badHostCnt, total)}%) ไม่พบชื่อเครื่อง`);
+    if (total > 0 && reviewCnt / total >= R.reviewShare) dqEv.push(`${fmtNum(reviewCnt)} Ticket (${insPct(reviewCnt, total)}%) ติดธงรอตรวจสอบ`);
+    if (total > 0 && badHostCnt / total >= R.unknownHostShare) dqEv.push(`${fmtNum(badHostCnt)} Ticket (${insPct(badHostCnt, total)}%) ไม่พบชื่อเครื่อง`);
     if (dqEv.length) dqAct.push('ประสาน vendor ตรวจรูปแบบรายงานที่ส่งมา และให้ Analyst ตรวจ Ticket ที่ติดธง');
     if (hasTrend && Math.abs(changePct) >= R.spikePct) {
-        dqEv.push(`ปริมาณ Ticket${changePct > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${Math.abs(changePct).toFixed(0)}% เทียบช่วงก่อนหน้า (${prevTotal} → ${total} Ticket)`);
+        dqEv.push(`ปริมาณ Ticket${changePct > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${fmtNum(Math.abs(changePct).toFixed(0))}% เทียบช่วงก่อนหน้า (${fmtNum(prevTotal)} → ${fmtNum(total)} Ticket)`);
         dqAct.push(changePct > 0
             ? 'ตรวจหาสาเหตุปริมาณที่เพิ่ม (กฎใหม่ / เหตุการณ์จริง / ต้นทางส่ง Log ซ้ำ)'
             : 'ตรวจ Log Delivery Health ว่ามี Log ขาดหายหรือไม่ (Blind Spot)');

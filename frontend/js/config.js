@@ -12,6 +12,13 @@ function escapeHtml(v) {
     return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
+// ตัวเลขใส่ตัวคั่นหลักพัน เช่น 1234 -> "1,234", "1234.5" -> "1,234.5" (คงทศนิยมเดิมไว้ทุกหลัก ใช้กับ % ได้; ค่าที่ไม่ใช่ตัวเลขคืนค่าเดิม)
+function fmtNum(v) {
+    const s = String(v ?? '');
+    const m = /^(-?)(\d+)(\.\d+)?$/.exec(s.trim());
+    return m ? m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (m[3] || '') : s;
+}
+
 // แสดงเวลาแบบ "28 Aug 2026, 03:11:44 PM" (ค่าใน DB เป็น "YYYY-MM-DD HH:MM:SS" ไม่แปลงโซนเวลา)
 // ถ้ารูปแบบไม่ตรง (เช่น ข้อความดิบที่อ่านไม่ได้) คืนค่าเดิม
 function formatDateTime(v) {
