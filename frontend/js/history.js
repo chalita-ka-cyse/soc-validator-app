@@ -83,7 +83,8 @@ function describeHistoryFilters() {
     }
     if (view === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked) parts.push('เฉพาะที่ Vendor กับ Internal ไม่ตรงกัน');
     if (val('verdictSelectFilter') && val('verdictSelectFilter') !== 'ALL') parts.push(`Verdict = ${val('verdictSelectFilter')}`);
-    if (val('statusSelectFilter') && val('statusSelectFilter') !== 'ALL') parts.push(`สถานะ = ${(STATUS_LABELS[val('statusSelectFilter')] || {}).th || val('statusSelectFilter')}`);
+    const statusPicked = histMultiValues('statusSelectFilter');
+    if (statusPicked.length) parts.push(`สถานะ = ${statusPicked.map(s => (STATUS_LABELS[s] || {}).th || s).join(' / ')}`);
     if (val('teamSelectFilter') && val('teamSelectFilter') !== 'ALL') parts.push(`ทีม = ${val('teamSelectFilter') === 'NONE' ? 'ยังไม่มีทีม' : val('teamSelectFilter')}`);
     if (val('reviewSelectFilter') && val('reviewSelectFilter') !== 'ALL') parts.push(REVIEW_FILTER_TH[val('reviewSelectFilter')] || val('reviewSelectFilter'));
     if (val('startDateFilter') || val('endDateFilter')) parts.push(`วันที่ ${val('startDateFilter') || 'เริ่มต้น'} ถึง ${val('endDateFilter') || 'ปัจจุบัน'}`);
@@ -252,12 +253,37 @@ function buildHistPills() {
     });
 }
 
+// ค่าที่เลือกของ select แบบเลือกได้หลายค่า (เช่น Status) ไม่นับ ALL; คืน [] = ไม่กรอง
+// select ธรรมดาก็ใช้ได้ (ได้ค่าเดียว)
+function histMultiValues(id) {
+    const sel = document.getElementById(id);
+    if (!sel) return [];
+    return [...sel.options].filter(o => o.selected && o.value !== 'ALL').map(o => o.value);
+}
+
 // กดปุ่มในแผง = ตั้งค่า select ที่ซ่อนอยู่ แล้วกรองทันที
 function onHistPillClick(e) {
     const btn = e.target.closest('.hist-pills .hist-pill');
     if (!btn) return;
     const sel = document.getElementById(btn.closest('.hist-pills').dataset.for);
-    if (!sel || sel.value === btn.dataset.value) return;
+    if (!sel) return;
+    if (sel.multiple) {
+        // เลือกได้หลายค่า: กด All = ล้าง, กดค่าอื่น = สลับเปิด/ปิดค่านั้น; ไม่เหลือค่าไหนหรือเลือกครบทุกค่า = กลับเป็น All
+        const opts = [...sel.options], allOpt = opts.find(o => o.value === 'ALL');
+        const others = opts.filter(o => o.value !== 'ALL');
+        if (btn.dataset.value === 'ALL') {
+            opts.forEach(o => { o.selected = o === allOpt; });
+        } else {
+            const o = others.find(x => x.value === btn.dataset.value);
+            if (o) o.selected = !o.selected;
+            const n = others.filter(x => x.selected).length;
+            if (n === 0 || n === others.length) opts.forEach(x => { x.selected = x === allOpt; });
+            else if (allOpt) allOpt.selected = false;
+        }
+        filterHistoryTable();
+        return;
+    }
+    if (sel.value === btn.dataset.value) return;
     sel.value = btn.dataset.value;
     if (sel.id === 'severityViewSelect') onSeverityViewChange(); else filterHistoryTable();
 }
@@ -273,7 +299,10 @@ function histActiveFilterList() {
         list.push({ key: 'severityViewSelect', label: `Rated by: ${text('severityViewSelect')}` });
     if (getSeverityView() === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked)
         list.push({ key: 'mismatch', label: 'เฉพาะที่ไม่ตรงกัน' });
-    [['severitySelectFilter', 'Severity'], ['verdictSelectFilter', 'Verdict'], ['statusSelectFilter', 'Status'],
+    const statusSel = document.getElementById('statusSelectFilter');
+    const statusText = statusSel ? [...statusSel.options].filter(o => o.selected && o.value !== 'ALL').map(o => o.textContent) : [];
+    if (statusText.length) list.push({ key: 'statusSelectFilter', label: `Status: ${statusText.join(', ')}` });
+    [['severitySelectFilter', 'Severity'], ['verdictSelectFilter', 'Verdict'],
      ['teamSelectFilter', 'Team'], ['reviewSelectFilter', 'Review']].forEach(([id, name]) => {
         if (val(id) && val(id) !== 'ALL') list.push({ key: id, label: `${name}: ${text(id)}` });
     });
@@ -284,8 +313,10 @@ function histActiveFilterList() {
 function syncHistFilterUi() {
     buildHistPills();
     document.querySelectorAll('.hist-pills[data-for]').forEach(box => {
-        const v = document.getElementById(box.dataset.for)?.value;
-        box.querySelectorAll('.hist-pill').forEach(b => b.classList.toggle('is-on', b.dataset.value === v));
+        const sel = document.getElementById(box.dataset.for);
+        const on = sel?.multiple ? [...sel.options].filter(o => o.selected).map(o => o.value) : [sel?.value];
+        if (sel?.multiple && !on.length) on.push('ALL');
+        box.querySelectorAll('.hist-pill').forEach(b => b.classList.toggle('is-on', on.includes(b.dataset.value)));
     });
     document.querySelectorAll('select.hist-filter').forEach(sel => sel.classList.toggle('is-active', sel.value !== 'ALL'));
 
@@ -358,7 +389,7 @@ function filterHistoryTable() {
     const endDateVal = document.getElementById('endDateFilter')?.value;
     const severityVal = document.getElementById('severitySelectFilter')?.value || 'ALL';
     const verdictVal = document.getElementById('verdictSelectFilter')?.value || 'ALL';
-    const statusVal = document.getElementById('statusSelectFilter')?.value || 'ALL';
+    const statusVals = histMultiValues('statusSelectFilter');   // [] = ทุกสถานะ
     const teamVal = document.getElementById('teamSelectFilter')?.value || 'ALL';
     const reviewVal = document.getElementById('reviewSelectFilter')?.value || 'ALL';
     const sevView = getSeverityView();
@@ -393,7 +424,7 @@ function filterHistoryTable() {
         if (verdictVal !== 'ALL' && (item.override_verdict || item.verdict) !== verdictVal) return false;
 
         // สถานะเคส (เคสที่ไม่มีค่าถือเป็น pending เหมือนที่แสดงในตาราง)
-        if (statusVal !== 'ALL' && (item.status || 'pending') !== statusVal) return false;
+        if (statusVals.length && !statusVals.includes(item.status || 'pending')) return false;
 
         // ธงรอตรวจสอบ (needs_review)
         if (reviewVal === 'REVIEW' && !item.needs_review) return false;

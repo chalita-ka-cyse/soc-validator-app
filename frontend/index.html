@@ -698,7 +698,8 @@
 
                             <div class="hist-group">
                                 <div class="hist-group-title">Status</div>
-                                <select id="statusSelectFilter" onchange="filterHistoryTable()" class="hidden">
+                                <!-- multiple = เลือกได้หลายสถานะ (history.js histMultiValues / onHistPillClick) -->
+                                <select id="statusSelectFilter" multiple onchange="filterHistoryTable()" class="hidden">
                                     <option value="ALL">All</option>
                                     <option value="pending">รอดำเนินการ</option>
                                     <option value="in_progress">กำลังดำเนินการ</option>

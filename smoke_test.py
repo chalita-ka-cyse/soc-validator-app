@@ -1815,6 +1815,9 @@ def main():
               "Incident Name" in html and "item.policy_name" in hist)
         check("หน้าประวัติมีตัวกรองสถานะ (statusSelectFilter ทั้งใน html และ history.js)",
               'id="statusSelectFilter"' in html and "statusSelectFilter" in hist)
+        check("ตัวกรองสถานะเลือกได้หลายค่า (select multiple + กรองด้วย histMultiValues)",
+              'id="statusSelectFilter" multiple' in html and "histMultiValues('statusSelectFilter')" in hist
+              and "statusVals.includes(" in hist)
         check("หน้ารายละเอียดเคสมีปุ่มแก้ Verdict (openOverrideModal(caseId) + หน้าต่าง Override อยู่เหนือหน้ารายละเอียด)",
               "openOverrideModal(${escapeHtml" in hist and "overrideFromHistory" in ui
               and 'id="overrideModal"' in html and "z-[60]" in html.split('id="overrideModal"')[1][:200])
