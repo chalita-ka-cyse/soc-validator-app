@@ -708,6 +708,20 @@
                                 <div class="hist-pills" data-for="statusSelectFilter"></div>
                             </div>
 
+                            <div class="hist-group">
+                                <div class="hist-group-title">IP / URL Intel</div>
+                                <!-- multiple = เลือกได้หลายค่า; ระดับของ Ticket คิดจากผล Threat Intel ของ IP + URL (history.js intelLevelOf) -->
+                                <select id="intelSelectFilter" multiple onchange="filterHistoryTable()" class="hidden">
+                                    <option value="ALL">All</option>
+                                    <option value="malicious">Malicious</option>
+                                    <option value="suspicious">Suspicious</option>
+                                    <option value="clean">Clean</option>
+                                    <option value="not_checked">Not checked</option>
+                                    <option value="none">No public IP / URL</option>
+                                </select>
+                                <div class="hist-pills" data-for="intelSelectFilter"></div>
+                            </div>
+
                             <div class="grid grid-cols-2 gap-3 hist-group">
                                 <div>
                                     <div class="hist-group-title">Team</div>

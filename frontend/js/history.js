@@ -200,18 +200,44 @@ function onHistorySearchInput() {
 
 // 🌐 คอลัมน์ IP: แสดง Source / Destination (ไม่มี = ไม่แสดงบรรทัดนั้น) พร้อมป้าย malicious / suspicious ตามผล Threat Intel (เกณฑ์ดูใน levelOf ด้านล่าง)
 // หมายเหตุ: DB เก็บ VirusTotal รวมทุก IP ของเคส (ไม่แยกรายตัว) ป้ายฝั่ง Source จึงอิงค่ารวม ส่วน Destination อิงคะแนน AbuseIPDB ของฝั่งนั้นเท่านั้น
-function historyIpCell(item) {
-    const isIp = v => { const s = String(v ?? '').trim(); return s && !['n/a', 'none', 'unknown', '—', '-'].includes(s.toLowerCase()); };
-    // บางเคสมีหลาย IP (เช่น brute force จากหลายร้อย IP) แยกด้วย , ; หรือช่องว่าง
-    const listOf = v => String(v ?? '').split(/[,;\s]+/).map(s => s.trim()).filter(isIp);
+// ป้าย malicious / suspicious ของ IP ฝั่ง Source / Destination ('' = ไม่มีป้าย) ใช้ทั้งคอลัมน์ IP และตัวกรอง IP / URL Intel ให้เกณฑ์ตรงกันเสมอ
+function ipBadgeLevels(item) {
     const checked = ['ok', 'partial'].includes(item.intel_status);
     const vtMal = Number(item.vt_malicious_count || 0), vtSus = Number(item.vt_suspicious_count || 0);
     const vtHit = vtMal >= 2 || (vtMal + vtSus) >= 3;
     // ป้ายตามคะแนน AbuseIPDB (เจ้าของกำหนด 16 พ.ย. 2026): >= 75 = malicious, 1-74 = suspicious;
     // VirusTotal เจอแต่ AbuseIPDB ไม่ถึง = suspicious (VirusTotal ใช้กับฝั่ง Source เพราะ DB เก็บค่ารวม)
     const levelOf = (score, vt) => !checked ? '' : score >= 75 ? 'malicious' : (score >= 1 || vt) ? 'suspicious' : '';
-    const srcLevel = levelOf(Number(item.src_abuse_score || 0), vtHit);
-    const dstLevel = levelOf(Number(item.dest_abuse_score || 0), false);
+    return { src: levelOf(Number(item.src_abuse_score || 0), vtHit), dst: levelOf(Number(item.dest_abuse_score || 0), false) };
+}
+
+// 🛡️ ระดับ Threat Intel ของทั้ง Ticket (IP + URL) สำหรับตัวกรอง IP / URL Intel ได้ค่าเดียวต่อ Ticket เรียงจากร้ายสุด:
+// malicious > suspicious > not_checked (มีของให้ตรวจแต่ตรวจไม่สำเร็จ/ไม่ครบ ผล 0 ไม่ได้แปลว่าปลอดภัย) > clean > none (ไม่มี IP สาธารณะ/URL)
+// URL: is_malicious (VT malicious >= 2 หรือ malicious+suspicious >= 3 เกณฑ์เดียวกับ backend ที่ติดธง) = malicious, VT เจอน้อยกว่านั้น = suspicious
+function intelLevelOf(item) {
+    const ip = ipBadgeLevels(item);
+    let urls = [];
+    try { urls = JSON.parse(item.url_intel_details || '[]'); } catch (e) { urls = []; }
+    if (!Array.isArray(urls)) urls = [];
+    const urlMal = urls.some(d => d.status === 'ok' && (d.is_malicious || Number(d.vt_malicious || 0) >= 2
+        || Number(d.vt_malicious || 0) + Number(d.vt_suspicious || 0) >= 3));
+    const urlSus = urls.some(d => d.status === 'ok' && Number(d.vt_malicious || 0) + Number(d.vt_suspicious || 0) >= 1);
+    if (ip.src === 'malicious' || ip.dst === 'malicious' || urlMal) return 'malicious';
+    if (ip.src === 'suspicious' || ip.dst === 'suspicious' || urlSus) return 'suspicious';
+    // IP: ok = ตรวจครบ, no_public_ip = ไม่มีให้ตรวจ, ค่าอื่น (partial / unavailable / ไม่มีค่า เช่นกลุ่มนำเข้าจาก Excel) = ตรวจไม่ครบ
+    const ipState = item.intel_status === 'ok' ? 'clean' : item.intel_status === 'no_public_ip' ? 'none' : 'not_checked';
+    // URL ที่ VirusTotal ไม่มีข้อมูล / เกินจำนวนที่ตรวจ / ตรวจไม่สำเร็จ = ตรวจไม่ครบ
+    const urlState = !urls.length ? 'none' : urls.some(d => d.status !== 'ok') ? 'not_checked' : 'clean';
+    if (ipState === 'not_checked' || urlState === 'not_checked') return 'not_checked';
+    if (ipState === 'clean' || urlState === 'clean') return 'clean';
+    return 'none';
+}
+
+function historyIpCell(item) {
+    const isIp = v => { const s = String(v ?? '').trim(); return s && !['n/a', 'none', 'unknown', '—', '-'].includes(s.toLowerCase()); };
+    // บางเคสมีหลาย IP (เช่น brute force จากหลายร้อย IP) แยกด้วย , ; หรือช่องว่าง
+    const listOf = v => String(v ?? '').split(/[,;\s]+/).map(s => s.trim()).filter(isIp);
+    const { src: srcLevel, dst: dstLevel } = ipBadgeLevels(item);
     const BADGES = {
         malicious: ' <span class="px-1.5 py-0.5 rounded border border-red-800/80 bg-red-950/80 text-red-400 text-[11px] font-bold">malicious</span>',
         suspicious: ' <span class="px-1.5 py-0.5 rounded border border-yellow-800/70 bg-amber-950/80 text-yellow-400 text-[11px] font-bold">suspicious</span>',
@@ -299,9 +325,12 @@ function histActiveFilterList() {
         list.push({ key: 'severityViewSelect', label: `Rated by: ${text('severityViewSelect')}` });
     if (getSeverityView() === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked)
         list.push({ key: 'mismatch', label: 'เฉพาะที่ไม่ตรงกัน' });
-    const statusSel = document.getElementById('statusSelectFilter');
-    const statusText = statusSel ? [...statusSel.options].filter(o => o.selected && o.value !== 'ALL').map(o => o.textContent) : [];
-    if (statusText.length) list.push({ key: 'statusSelectFilter', label: `Status: ${statusText.join(', ')}` });
+    // ตัวกรองแบบเลือกได้หลายค่า: ป้ายแสดงทุกค่าที่เลือก
+    [['statusSelectFilter', 'Status'], ['intelSelectFilter', 'IP / URL Intel']].forEach(([id, name]) => {
+        const sel = document.getElementById(id);
+        const picked = sel ? [...sel.options].filter(o => o.selected && o.value !== 'ALL').map(o => o.textContent) : [];
+        if (picked.length) list.push({ key: id, label: `${name}: ${picked.join(', ')}` });
+    });
     [['severitySelectFilter', 'Severity'], ['verdictSelectFilter', 'Verdict'],
      ['teamSelectFilter', 'Team'], ['reviewSelectFilter', 'Review']].forEach(([id, name]) => {
         if (val(id) && val(id) !== 'ALL') list.push({ key: id, label: `${name}: ${text(id)}` });
@@ -390,6 +419,7 @@ function filterHistoryTable() {
     const severityVal = document.getElementById('severitySelectFilter')?.value || 'ALL';
     const verdictVal = document.getElementById('verdictSelectFilter')?.value || 'ALL';
     const statusVals = histMultiValues('statusSelectFilter');   // [] = ทุกสถานะ
+    const intelVals = histMultiValues('intelSelectFilter');     // [] = ไม่กรอง
     const teamVal = document.getElementById('teamSelectFilter')?.value || 'ALL';
     const reviewVal = document.getElementById('reviewSelectFilter')?.value || 'ALL';
     const sevView = getSeverityView();
@@ -426,6 +456,9 @@ function filterHistoryTable() {
         // สถานะเคส (เคสที่ไม่มีค่าถือเป็น pending เหมือนที่แสดงในตาราง)
         if (statusVals.length && !statusVals.includes(item.status || 'pending')) return false;
 
+        // ผล Threat Intel ของ IP + URL (เลือกหลายค่า = ตรงค่าใดค่าหนึ่ง)
+        if (intelVals.length && !intelVals.includes(intelLevelOf(item))) return false;
+
         // ธงรอตรวจสอบ (needs_review)
         if (reviewVal === 'REVIEW' && !item.needs_review) return false;
         if (reviewVal === 'REVIEW_RISK' && reviewKindOf(item) !== 'risk') return false;
@@ -458,6 +491,7 @@ function resetHistoryFilters() {
     if (document.getElementById('severitySelectFilter')) document.getElementById('severitySelectFilter').value = 'ALL';
     if (document.getElementById('verdictSelectFilter')) document.getElementById('verdictSelectFilter').value = 'ALL';
     if (document.getElementById('statusSelectFilter')) document.getElementById('statusSelectFilter').value = 'ALL';
+    if (document.getElementById('intelSelectFilter')) document.getElementById('intelSelectFilter').value = 'ALL';
     if (document.getElementById('teamSelectFilter')) document.getElementById('teamSelectFilter').value = 'ALL';
     if (document.getElementById('reviewSelectFilter')) document.getElementById('reviewSelectFilter').value = 'ALL';
     setPolicyFilter('');

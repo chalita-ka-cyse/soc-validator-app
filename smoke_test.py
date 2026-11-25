@@ -1818,6 +1818,14 @@ def main():
         check("ตัวกรองสถานะเลือกได้หลายค่า (select multiple + กรองด้วย histMultiValues)",
               'id="statusSelectFilter" multiple' in html and "histMultiValues('statusSelectFilter')" in hist
               and "statusVals.includes(" in hist)
+        check("History มีตัวกรอง IP / URL Intel เลือกได้หลายค่า ป้ายภาษาอังกฤษครบ และใช้เกณฑ์เดียวกับคอลัมน์ IP",
+              'id="intelSelectFilter" multiple' in html
+              and all(f'<option value="{v}">{t}</option>' in html for v, t in [
+                  ("malicious", "Malicious"), ("suspicious", "Suspicious"), ("clean", "Clean"),
+                  ("not_checked", "Not checked"), ("none", "No public IP / URL")])
+              and "histMultiValues('intelSelectFilter')" in hist and "intelVals.includes(intelLevelOf(item))" in hist
+              and "url_intel_details" in hist and "ipBadgeLevels(item)" in hist.split("function historyIpCell")[1][:600]
+              and "getElementById('intelSelectFilter').value = 'ALL'" in hist)
         check("หน้ารายละเอียดเคสมีปุ่มแก้ Verdict (openOverrideModal(caseId) + หน้าต่าง Override อยู่เหนือหน้ารายละเอียด)",
               "openOverrideModal(${escapeHtml" in hist and "overrideFromHistory" in ui
               and 'id="overrideModal"' in html and "z-[60]" in html.split('id="overrideModal"')[1][:200])
