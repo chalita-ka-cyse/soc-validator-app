@@ -1558,13 +1558,55 @@ def main():
           r_v4b["verdict"] == "False Positive" and r_v4b["needs_review"] == 1
           and "ระบบตัดสิน FP" in r_v4b["review_reasons"],
           f"{r_v4b['verdict']} / {r_v4b['review_reasons']}")
-    check("verdict: บอก AI ว่า TP มาจาก Threat Intel (verdict_basis) และ TP จากชื่อ policy/FP ไม่ใช่",
+    check("verdict: บอก AI ว่า TP มาจาก Threat Intel (verdict_basis) และ FP จากชื่อ policy ไม่ตรงกฎ = ค่าเริ่มต้น (policy_default)",
           len(_ai_payloads) == 3 and _ai_payloads[0].get("verdict_basis") == "threat_intel"
-          and _ai_payloads[1].get("verdict_basis") == "policy_rule"
+          and _ai_payloads[1].get("verdict_basis") == "policy_default"
           and "verdict_basis_note" in open(os.path.join(BASE, "backend", "log_parser.py"), encoding="utf-8").read(),
           str([p.get("verdict_basis") for p in _ai_payloads]))
     check("verdict: เกณฑ์ TP จาก Threat Intel ตั้งไว้ที่ INTEL_TP_ABUSE_SCORE = 75",
           getattr(_lp, "INTEL_TP_ABUSE_SCORE", None) == 75)
+
+    # --- ส่วน Rawevent ใน PDF ของ vendor: แยกส่งให้ AI + แยกช่อง (JSON / key=value) + AI ได้เนื้อหา log และหมายเหตุ FP ค่าเริ่มต้น ---
+    _rawev_log = ("Policyname: Routine housekeeping\nHostname: host-test-1\nSeverity: Low\nOutcome\nFailure\nRawevent\n"
+                  'Nov 26 07:07:51 host-test-1 msg={ "msg": "pam_unix(sshd:auth): authentication failure;\n'
+                  'logname= uid=0 euid=0 tty=ssh ruser= rhost=10.9.8.7", "hostname": "host-test-1", "_BOOT_ID": "abc123",\n'
+                  '"_EXE": "\\/usr\\/sbin\\/sshd", "MESSAGE": "pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=10.9.8.7" }\n'
+                  "THREAT INTELLIGENCE ANALYSIS\nVirustotal\n")
+    _rx = _lp.extract_rawevent(_rawev_log)
+    _rf = dict(_lp.rawevent_fields(_rx[0])) if _rx else {}
+    check("Rawevent: ดึงเนื้อหาใต้หัวข้อ Rawevent ถึงหัวข้อ THREAT INTELLIGENCE และไม่มีหัวข้อ = None",
+          bool(_rx) and _rx[0].startswith("Nov 26") and "THREAT" not in _rx[0] and _lp.extract_rawevent("Policyname: x\nHostname: y") is None,
+          repr(_rx[0][:80]) if _rx else "None")
+    check("Rawevent: แยกช่อง JSON + key=value (rhost, uid, euid, _EXE) ตัดเลขอ้างอิงภายใน (_BOOT_ID) และข้อความซ้ำ (MESSAGE = msg)",
+          _rf.get("rhost") == "10.9.8.7" and _rf.get("uid") == "0" and _rf.get("euid") == "0" and _rf.get("_EXE") == "/usr/sbin/sshd"
+          and "_BOOT_ID" not in _rf and "MESSAGE" not in _rf, str(_rf))
+    _ai_payloads.clear()
+    _lp.generate_ai_analysis = _spy_ai
+    try:
+        loop.run_until_complete(process_log_analysis(_rawev_log))
+    finally:
+        _lp.generate_ai_analysis = _orig_ai
+    _rp = _ai_payloads[0] if _ai_payloads else {}
+    check("Rawevent: process_log_analysis ส่ง rawevent + ช่องที่แยกได้ให้ AI และเนื้อหา log ส่วนอื่นไม่ส่ง rawevent ซ้ำ",
+          "rhost=10.9.8.7" in (_rp.get("rawevent") or "") and ("rhost", "10.9.8.7") in (_rp.get("rawevent_fields") or [])
+          and "Policyname: Routine housekeeping" in (_rp.get("log_excerpt") or "") and "pam_unix" not in (_rp.get("log_excerpt") or ""),
+          str({k: _rp.get(k) for k in ("rawevent_fields", "log_excerpt")})[:300])
+    _rev_prompts = []
+    async def _capture_rev(self, url, **kw):
+        _rev_prompts.append(json.dumps(kw.get("json", {}), ensure_ascii=False))
+        raise httpx.ConnectError("test")
+    _post_b2, _sleep_b2 = httpx.AsyncClient.post, asyncio.sleep
+    try:
+        _lpm.OPENROUTER_API_KEY = "test-key"
+        asyncio.sleep, httpx.AsyncClient.post = _no_sleep, _capture_rev
+        loop.run_until_complete(_lpm.generate_ai_analysis(dict(_rp)))
+    finally:
+        _lpm.OPENROUTER_API_KEY = _saved_ai_key
+        httpx.AsyncClient.post, asyncio.sleep = _post_b2, _sleep_b2
+    _rev_p = _rev_prompts[0] if _rev_prompts else ""
+    check("Rawevent: prompt ที่ส่ง AI มี rawevent, ช่องที่แยกได้, เนื้อหา log, หมายเหตุ FP ค่าเริ่มต้น และคำสั่งห้ามใช้ชื่อ policy ไม่ตรงกฎเป็นเหตุผลว่าปลอดภัย",
+          "rawevent (log ดิบ" in _rev_p and "rhost: 10.9.8.7" in _rev_p and "เนื้อหา log (" in _rev_p
+          and "ค่าเริ่มต้น: ชื่อ policy ไม่ตรงกฎคำค้น TP" in _rev_p and "ห้ามใช้เหตุผลว่า" in _rev_p, _rev_p[-400:])
 
     # --- หลาย IP: ตรวจทุก IP สาธารณะ (ไม่ตัดที่ 5) แสดง 1 IP ต่อบรรทัดตามลำดับใน log, IP ภายในมีป้าย, เก็บผลแยกทีละ IP ลง DB ---
     _checked_ips = []

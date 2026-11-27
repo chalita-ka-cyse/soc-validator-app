@@ -17,7 +17,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]`
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 347 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 351 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
   smoke_test.py บังคับ stdout เป็น UTF-8 เอง (คอนโซลไทย cp874 พิมพ์ ✅/❌ ไม่ได้ เคยทำให้เทสล้มทั้งที่โค้ดไม่ผิด) ใช้เวลารันราว 15 วินาที
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
@@ -108,6 +108,8 @@
   (ตั้งแต่ 9 ต.ค. 2026: ค้น keyword เฉพาะ **ชื่อ policy** ตาม `VERDICT_POLICY_KEYWORDS` ไม่ค้นทั้ง log; IP ที่ Threat Intel ว่าอันตรายอย่างเดียว **ไม่ตัดสิน TP** แต่ติดธง `needs_review` **ยกเว้น AbuseIPDB >= 75% (`INTEL_TP_ABUSE_SCORE`, เจ้าของกำหนด 10 พ.ย. 2026) = TP ทันทีแต่ยังติดธงให้คนยืนยัน** เพราะระบบแยกไม่ได้ว่า IP เป็นต้นทางหรือปลายทาง (ข้อความธงขึ้นต้น "Threat Intel พบ IP" ให้ History จัดเป็นประเภทความเสี่ยง และบอก AI ผ่าน `verdict_basis`);
   FP ที่ log กล่าวถึง Domain Controller ติดธงด้วย เคสที่นำเข้าก่อนวันนี้ยังใช้กฎเก่า ต้องนำเข้าซ้ำด้วย `--force` ถึงจะใช้กฎใหม่ ซึ่งอาจเปลี่ยน verdict บางเคส ควรดูผล `--dry-run` ก่อน)
   (เปลี่ยน policy_name ทีหลังไม่ทำให้ verdict/MITRE คำนวณใหม่ ต้องนำเข้าซ้ำด้วย `--force`)
+  **AI วิเคราะห์จากหลักฐานใน log (26 พ.ย. 2026 เจ้าของสั่ง):** prompt ได้เนื้อหา log (`log_excerpt` ไม่เกิน `LOG_EXCERPT_CHARS`=4000) + ส่วน **Rawevent** ใน PDF (หัวข้อ "Rawevent" บรรทัดเดียว ถึงหัวข้อ THREAT INTELLIGENCE ฯลฯ, `extract_rawevent` / `rawevent_fields` แยก JSON `"key": "value"` + `key=value` + `Label: ค่า`, ไม่เกิน `RAWEVENT_CHARS`=3000)
+  FP เพราะชื่อ policy ไม่ตรงคำค้น = `verdict_basis="policy_default"` บอก AI ว่าเป็นค่าเริ่มต้น ห้ามใช้เป็นเหตุผลว่าปลอดภัย; หลักฐานขัด = `conflicts_with_verdict` -> ติดธงความเสี่ยง ("ขัดกับผลตัดสิน") **ไม่เปลี่ยน Verdict เอง** มีผลเฉพาะ Ticket ที่วิเคราะห์ใหม่ ค่า AI ต่อ Ticket สูงขึ้น **ยังไม่เคยยิง AI จริงกับ PDF ที่มี Rawevent**
 - **Internal Severity ตามตารางที่ 1 ของระเบียบ ตัดสินจาก "ผลกระทบต่อบริการ"** (ไม่ใช่ vendor severity)
   - Critical: SLA 4 ชม. / High: 8 ชม. / Medium: 24 ชม. / Low: 48 ชม. (ค่าใน `internal_policy.py` ตรงกันแล้ว เจ้าของแก้ Low เป็น 48 แล้ว **อย่าแก้ตัวเลขนี้**)
   - Critical และ High ต้องรายงาน Technology C-Cell ภายใน 1 ชม.; Medium ไม่ต้องรายงาน C-Cell
@@ -198,7 +200,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 347 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 351 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ
