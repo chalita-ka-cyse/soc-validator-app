@@ -542,6 +542,8 @@ function rpBuildExecutive() {
     const prev = execCountByBucket(prevItems);
     const closed = execClosedStats(items);
     const needReview = items.filter(it => it.needs_review).length;
+    const reviewedDone = items.filter(it => !it.needs_review && it.reviewed_by).length;   // ตรงกับการ์ดใน execcharts.js
+    const reviewTotal = needReview + reviewedDone;
     const verdictOf = it => it.override_verdict || it.verdict;
     const tp = items.filter(it => verdictOf(it) === 'True Positive').length;
     const fp = items.filter(it => verdictOf(it) === 'False Positive').length;
@@ -568,7 +570,7 @@ function rpBuildExecutive() {
         { label: 'ปิดงานแล้ว (Closed)', value: `${closed.text}%`, sub: `${fmtNum(closed.closed)} จาก ${fmtNum(closed.counted)} Ticket`, tone: 'purple' },
         { label: 'ภัยคุกคามจริง (True Positive)', value: rpPct(tp, items.length), sub: `${fmtNum(tp)} จาก ${fmtNum(items.length)} Ticket`, tone: 'red' },
         { label: 'แจ้งเตือนผิดพลาด (False Positive)', value: rpPct(fp, items.length), sub: `${fmtNum(fp)} จาก ${fmtNum(items.length)} Ticket`, tone: 'green' },
-        { label: 'รอ Analyst ตรวจสอบ', value: fmtNum(needReview), sub: 'ตัวเลขอาจเปลี่ยนหลังยืนยัน', tone: 'yellow' }
+        { label: 'รอ Analyst ตรวจสอบ', value: fmtNum(needReview), sub: `ตรวจแล้ว ${fmtNum(reviewedDone)} จาก ${fmtNum(reviewTotal)} Ticket ที่ติดธง`, tone: 'yellow' }
     ]);
     const summary = `<p style="margin:0 0 4mm">${escapeHtml(overview)}</p>${kpis}${notesBlock}`;
 

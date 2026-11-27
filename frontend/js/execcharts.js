@@ -513,6 +513,10 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     const closedNow = execClosedStats(items);
     const closedPrev = execClosedStats(prevItems);
     const needReview = items.filter(it => it.needs_review).length;
+    // ตรวจแล้ว = Ticket ที่เคยติดธงแล้วถูกปลดธง (มีชื่อผู้ตรวจ reviewed_by) ตัวหาร = ยังรอตรวจ + ตรวจแล้ว ของเดือนนี้
+    const reviewedDone = items.filter(it => !it.needs_review && it.reviewed_by).length;
+    const reviewTotal = needReview + reviewedDone;
+    const reviewedPct = reviewTotal ? Math.round(reviewedDone / reviewTotal * 100) : 0;
     const countedTotal = closedNow.counted;
 
     const span = parseInt((document.getElementById('execCompareSelect') || {}).value, 10) || EXEC_COMPARE_DEFAULT;   // จำนวนเดือนรวมเดือนที่เลือก (12 = ถอยไปอีก 11 เดือน)
@@ -554,8 +558,10 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
                 `<div class="text-xs text-slate-400 mt-1">Critical ${fmtNum(cur.critical)} · High ${fmtNum(cur.high)}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
             ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'border-slate-700 acc-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
                 `<div class="text-xs text-slate-400 mt-1">${fmtNum(closedNow.closed)} จาก ${fmtNum(closedNow.counted)} Ticket</div>${pctExtra}`)}
-            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-slate-700 acc-yellow', fmtNum(needReview), 'text-yellow-400', 'รอ Analyst ตรวจสอบ',
-                '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
+            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-slate-700 acc-yellow',
+                fmtNum(needReview), 'text-yellow-400', 'รอ Analyst ตรวจสอบ',
+                `<div class="text-xs text-slate-400 mt-1">ตรวจแล้ว ${fmtNum(reviewedDone)} จาก ${fmtNum(reviewTotal)} Ticket ที่ติดธง (${reviewedPct}%)</div>`
+                + '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
         </div>`;
 
     // สัดส่วน True Positive / False Positive ของ Ticket ทั้งเดือน (Verdict สุดท้าย = override_verdict || verdict) ไม่ขึ้นกับว่าระบุ Severity ได้หรือไม่
