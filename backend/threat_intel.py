@@ -91,6 +91,15 @@ def key_pool_status() -> dict:
     return out
 
 
+def quota_exhausted() -> list:
+    """ชื่อบริการที่ทุก key ถูกพักยาว (โควตาหมด/key ใช้ไม่ได้ ไม่นับการพักรายนาที) เช่น ["VirusTotal"] ใช้หยุด Bulk Import"""
+    out = []
+    for name, svc, keys in (("VirusTotal", "vt", VIRUSTOTAL_KEYS), ("AbuseIPDB", "abuse", ABUSEIPDB_KEYS)):
+        if keys and all(_blocked_left(svc, k) > KEY_WAIT_MAX_SECONDS for k in keys):
+            out.append(name)
+    return out
+
+
 def reset_key_pool():
     """ล้างสถานะการพัก key ทั้งหมด (ใช้ในเทส)"""
     _key_block.clear()

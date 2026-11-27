@@ -23,6 +23,7 @@ from backend import system_status
 from backend.ocr_service import extract_text_from_file, FileRejectedError
 from backend.log_parser import process_log_analysis, analyze_raw_evidence
 from backend import excel_evidence
+from backend import bulk_import
 from starlette.concurrency import run_in_threadpool  # อ่านไฟล์ Excel ใน thread แยก ไม่ให้คำขออื่นค้าง
 
 # -----------------------------------------------
@@ -194,6 +195,51 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
     result = await parse_and_validate(payload, user)
     print(f"[timing] {file.filename}: วิเคราะห์+บันทึกรวม {time.perf_counter() - _t1:.1f}s | ทั้งหมด {time.perf_counter() - _t0:.1f}s")
     return result
+
+# ---------- นำเข้า PDF หลายไฟล์ผ่านหน้าเว็บ (backend/bulk_import.py) ----------
+# start -> files (ทีละชุด ไม่เกินเพดานต่อคำขอ) -> run -> หน้าเว็บถาม GET ทุกไม่กี่วินาที; มีงานได้ทีละ 1 งานทั้งระบบ
+class BulkStartPayload(BaseModel):
+    force: bool = False               # วิเคราะห์ซ้ำและทับ Ticket ที่มีอยู่แล้ว (เสียค่า AI ซ้ำ)
+    password: Optional[str] = None    # รหัสผ่าน PDF (เก็บในหน่วยความจำระหว่างทำงานเท่านั้น)
+
+
+def _bulk_call(fn, *args):
+    try:
+        return bulk_import.job_view(fn(*args))
+    except bulk_import.BulkImportError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
+
+@app.post("/api/v1/bulk-import/start")
+async def bulk_import_start(payload: BulkStartPayload, user: dict = Depends(auth.require("analyze"))):
+    return _bulk_call(bulk_import.create_job, user, payload.force, (payload.password or "")[:200])
+
+
+@app.post("/api/v1/bulk-import/{job_id}/files")
+async def bulk_import_files(job_id: str, files: List[UploadFile] = File(...), user: dict = Depends(auth.require("analyze"))):
+    items = [(f.filename, await f.read()) for f in files]
+    return _bulk_call(bulk_import.add_files, job_id, items)
+
+
+@app.post("/api/v1/bulk-import/{job_id}/run")
+async def bulk_import_run(job_id: str, user: dict = Depends(auth.require("analyze"))):
+    return _bulk_call(bulk_import.start_job, job_id)
+
+
+@app.post("/api/v1/bulk-import/{job_id}/cancel")
+async def bulk_import_cancel(job_id: str, user: dict = Depends(auth.require("analyze"))):
+    return _bulk_call(bulk_import.cancel_job, job_id)
+
+
+@app.get("/api/v1/bulk-import/current")
+async def bulk_import_current(user: dict = Depends(auth.require("analyze"))):
+    return bulk_import.job_view(bulk_import.current_job())
+
+
+@app.get("/api/v1/bulk-import/{job_id}")
+async def bulk_import_status(job_id: str, user: dict = Depends(auth.require("analyze"))):
+    return _bulk_call(bulk_import.get_job, job_id)
+
 
 # แนบ Raw Log ที่ vendor ส่งมาภายหลัง (.xlsx / .csv) ให้ Ticket ที่มีอยู่แล้ว: สรุปไฟล์ ตรวจ IP แล้วให้ AI วิเคราะห์ร่วมกับข้อมูล Ticket
 # ไม่เปลี่ยน Verdict / Severity / ชื่อ Policy (ใช้เมื่อค้น raw log ใน SIEM ไม่เจอแล้ว vendor หาให้เป็นไฟล์)

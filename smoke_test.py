@@ -1814,6 +1814,89 @@ def main():
           bip.resolve_incident_id("incident-report-DTGO-INC-000001.pdf", "Incident ID: DTGO-INC-000002")[0] == "DTGO-INC-000002"
           and bip.resolve_incident_id("incident-report-DTGO-INC-000001.pdf", "Incident ID: DTGO-INC-000002")[2] != "")
 
+    # --- Bulk Import ผ่านหน้าเว็บ (backend/bulk_import.py): จำลอง DB/AI/Audit ไม่แตะข้อมูลจริง ---
+    import backend.bulk_import as _bulk
+    check("Bulk Import: สคริปต์ bulk_import_pdf ใช้ตัวหา Incident ID ชุดเดียวกับหน้าเว็บ",
+          bip.resolve_incident_id is _bulk.resolve_incident_id and bip.INCIDENT_ID_PATTERN is _bulk.INCIDENT_ID_PATTERN)
+    _bi_store, _bi_audit, _bi_quota_calls = {"DTGO-INC-000902": {"incident_id": "DTGO-INC-000902"}}, [], []
+
+    async def _bi_fake_analysis(text, manual_incident_id=None, **kw):
+        n = int(manual_incident_id[-3:])
+        return {"incident_id": manual_incident_id, "verdict": "True Positive", "internal_severity": "Low",
+                "needs_review": n == 901, "intel_status": "ok" if n in (901, 911) else "partial", "url_intel_details": []}
+
+    def _bi_fake_quota():
+        _bi_quota_calls.append(1)
+        return [] if len(_bi_quota_calls) == 1 else ["VirusTotal"]
+
+    _bi_saved = (_bulk.log_parser.process_log_analysis, _bulk.db_manager.get_incident_by_id, _bulk.db_manager.save_incident,
+                 _bulk.db_manager.backup_database, _bulk.auth.audit, _bulk.threat_intel.quota_exhausted)
+    _bulk.log_parser.process_log_analysis = _bi_fake_analysis
+    _bulk.db_manager.get_incident_by_id = lambda i: _bi_store.get(i)
+    _bulk.db_manager.save_incident = lambda r: _bi_store.__setitem__(r["incident_id"], r)
+    _bulk.db_manager.backup_database = lambda tag=None: None
+    _bulk.auth.audit = lambda user, action, target="", detail="": _bi_audit.append((action, target, detail))
+    _bulk.threat_intel.quota_exhausted = lambda: []
+    _bi_user = {"username": "smoke_admin", "role": "admin"}
+
+    async def _bi_run(jid):
+        _bulk.start_job(jid)
+        for _ in range(500):
+            if _bulk.current_job()["status"] != "running":
+                return
+            await asyncio.sleep(0.01)
+
+    try:
+        _bj = _bulk.create_job(_bi_user, False, "pdf-pass")
+        _bi_busy = None
+        try:
+            _bulk.create_job(_bi_user, False, None)
+        except _bulk.BulkImportError as e:
+            _bi_busy = e.status
+        _bi_bad_ext = None
+        try:
+            _bulk.add_files(_bj["job_id"], [("note.txt", b"x")])
+        except _bulk.BulkImportError as e:
+            _bi_bad_ext = e.status
+        _bulk.add_files(_bj["job_id"], [
+            ("incident-report-DTGO-INC-000901.pdf", b"Incident ID: DTGO-INC-000901 old"),
+            ("incident-report-DTGO-INC-000901-v2.pdf", b"Incident ID: DTGO-INC-000901 new"),
+            ("incident-report-DTGO-INC-000902.pdf", b"Incident ID: DTGO-INC-000902"),
+            ("C:\\fake\\broken.pdf", b"%SMOKE-BROKEN"),
+            ("locked.pdf", b"%SMOKE-ENCRYPTED")])
+        loop.run_until_complete(_bi_run(_bj["job_id"]))
+        _bv = _bulk.job_view(_bulk.current_job())["job"]
+        _bi_by = {r["file"]: r for r in _bv["rows"]}
+        check("Bulk Import: ใช้ไฟล์ -v2 ล่าสุด, ข้าม Ticket ที่มีแล้ว, ไฟล์เสีย/มีรหัสผ่านเป็นล้มเหลว (ไม่ล้มทั้งงาน), ตัด path ออกจากชื่อไฟล์",
+              _bv["status"] == "done" and _bi_by["incident-report-DTGO-INC-000901-v2.pdf"]["status"] == "new"
+              and _bi_by["incident-report-DTGO-INC-000901.pdf"]["status"] == "superseded"
+              and _bi_by["incident-report-DTGO-INC-000902.pdf"]["status"] == "skipped"
+              and _bi_by["broken.pdf"]["status"] == "failed" and _bi_by["locked.pdf"]["status"] == "failed"
+              and _bv["counts"]["new"] == 1 and _bv["review"] == 1 and "DTGO-INC-000901" in _bi_store, str(_bv["rows"]))
+        check("Bulk Import: มีงานทีละ 1 งาน (ซ้อน = 409), รับเฉพาะ .pdf, ล้างรหัสผ่าน PDF เมื่องานจบ ไม่ส่งรหัสให้หน้าเว็บ, จด Audit Log",
+              _bi_busy == 409 and _bi_bad_ext == 400 and _bulk.current_job()["password"] is None
+              and "pdf-pass" not in json.dumps(_bv, ensure_ascii=False) and _bv["has_password"] is True
+              and len(_bi_audit) == 1 and _bi_audit[0][0] == "bulk_import" and "pdf-pass" not in str(_bi_audit),
+              f"busy={_bi_busy} ext={_bi_bad_ext} audit={_bi_audit}")
+        # โควตาหมดระหว่างทาง: Ticket ที่ผล Threat Intel ไม่ครบไม่ถูกบันทึก และไฟล์ที่เหลือไม่ถูกนำเข้า
+        _bulk.threat_intel.quota_exhausted = _bi_fake_quota
+        _bj2 = _bulk.create_job(_bi_user, False, None)
+        _bulk.add_files(_bj2["job_id"], [(f"incident-report-DTGO-INC-00091{i}.pdf", f"Incident ID: DTGO-INC-00091{i}".encode()) for i in (1, 2, 3)])
+        loop.run_until_complete(_bi_run(_bj2["job_id"]))
+        _bv2 = _bulk.job_view(_bulk.current_job())["job"]
+        check("Bulk Import: โควตา Threat Intel หมด = หยุดงาน ไม่บันทึก Ticket ที่ผลไม่ครบ ไฟล์ที่เหลือเป็น 'ยังไม่ได้นำเข้า'",
+              _bv2["status"] == "stopped" and [r["status"] for r in _bv2["rows"]] == ["new", "stopped", "stopped"]
+              and "DTGO-INC-000911" in _bi_store and "DTGO-INC-000912" not in _bi_store and "DTGO-INC-000913" not in _bi_store
+              and "VirusTotal" in _bv2["stop_reason"], f"{_bv2['status']} / {[r['status'] for r in _bv2['rows']]}")
+        _bj3 = _bulk.create_job(_bi_user, False, None)
+        _bulk.cancel_job(_bj3["job_id"])
+        check("Bulk Import: กดหยุดระหว่างอัปโหลด = งานจบ (cancelled) เริ่มงานใหม่ได้",
+              _bulk.current_job()["status"] == "cancelled" and _bulk.create_job(_bi_user, False, None)["status"] == "uploading")
+        _bulk.cancel_job(_bulk.current_job()["job_id"])
+    finally:
+        (_bulk.log_parser.process_log_analysis, _bulk.db_manager.get_incident_by_id, _bulk.db_manager.save_incident,
+         _bulk.db_manager.backup_database, _bulk.auth.audit, _bulk.threat_intel.quota_exhausted) = _bi_saved
+
     # --- frontend (ตรวจแบบเบา ๆ) ---
     fe = os.path.join(BASE, "frontend")
     if os.path.isdir(fe):
@@ -2070,13 +2153,21 @@ def main():
         _js_order = re.findall(r'<script src="js/(\w+)\.js">', html)
         _css_order = re.findall(r'<link rel="stylesheet" href="css/(\w+)\.css">', html)
         _js_expect = ["config", "auth", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
-                      "executive", "execcharts", "execpresent", "reportpdf", "ipcheck", "admin", "ui", "app"]
+                      "executive", "execcharts", "execpresent", "reportpdf", "ipcheck", "bulkimport", "admin", "ui", "app"]
         _css_expect = ["style", "theme", "icons", "typography"]
         check("หน้าเว็บ: ลำดับโหลดสคริปต์ JS และ CSS ตรงกับ CLAUDE.md และไฟล์มีอยู่จริงทุกไฟล์",
               _js_order == _js_expect and _css_order == _css_expect
               and all(os.path.isfile(os.path.join(fe, "js", f"{n}.js")) for n in _js_order)
               and all(os.path.isfile(os.path.join(fe, "css", f"{n}.css")) for n in _css_order),
               f"JS: {_js_order} / CSS: {_css_order}")
+        # ปุ่มนำเข้าหลายไฟล์ใน Tab 1 ต่อกับ endpoint จริง, ข้อความจากไฟล์ผ่าน escapeHtml, CSV กันสูตร, ไม่เก็บรหัสผ่านในเบราว์เซอร์
+        _bulk_js = open(os.path.join(fe, "js", "bulkimport.js"), encoding="utf-8").read()
+        _analyzer_html = html.split('id="mainPage-analyzer"', 1)[-1].split('id="mainPage-dashboard"', 1)[0]
+        _admin_js = open(os.path.join(fe, "js", "admin.js"), encoding="utf-8").read()
+        check("Tab 1: ปุ่มนำเข้าหลายไฟล์ + หน้าต่าง bulkImportModal ต่อกับ /bulk-import/* ข้อความผ่าน escapeHtml, CSV กันสูตร, ไม่เก็บรหัสผ่าน PDF ใน localStorage, Audit Log มีชื่อไทย",
+              'onclick="openBulkImport()"' in _analyzer_html and 'id="bulkImportModal"' in html and 'id="bulkPassword"' in html
+              and all(p in _bulk_js for p in ("/bulk-import/start", "/bulk-import/current", "/files", "/run", "/cancel", "escapeHtml(r.file)", "ipCsvCell"))
+              and "localStorage" not in _bulk_js and "bulk_import: '" in _admin_js)
         # ระบบล็อกอินฝั่งหน้าเว็บ: หน้าล็อกอิน/เปลี่ยนรหัสผ่าน/จัดการบัญชี/เมนูผู้ใช้ ต่อกับ endpoint จริง
         auth_js = open(os.path.join(fe, "js", "auth.js"), encoding="utf-8").read()
         admin_js = open(os.path.join(fe, "js", "admin.js"), encoding="utf-8").read()

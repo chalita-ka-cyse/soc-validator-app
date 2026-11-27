@@ -43,6 +43,7 @@
     <script src="js/execpresent.js"></script>
     <script src="js/reportpdf.js"></script>
     <script src="js/ipcheck.js"></script>
+    <script src="js/bulkimport.js"></script>
     <script src="js/admin.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/app.js"></script>
@@ -246,6 +247,10 @@
                             <div id="fileNameDisplay"
                                 class="hidden mt-2 p-2 bg-slate-900 border border-slate-800 rounded text-xs font-mono text-sky-400 text-center shrink-0">
                             </div>
+                            <button type="button" onclick="openBulkImport()"
+                                class="mt-2 shrink-0 w-full py-2 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-sky-300 flex items-center justify-center gap-2">
+                                <i class="ic ic-folder"></i> นำเข้าหลายไฟล์ (Bulk Import PDF)
+                            </button>
                         </div>
 
                         <div class="flex items-stretch gap-3 mt-4">
@@ -1094,6 +1099,79 @@
                     class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
                 <button onclick="submitBulkStatus()"
                     class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL นำเข้า PDF หลายไฟล์ (bulkimport.js) -->
+    <div id="bulkImportModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div class="sticky top-0 z-10 px-6 pt-6 pb-3 bg-[#0b0f19] flex justify-between items-center border-b border-slate-800">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-folder"></i> นำเข้า PDF หลายไฟล์</h3>
+                <button onclick="closeBulkImport()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <!-- ขั้นที่ 1: เลือกไฟล์ -->
+                <div id="bulkSetup" class="space-y-4">
+                    <div class="text-xs font-mono text-slate-400">
+                        เลือกไฟล์รายงาน PDF ของ vendor (ไม่เกิน 500 ไฟล์ต่อครั้ง) ระบบวิเคราะห์ทีละ 2 ไฟล์ ข้าม Ticket ที่มีอยู่แล้ว ใช้ไฟล์ฉบับ -v2 ล่าสุด
+                        และสำรอง DB ก่อนเริ่ม ปิดหน้าต่างนี้ระหว่างทำงานได้ งานยังทำต่อ
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="document.getElementById('bulkFileInput').click()"
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-slate-200">เลือกไฟล์ PDF</button>
+                        <button type="button" onclick="document.getElementById('bulkFolderInput').click()"
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-slate-200">เลือกทั้งโฟลเดอร์</button>
+                        <input type="file" id="bulkFileInput" class="hidden" multiple accept=".pdf" onchange="bulkPickFiles(this)">
+                        <input type="file" id="bulkFolderInput" class="hidden" webkitdirectory multiple onchange="bulkPickFiles(this)">
+                    </div>
+                    <div id="bulkPickSummary" class="text-xs font-mono text-sky-300"></div>
+                    <div>
+                        <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่าน PDF (ถ้ามี ระบบไม่บันทึกรหัสนี้):</label>
+                        <input type="password" id="bulkPassword" autocomplete="off"
+                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                    </div>
+                    <label class="flex items-start gap-2 text-xs font-mono text-slate-300">
+                        <input type="checkbox" id="bulkForce" class="mt-0.5">
+                        <span>วิเคราะห์ซ้ำและทับ Ticket ที่มีอยู่แล้ว (เสียค่า AI และโควตา Threat Intel ซ้ำ; สถานะ ทีม Override และค่าที่ Analyst แก้ไม่ถูกทับ)</span>
+                    </label>
+                    <div class="flex justify-end gap-2">
+                        <button onclick="closeBulkImport()"
+                            class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
+                        <button id="bulkStartBtn" onclick="startBulkImport()"
+                            class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">เริ่มนำเข้า</button>
+                    </div>
+                </div>
+
+                <!-- ขั้นที่ 2: ความคืบหน้า + ผล -->
+                <div id="bulkProgress" class="hidden space-y-3">
+                    <div id="bulkStatusLine" class="text-sm font-mono text-slate-200"></div>
+                    <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="bulkImpBar" class="h-3 bg-sky-500" style="width: 0%"></div>
+                    </div>
+                    <div id="bulkCounts" class="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono"></div>
+                    <div id="bulkCurrent" class="text-xs font-mono text-slate-400"></div>
+                    <div id="bulkStopReason" class="hidden text-xs font-mono text-amber-300"></div>
+                    <div class="overflow-x-auto border border-slate-800 rounded-lg max-h-[40vh] overflow-y-auto">
+                        <table class="w-full text-xs font-mono">
+                            <thead class="text-slate-400 border-b border-slate-800">
+                                <tr><th class="text-left p-2">ไฟล์</th><th class="text-left p-2">ผล</th><th class="text-left p-2">Incident ID</th>
+                                    <th class="text-left p-2">Verdict</th><th class="text-left p-2">Internal</th><th class="text-left p-2">หมายเหตุ</th></tr>
+                            </thead>
+                            <tbody id="bulkRows" class="text-slate-200"></tbody>
+                        </table>
+                    </div>
+                    <div id="bulkMsg" class="text-xs font-mono text-slate-400"></div>
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <button id="bulkCancelBtn" onclick="cancelBulkImport()"
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-lg text-xs font-mono">หยุดนำเข้า</button>
+                        <button id="bulkCsvBtn" onclick="bulkExportCsv()"
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono">ดาวน์โหลดผล (CSV)</button>
+                        <button id="bulkNewBtn" onclick="bulkShowSetup()"
+                            class="hidden px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">นำเข้าชุดใหม่</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

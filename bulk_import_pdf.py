@@ -40,10 +40,8 @@ PDF_FOLDER_PATH = r"C:\Users\chalita_ka\OneDrive - DT Group of Company\Desktop\S
 #    ถ้าโดน rate limit เคสจะถูกติดธง "ต้องตรวจสอบ" ว่า Threat Intel ตรวจไม่สำเร็จ)
 CONCURRENCY_LIMIT = 2
 
-INCIDENT_ID_PATTERN = re.compile(r"DTGO-(?:INC|UAT)-[0-9]+", re.IGNORECASE)
-
-
-VERSION_PATTERN = re.compile(r"[-_. ]v(\d+)", re.IGNORECASE)
+# รูปแบบ Incident ID / เลขเวอร์ชัน และวิธีหา ID ใช้ร่วมกับการนำเข้าผ่านหน้าเว็บ (backend/bulk_import.py) ให้ผลตรงกัน
+from backend.bulk_import import INCIDENT_ID_PATTERN, VERSION_PATTERN, resolve_incident_id
 
 
 def pick_latest_versions(files):
@@ -68,29 +66,6 @@ def pick_latest_versions(files):
         for _, _, p in items[1:]:
             dropped.append((p, key, items[0][2]))
     return sorted(keep), dropped
-
-
-def resolve_incident_id(filename: str, text: str):
-    """
-    หา Incident ID ตามลำดับ: ในเนื้อหา PDF -> ชื่อไฟล์ -> hash ของเนื้อหา
-    (hash ทำให้ไฟล์ไม่มี ID ได้ ID คงที่ทุกครั้งที่รัน และไม่ชนกันเวลารันขนาน)
-    คืนค่า (incident_id, แหล่งที่มา, คำเตือน)
-    """
-    text_match = INCIDENT_ID_PATTERN.search(text)
-    file_match = INCIDENT_ID_PATTERN.search(filename)
-    text_id = text_match.group(0).upper() if text_match else None
-    file_id = file_match.group(0).upper() if file_match else None
-
-    if text_id:
-        warn = ""
-        if file_id and file_id != text_id:
-            warn = f"ID ในชื่อไฟล์ ({file_id}) ไม่ตรงกับในเนื้อหา ({text_id}) ใช้ค่าในเนื้อหา"
-        return text_id, "text", warn
-    if file_id:
-        return file_id, "filename", ""
-
-    digest = hashlib.sha1(text.encode("utf-8", errors="ignore")).hexdigest()[:8].upper()
-    return f"DTGO-AUTO-{digest}", "content-hash", "ไม่พบ Incident ID ในไฟล์ (สร้าง ID จากเนื้อหา)"
 
 
 # อ่าน PDF ไฟล์เดียว วิเคราะห์ แล้วบันทึกลง DB (ข้ามถ้ามี Ticket แล้วและไม่ใช้ --force)
