@@ -629,6 +629,27 @@ def raw_evidence_tests(client, db, loop):
             rejected += 1
     check("Raw Log: ปฏิเสธไฟล์ปลอมนามสกุล / .xls รุ่นเก่า / PDF ตั้งชื่อเป็น .csv / ไฟล์ว่าง / นามสกุลอื่น ด้วยข้อความไทย", rejected == 5, f"{rejected}/5")
 
+    # ค่าที่เสนอให้ Analyst เลือกแทน Hostname / Username / IP ของ Ticket (คนต้องติ๊กยืนยันเอง)
+    sg = s.get("suggestions", {})
+    first = lambda d, k: (d.get(k) or [{}])[0]
+    check("Raw Log เสนอค่า (Windows Event): Username จากบัญชีที่ล็อกอินไม่สำเร็จ (ไม่เอา '-' ของ Subject), Hostname จาก Workstation Name, Source IP พร้อมชื่อช่องต้นทาง",
+          first(sg, "account_name").get("value") == "alice@corp.test" and first(sg, "account_name").get("count") == 12
+          and first(sg, "account_name").get("source") == "Account For Which Logon Failed > Account Name"
+          and all(c["value"] != "-" for c in sg.get("account_name", []))
+          and first(sg, "hostname").get("value") == "WS01" and first(sg, "source_address").get("value") == "8.8.8.8"
+          and "destination_address" not in sg, json.dumps(sg, ensure_ascii=False)[:300])
+    csg = c.get("suggestions", {})
+    lb = ee.summarize(b"src,dst,host\n127.0.0.1,abc,-\n127.0.0.1,abc,-\n", "lb.csv").get("suggestions", {})
+    check("Raw Log เสนอค่า (.csv หัวตาราง src/dst): ช่อง IP รับเฉพาะ IP จริง ไม่เสนอ 127.0.0.1 / ค่าที่ไม่ใช่ IP / ค่าว่าง",
+          len(csg.get("source_address", [])) == 5 and first(csg, "destination_address").get("value") == "1.1.1.1" and lb == {},
+          f"{json.dumps(csg)[:200]} / {lb}")
+    hc_js = open(os.path.join(BASE, "frontend", "js", "historycase.js"), encoding="utf-8").read()
+    js_keys = re.findall(r"\['(\w+)', '[^']+'\]", (re.search(r"const RAW_SUGGEST_FIELDS = \[(.*?)\];", hc_js) or [None, ""])[1] if "RAW_SUGGEST_FIELDS" in hc_js else "")
+    check("Raw Log เสนอค่า: หน้าเว็บมีกล่องเลือกค่า + ปุ่ม 'ใช้ค่าที่เลือก' บันทึกผ่าน /details (เก็บค่าเดิม + Audit) และรายชื่อช่องตรงกับ excel_evidence",
+          sorted(js_keys) == sorted(ee.SUGGEST_FIELD_NAMES) and "async function applyRawSuggestions" in hc_js
+          and "/details`" in hc_js.split("async function applyRawSuggestions")[1].split("\n}\n")[0]
+          and set(ee.SUGGEST_FIELD_NAMES) <= set(db.INCIDENT_EDITABLE_FIELDS), str(js_keys))
+
     # --- ผ่าน API: Ticket DTGO-INC-900010 สร้างไว้แล้วจาก /parse-and-validate ---
     tid = "DTGO-INC-900010"
     before = db.get_incident_by_id(tid)
@@ -666,6 +687,9 @@ def raw_evidence_tests(client, db, loop):
               ev.get("event_count") == 12 and ev.get("uploaded_by") == "smoke_admin" and ev.get("file") == "rawevent DTGO-INC-900010.xlsx"
               and ev.get("ip_intel", [{}])[0].get("ip") == "8.8.8.8" and after["analysis_before_evidence"] == before["risk_analysis"]
               and (after["ai_cost_usd"] or 0) > (before["ai_cost_usd"] or 0), str(ev)[:200])
+        check("Raw Log API: เก็บค่าที่เสนอ (suggestions) ไว้ให้หน้าเว็บ แต่ไม่ส่งให้ AI และไม่เปลี่ยน Hostname/Username เอง",
+              (ev.get("suggestions") or {}).get("hostname", [{}])[0].get("value") == "WS01" and '"suggestions"' not in prompt
+              and after["account_name"] == before["account_name"], str(ev.get("suggestions"))[:200])
         compact = next(x for x in db.get_all_incidents(compact=True) if x["incident_id"] == tid)
         check("Raw Log: โหมด compact ของรายการ Ticket ไม่ส่งข้อความ Raw Log ยาว ๆ", "raw_evidence" not in compact and "analysis_before_evidence" not in compact)
 
@@ -1802,6 +1826,14 @@ def main():
     _urls = _ti_vt.extract_urls(_url_text, exclude_hosts=["srv1.corp-th.co.th"])
     check("URL: ดึง URL (แปลง hxxp/[.] กลับ) และโดเมนเปล่า ตัดชื่อไฟล์ โดเมนภายใน อีเมล IP ภายใน และชื่อเครื่องของ Ticket ออก",
           _urls == ["http://cdn.bad-site.com/a?x=1", "cdn.pulorahivotuto.com"], str(_urls))
+    _portal_text = ("Link: https://a3t7achi.securonix.net/Snypr/configurableDashboards/view?&type=incident&id=123 "
+                    "และ a3t7achi[.]securonix[.]net กับ hxxps://evil-x.com/p")
+    _portal_urls = _ti_vt.extract_urls(_portal_text)
+    _portal_ex = __import__("backend.log_parser", fromlist=["x"]).log_excerpt(_portal_text)
+    check("URL: ลิงก์ portal ของ vendor (a3t7achi.securonix.net) ไม่ถูกตรวจ VirusTotal และถูกตัดออกจาก log ที่ส่งให้ AI",
+          _portal_urls == ["https://evil-x.com/p"] and "securonix" not in _portal_ex.lower()
+          and "[ลิงก์ portal ของ vendor]" in _portal_ex and "evil-x" in _portal_ex,
+          f"{_portal_urls} / {_portal_ex}")
 
     _vt_paths = []
 

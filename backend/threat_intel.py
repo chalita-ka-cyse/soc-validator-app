@@ -388,6 +388,9 @@ async def check_virustotal(ip: str) -> dict:
 # เพิ่มโดเมนของบริษัทได้ที่นี่ (ใส่ชื่อโดเมนหลัก ระบบจับโดเมนย่อยให้เอง เช่น "dtgo.com" ครอบคลุม mail.dtgo.com)
 INTERNAL_DOMAIN_SUFFIXES = ("local", "lan", "internal", "intranet", "corp", "home", "localdomain", "localhost",
                             "arpa", "test", "example", "invalid", "dtgo.com")
+# ลิงก์ portal ของ vendor ที่แนบมาในรายงาน (ลิงก์ไปดู Ticket ฝั่ง vendor ไม่ใช่หลักฐานการโจมตี)
+# ไม่ตรวจ VirusTotal และตัดออกจากเนื้อหา log ที่ส่งให้ AI (ครอบคลุมโดเมนย่อยด้วย) เจ้าของสั่ง 30 พ.ย. 2026
+VENDOR_PORTAL_HOSTS = ("a3t7achi.securonix.net",)
 URL_MAX_CHECK = 10   # ตรวจ URL/โดเมนไม่เกินจำนวนนี้ต่อ Ticket (VirusTotal ฟรีจำกัด 4 ครั้ง/นาที ต่อ key)
 
 # โดเมนเปล่า (ไม่มี http://) รับเฉพาะนามสกุลประเทศ 2 ตัวอักษร หรือนามสกุลที่พบบ่อยในรายการนี้
@@ -419,6 +422,23 @@ def is_internal_host(host: str) -> bool:
     return "." not in host or any(host == s or host.endswith("." + s) for s in INTERNAL_DOMAIN_SUFFIXES)
 
 
+def is_vendor_portal_host(host: str) -> bool:
+    """โดเมนของ portal vendor (VENDOR_PORTAL_HOSTS รวมโดเมนย่อย)"""
+    host = (host or "").strip().lower().rstrip(".")
+    return any(host == s or host.endswith("." + s) for s in VENDOR_PORTAL_HOSTS)
+
+
+_PORTAL_URL_RE = re.compile(
+    r"\b(?:h(?:tt|xx)ps?://)?(?:[A-Za-z0-9\-]+(?:\.|\[\.\]))*(?:"
+    + "|".join(re.escape(h).replace(r"\.", r"(?:\.|\[\.\])") for h in VENDOR_PORTAL_HOSTS)
+    + r")(?::\d+)?(?:[/?#][^\s\"'<>|`\\]*)?", re.IGNORECASE)
+
+
+def strip_vendor_portal_urls(text: str) -> str:
+    """แทนลิงก์ portal ของ vendor ในข้อความด้วยป้ายสั้น ๆ (ใช้ก่อนส่ง log ให้ AI)"""
+    return _PORTAL_URL_RE.sub("[ลิงก์ portal ของ vendor]", text or "")
+
+
 def url_host(target: str) -> str:
     """ชื่อโดเมน (ตัวพิมพ์เล็ก) ของ URL หรือโดเมนเปล่า"""
     t = (target or "").strip()
@@ -447,7 +467,8 @@ def extract_urls(text: str, exclude_hosts=()) -> list:
     found, hosts = [], set()
 
     def _add(item, host):
-        if host and not is_internal_host(host) and host not in skip and item not in found:
+        if (host and not is_internal_host(host) and not is_vendor_portal_host(host)
+                and host not in skip and item not in found):
             found.append(item)
             hosts.add(host)
 

@@ -7,7 +7,7 @@ import httpx  # ยิง HTTP request แบบ async
 from datetime import datetime  # วันที่และเวลา
 from typing import Dict, Any, Optional  # ชนิดข้อมูลสำหรับ type hint
 
-from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip, extract_urls, check_virustotal_url, URL_MAX_CHECK
+from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip, extract_urls, check_virustotal_url, URL_MAX_CHECK, strip_vendor_portal_urls
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
 from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
 from backend.log_source_ref import log_source_type
@@ -112,7 +112,8 @@ LOG_EXCERPT_CHARS = 4000
 
 def log_excerpt(text: str, limit: int = LOG_EXCERPT_CHARS) -> str:
     """ย่อ log ก่อนส่งให้ AI: ยุบบรรทัดว่างซ้ำ/ช่องว่างยาว (คงช่องว่างคู่ที่ใช้คั่นช่อง) แล้วตัดตามความยาว"""
-    s = re.sub(r"[ \t]{3,}", "  ", str(text or ""))
+    s = strip_vendor_portal_urls(str(text or ""))   # ลิงก์ portal ของ vendor ไม่ใช่หลักฐาน ไม่ให้ AI วิเคราะห์
+    s = re.sub(r"[ \t]{3,}", "  ", s)
     s = re.sub(r"\n\s*\n+", "\n", s).strip()
     return s[:limit]
 

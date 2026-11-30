@@ -22,6 +22,20 @@ MAX_IPS_SHOWN = 30
 SAMPLE_EVENTS = 2           # ตัวอย่างเหตุการณ์ดิบ (ตัดให้สั้น)
 SAMPLE_CHARS = 700
 VALUE_CHARS = 80
+SUGGEST_MAX = 5             # ค่าที่เสนอให้ Analyst เลือกต่อช่องของ Ticket
+
+# ชื่อช่องในไฟล์ (เทียบส่วนท้ายหลัง " > " แบบไม่สนตัวพิมพ์/ช่องว่าง/ขีด) -> ช่องของ Ticket ที่เสนอให้ Analyst เลือกแทนค่าจาก PDF
+# ระบบแค่เสนอ คนต้องติ๊กยืนยันในหน้ารายละเอียด Ticket (เช่น Workstation Name ของ Windows คือเครื่องต้นทาง ไม่ใช่เครื่องเป้าหมาย)
+SUGGEST_FIELD_NAMES = {
+    "hostname": ("computer", "computername", "hostname", "host", "devicehostname", "devicename", "device", "dvchost",
+                 "workstationname"),
+    "account_name": ("accountname", "username", "user", "targetusername", "subjectusername", "suser", "duser",
+                     "srcuser", "dstuser", "usr"),
+    "source_address": ("sourcenetworkaddress", "sourceaddress", "sourceipaddress", "sourceip", "srcip", "src",
+                       "clientaddress", "clientip", "ipaddress"),
+    "destination_address": ("destinationaddress", "destinationipaddress", "destinationip", "dstip", "dst", "destip"),
+}
+_IP_SUGGEST_KEYS = ("source_address", "destination_address")
 
 _BINARY_SIGS = (b"%PDF-", b"\x89PNG", b"\xff\xd8\xff", b"PK\x03\x04", b"MZ", b"\x7fELF", b"GIF8", b"Rar!", b"7z\xbc\xaf",
                 b"\xd0\xcf\x11\xe0")   # \xd0\xcf... = ไฟล์ Office รุ่นเก่า (.xls)
@@ -182,6 +196,32 @@ def _valid_ip(s: str) -> bool:
     return not (ip.is_loopback or ip.is_unspecified)
 
 
+def _field_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).rsplit(">", 1)[-1].lower())
+
+
+def suggest_values(fields) -> dict:
+    """ค่าที่เสนอให้ Analyst เลือกแทน Hostname / Username / Source IP / Destination IP ของ Ticket
+    คืน {ช่อง: [{value, count, source}]} เรียงตามจำนวนเหตุการณ์ ไม่เกิน SUGGEST_MAX ต่อช่อง (ช่องที่ไม่พบไม่อยู่ใน dict)"""
+    out = {}
+    for target, names in SUGGEST_FIELD_NAMES.items():
+        best = {}
+        for f in fields:
+            if _field_key(f["name"]) not in names:
+                continue
+            for v, c in f["top"]:
+                v = str(v).strip()
+                if _is_empty(v) or v.endswith("…"):
+                    continue
+                if target in _IP_SUGGEST_KEYS and not (_IP_RE.fullmatch(v) and _valid_ip(v)):
+                    continue
+                if v not in best or c > best[v]["count"]:
+                    best[v] = {"value": v, "count": c, "source": _short(f["name"], 60)}
+        if best:
+            out[target] = sorted(best.values(), key=lambda d: -d["count"])[:SUGGEST_MAX]
+    return out
+
+
 def summarize(file_bytes: bytes, filename: str) -> dict:
     """อ่านไฟล์แล้วสรุป คืน dict: event_count, truncated, sheets, time_first, time_last, ips [(ip, จำนวนเหตุการณ์)],
     fields [{name, distinct, coverage, top}], summary_text (ข้อความสำหรับ AI/หน้าเว็บ), ports_text (ข้อความให้ตารางพอร์ตอ่าน)"""
@@ -300,4 +340,5 @@ def summarize(file_bytes: bytes, filename: str) -> dict:
         "ips": ips,
         "fields": shown,
         "summary_text": summary,
+        "suggestions": suggest_values(fields),   # ค้นจากทุกช่อง ไม่เฉพาะที่แสดงในสรุป; ไม่ส่งให้ AI
     }

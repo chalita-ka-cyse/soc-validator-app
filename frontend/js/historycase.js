@@ -353,10 +353,74 @@ function caseRawEvidenceHtml(item, ev) {
             <div class="text-[11px] font-mono text-slate-500 mb-1"><i class="ic ic-file"></i> หลักฐาน Raw Log ที่ vendor ส่งมาภายหลัง · ${escapeHtml(AI_TH[ev.ai_status] || ev.ai_status || '')}</div>
             <div class="text-xs font-mono text-slate-400 mb-2">ไฟล์ ${escapeHtml(ev.file || '—')} · ${Number(ev.event_count || 0)} เหตุการณ์${ev.truncated ? ' (อ่านเฉพาะส่วนแรก)' : ''}${period} · แนบโดย ${escapeHtml(ev.uploaded_by || '—')} เมื่อ ${escapeHtml(formatDateTime(ev.uploaded_at || ''))}</div>
             ${ips.length ? `<div class="text-sm text-slate-300 space-y-1 mb-2">${ips.map(ipLine).join('')}</div>` : ''}
+            ${caseRawSuggestHtml(item, ev)}
             <details><summary class="text-[11px] font-mono text-slate-500 cursor-pointer">สรุปที่ระบบอ่านจากไฟล์ (ส่วนนี้ส่งให้ AI)</summary>
                 <div class="text-xs font-mono text-slate-300 whitespace-pre-wrap break-words bg-slate-900/60 border border-slate-800 rounded-lg p-3 mt-1">${escapeHtml(ev.summary_text || '')}</div></details>
             ${before}
         </div>`;
+}
+
+// ช่องของ Ticket ที่ระบบเสนอค่าจาก Raw Log ได้ (ชื่อต้องตรงกับ SUGGEST_FIELD_NAMES ใน excel_evidence.py)
+const RAW_SUGGEST_FIELDS = [['hostname', 'Hostname'], ['account_name', 'Username'], ['source_address', 'Source IP'], ['destination_address', 'Destination IP']];
+
+// กล่อง "ค่าที่พบใน Raw Log": ให้ Analyst ติ๊กเลือกค่าแทนค่าจาก PDF (ไม่ติ๊กไว้ก่อน คนต้องยืนยันเอง)
+function caseRawSuggestHtml(item, ev) {
+    const box = inner => `<div class="bg-slate-900/60 border border-slate-800 rounded-lg p-3 mb-2">
+        <div class="text-[11px] font-mono text-slate-500 mb-2">ค่าที่พบใน Raw Log · ติ๊กช่องที่ต้องการแล้วกด "ใช้ค่าที่เลือก" (ค่าเดิมจาก PDF ถูกเก็บไว้)</div>${inner}</div>`;
+    if (!ev.suggestions || typeof ev.suggestions !== 'object') {
+        return box('<div class="text-xs font-mono text-slate-400">Raw Log นี้แนบก่อนมีระบบเสนอค่า ถ้าต้องการให้ระบบเสนอ Hostname / Username / IP ให้แนบไฟล์เดิมซ้ำ (AI จะวิเคราะห์ใหม่อีกครั้ง)</div>');
+    }
+    const sg = ev.suggestions;
+    const rows = RAW_SUGGEST_FIELDS.filter(([k]) => Array.isArray(sg[k]) && sg[k].length).map(([k, label]) => {
+        const opts = sg[k].slice(0, 5).map((c, i) =>
+            `<option value="${i}">${escapeHtml(c.value)} (${Number(c.count || 0)} เหตุการณ์) · จากช่อง ${escapeHtml(c.source || '')}</option>`).join('');
+        return `<div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-center text-sm mb-2">
+            <label class="md:col-span-3 flex items-center gap-2 text-slate-300"><input type="checkbox" id="crs_chk_${k}"> ${label}</label>
+            <div class="md:col-span-3 text-slate-400 break-words">เดิม: ${escapeHtml(item[k] || '—')}</div>
+            <select id="crs_val_${k}" class="md:col-span-6 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-sm">${opts}</select>
+        </div>`;
+    });
+    if (!rows.length) return box('<div class="text-xs font-mono text-slate-400">ไม่พบช่อง Hostname / Username / IP ที่ระบบรู้จักในไฟล์นี้ ถ้าต้องการแก้ให้กด "แก้ไขข้อมูล"</div>');
+    return box(`${rows.join('')}
+        <button onclick="applyRawSuggestions()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-edit"></i> ใช้ค่าที่เลือก</button>
+        <span id="caseSuggestMsg" class="text-xs font-mono text-slate-400 ml-2"></span>`);
+}
+
+// บันทึกค่าที่ติ๊กเลือกจาก Raw Log ผ่านช่องทางแก้รายละเอียด Ticket เดิม (เก็บค่าเดิม + Audit Log + คำนวณ Internal Severity ใหม่ถ้า Hostname เปลี่ยน)
+async function applyRawSuggestions() {
+    const item = findCase(caseDetailId);
+    if (!item) return;
+    const ev = caseRawEvidence(item);
+    const sg = (ev && ev.suggestions) || {};
+    const msg = document.getElementById('caseSuggestMsg');
+    const changes = {};
+    RAW_SUGGEST_FIELDS.forEach(([k]) => {
+        const chk = document.getElementById(`crs_chk_${k}`);
+        const sel = document.getElementById(`crs_val_${k}`);
+        if (!chk || !chk.checked || !sel) return;
+        const c = (sg[k] || [])[Number(sel.value)];   // อ่านค่าจากข้อมูลที่บันทึกไว้ ไม่ใช่ข้อความในหน้าเว็บ
+        if (c && String(c.value) !== String(item[k] ?? '')) changes[k] = String(c.value);
+    });
+    if (!Object.keys(changes).length) {
+        if (msg) { msg.className = 'text-xs font-mono text-amber-400 ml-2'; msg.textContent = 'ยังไม่ได้ติ๊กช่องที่ต้องการ หรือค่าที่เลือกเหมือนค่าเดิม'; }
+        return;
+    }
+    if (msg) { msg.className = 'text-xs font-mono text-slate-400 ml-2'; msg.textContent = 'กำลังบันทึก...'; }
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/incidents/${encodeURIComponent(item.incident_id)}/details`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(changes)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        Object.assign(item, data);
+        renderPaginatedTable();
+        renderCaseDetail(false, `ใช้ค่าจาก Raw Log แล้ว ✓ (${Object.keys(changes).length} ช่อง)`);
+    } catch (e) {
+        const m = document.getElementById('caseSuggestMsg');
+        if (m) { m.className = 'text-xs font-mono text-red-400 ml-2'; m.textContent = `บันทึกไม่สำเร็จ: ${e.message}`; }
+    }
 }
 
 // ปุ่ม "แนบ Raw Log": เปิดหน้าต่างเลือกไฟล์ (สร้างช่องเลือกไฟล์ที่มองไม่เห็นครั้งแรกที่กด)

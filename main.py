@@ -269,6 +269,7 @@ async def upload_raw_evidence(incident_id: str, file: UploadFile = File(...), us
         "event_count": evidence["event_count"], "truncated": evidence["truncated"],
         "time_first": evidence["time_first"], "time_last": evidence["time_last"],
         "summary_text": evidence["summary_text"],
+        "suggestions": evidence.get("suggestions") or {},   # ค่าที่เสนอให้ Analyst เลือกแทน Hostname/Username/IP (คนต้องยืนยันเอง)
         "intel_status": result["intel"]["status"], "ip_intel": result["intel"]["details"][:50],
         "ai_status": ai.get("ai_status"), "ai_error": ai.get("ai_error") if ai.get("ai_status") != "ok" else None,
     }
