@@ -1405,7 +1405,7 @@ def main():
     s4 = sanitize_ai_result({**good, "mitre_technique": "T9999 - Not Real"}, "Initial Access", "N/A")
     check("MITRE ref: รหัสที่ AI แต่งขึ้นและไม่มีใน ATT&CK ถูกปฏิเสธ", s4["mitre_technique"] == "N/A", s4["mitre_technique"])
     r_k = loop.run_until_complete(process_log_analysis(
-        "Policy Name Potential Unpac-the-hash Attack Analytic\nSeverity Low\nMITRE Tactic credential-access\n"
+        "Policy Name Directory Service Object Modified Analytic\nSeverity Low\nMITRE Tactic credential-access\n"
         "MITRE Technique Steal or Forge Kerberos Tickets\nAccount Name svc_x\nDevice Hostname AD9.example.local\nEvent ID 5136"))
     check("MITRE: PDF ที่มีช่อง MITRE Technique ได้รหัสตาม vendor (ไม่ถูกคำว่า credential-access ดันเป็น T1110)",
           r_k["mitre_technique"].startswith("T1558") and r_k["mitre_tactic"] == "Credential Access", r_k["mitre_technique"])
@@ -1623,6 +1623,32 @@ def main():
           str([p.get("verdict_basis") for p in _ai_payloads]))
     check("verdict: เกณฑ์ TP จาก Threat Intel ตั้งไว้ที่ INTEL_TP_ABUSE_SCORE = 75",
           getattr(_lp, "INTEL_TP_ABUSE_SCORE", None) == 75)
+    # --- คำกฎ TP ที่เพิ่ม 30 พ.ย. 2026 (ชื่อ policy จริงที่พบใน DB + เทคนิค MITRE) และกลุ่มที่ตั้งใจไม่ให้เป็น TP ---
+    def _kw_tp(name):
+        return any(k in name.lower() for k in _lp.VERDICT_POLICY_KEYWORDS)
+    _tp_names = ("Password spraying attempts from an IP - Unix- Linux-AIX", "Possible NTLM Password Spraying attempt on Host",
+                 "Suspicious Process Activity - Potential Mimikatz or Hash Passing Token Creation - Powershell Privileged Service Call Analytic",
+                 "Potential Unpac-the-hash Attack Analytic", "Possible suspicious process associated with Cobalt strike - WEL",
+                 "Possible Cryptocurrency Mining CommandLine Analytic - Unix-Linux-AIX",
+                 "Suspicious Process Activity using Log Clearing Analytics-Microsoft Windows",
+                 "Detection of Asymmetric Pre-Authentication in TGT Requests in Active Directory",
+                 "MS Exchange unified messaging service spawning potentially suspicious child process - Microsoft Windows",
+                 "[DTGO] ESET Threat Detected and Not Remediated", "LSASS Memory Access", "DCSync Attack", "NTDS.dit Copy",
+                 "Golden Ticket Usage", "Kerberoasting Activity", "AS-REP Roasting", "Pass the Hash Detected",
+                 "Ransomware Behavior", "Web Shell Detected", "Use of credential dumpers", "Spike In Failed SSHD Logs-Behavior")
+    _fp_names = ("Suspicious NoFilter PrivEsc Attack Behavior Analytic", "Browser Spawned Suspicious Child Process - LOLBIN Execution",
+                 "Password Reset Attempted - Microsoft Windows", "Mass User Password Reset - Microsoft Windows",
+                 "Account Added or Removed from Security Group - Microsoft Windows", "Member Added to Global Group",
+                 "User Account Created - Microsoft Windows", "RDP Successful Logons - Microsoft Windows", "Detected Successful SSH login",
+                 "Multiple Lockouts - SIEM", "Possible Privilege Enumeration on a host", "Directory Service Object Modified Analytic")
+    check("verdict: คำกฎ TP ใหม่ (password spraying, mimikatz, cobalt strike, ... ตาม MITRE) จับชื่อ policy จริงได้ครบ",
+          all(_kw_tp(n) for n in _tp_names), str([n for n in _tp_names if not _kw_tp(n)]))
+    check("verdict: กลุ่มที่ตั้งใจไม่ให้เป็น TP (privesc, lolbin, บัญชี/สิทธิ์, lockout) ยังไม่ตรงกฎ",
+          not any(_kw_tp(n) for n in _fp_names), str([n for n in _fp_names if _kw_tp(n)]))
+    r_spray = loop.run_until_complete(process_log_analysis(
+        "Policyname: Password spraying attempts from an IP - Unix-Linux-AIX\nHostname: pc-spray-1\nSeverity: Low\nUsername: u"))
+    check("verdict: Ticket ชื่อ Password spraying ตัดสิน TP จากกฎชื่อ policy",
+          r_spray["verdict"] == "True Positive", r_spray["verdict"])
 
     # --- ส่วน Rawevent ใน PDF ของ vendor: แยกส่งให้ AI + แยกช่อง (JSON / key=value) + AI ได้เนื้อหา log และหมายเหตุ FP ค่าเริ่มต้น ---
     _rawev_log = ("Policyname: Routine housekeeping\nHostname: host-test-1\nSeverity: Low\nOutcome\nFailure\nRawevent\n"

@@ -54,7 +54,31 @@ def looks_like_label(val: str) -> bool:
     return squashed in JUNK_VALUES or bool(LABEL_LIKE_RE.match(squashed))
 
 # คำในชื่อ policy ที่ทำให้ระบบตัดสินเป็น True Positive (กฎ keyword ตาม CLAUDE.md แก้เมื่อมีกฎใหม่เท่านั้น)
-VERDICT_POLICY_KEYWORDS = ("credential dumper", "failed ssh", "brute force", "vssadmin", "petitpotam", "ntlm relay")
+VERDICT_POLICY_KEYWORDS = (
+    # กฎเดิม (9 ต.ค. 2026)
+    "credential dumper", "failed ssh", "brute force", "vssadmin", "petitpotam", "ntlm relay",
+    # เพิ่ม 30 พ.ย. 2026 (เจ้าของอนุมัติชุด ก): ชื่อ policy ที่พบจริงใน DB ซึ่งตรงกับเทคนิคโจมตีของ MITRE ATT&CK
+    "password spraying",                   # T1110.003 Password Spraying
+    "mimikatz", "hash passing",            # T1003.001 LSASS Memory / T1550.002 Pass the Hash
+    "unpac-the-hash",                      # T1550 / T1558 Kerberos ticket abuse
+    "cobalt strike",                       # เครื่องมือ C2 (T1071 Application Layer Protocol)
+    "cryptocurrency mining",               # T1496 Resource Hijacking
+    "log clearing",                        # T1070 Indicator Removal
+    "pre-authentication",                  # T1558.004 AS-REP Roasting
+    "unified messaging",                   # T1190 Exploit Public-Facing Application (MS Exchange UM)
+    "threat detected and not remediated",  # มัลแวร์ที่ ESET ยังกำจัดไม่ได้
+    # เพิ่ม 30 พ.ย. 2026 (ชุด ข): ยังไม่พบใน DB ใส่กันไว้สำหรับเทคนิคโจมตีสำคัญ
+    "lsass",                               # T1003.001 LSASS Memory
+    "dcsync",                              # T1003.006 DCSync
+    "ntds",                                # T1003.003 NTDS
+    "golden ticket",                       # T1558.001 Golden Ticket
+    "kerberoast",                          # T1558.003 Kerberoasting
+    "as-rep",                              # T1558.004 AS-REP Roasting
+    "pass the hash",                       # T1550.002 Pass the Hash
+    "ransomware",                          # T1486 Data Encrypted for Impact
+    "web shell",                           # T1505.003 Web Shell
+)
+# ไม่ใส่โดยตั้งใจ: "privesc" (NoFilter PrivEsc 11 Ticket เจ้าของยืนยันว่าเป็น FP), "lolbin", กลุ่มบัญชี/สิทธิ์ (password reset, group, account created ฯลฯ)
 # IP สาธารณะในเคสที่ AbuseIPDB ให้คะแนน >= ค่านี้ (%) = ตัดสิน True Positive แม้ชื่อ policy ไม่ตรงกฎ (เจ้าของกำหนด 10 พ.ย. 2026)
 # ยังติดธงรอตรวจสอบ เพราะระบบแยกไม่ได้ว่า IP เป็นต้นทางหรือปลายทาง; คะแนนต่ำกว่านี้แต่ is_malicious = ติดธงอย่างเดียว (FP)
 INTEL_TP_ABUSE_SCORE = 75

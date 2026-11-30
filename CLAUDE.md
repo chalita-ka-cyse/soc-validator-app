@@ -17,7 +17,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]` (สคริปต์นี้ไม่รองรับ PDF ที่มีรหัสผ่าน) หรือผ่านหน้าเว็บ ปุ่ม "นำเข้าหลายไฟล์" ใน Tab 1 (ดูหัวข้อหน้าเว็บ)
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 365 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 368 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
   smoke_test.py บังคับ stdout เป็น UTF-8 เอง (คอนโซลไทย cp874 พิมพ์ ✅/❌ ไม่ได้ เคยทำให้เทสล้มทั้งที่โค้ดไม่ผิด) ใช้เวลารันราว 15 วินาที
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
@@ -210,7 +210,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 365 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 368 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ
@@ -254,7 +254,10 @@ Audit Log, `create_admin.py`, ตรวจ Origin กัน CSRF, ตั้ง h
    + ต้องถาม vendor ว่าคอลัมน์ SLA ใน Export หมายถึงอะไร แล้วค่อยทำการ์ด SLA ใน Executive
 2. (เสร็จแล้ว 12 ต.ค. 2026: ป้าย FP ใน Tab 1 เป็นสีเหลือง "รอตรวจสอบ" เมื่อติดธง `needs_review` ยังไม่ได้ดูหน้าตาจริงในเบราว์เซอร์; และ FP ที่ vendor ประเมิน Medium/High/Critical ติดธงทั้งหมด เดิมเฉพาะ High/Critical)
 2.5 (ปิดแล้ว 12 ต.ค. 2026: เจ้าของตรวจ policy ที่ตกเป็น FP ทั้งหมดใน DB จริงแล้ว ยืนยันว่าเป็น False Positive จริง **ไม่ต้องเพิ่ม keyword** `VERDICT_POLICY_KEYWORDS` คงเดิม)
-   หมายเหตุ: ระบบตัดสิน TP เฉพาะชื่อ policy ที่ตรง keyword 6 คำ ที่เหลือเป็น FP โดยปริยาย (fail-open) ถ้า vendor เพิ่ม policy ใหม่ ควรตรวจชื่อ policy ใหม่เป็นครั้งคราว
+   หมายเหตุ: ระบบตัดสิน TP เฉพาะชื่อ policy ที่ตรง keyword ที่เหลือเป็น FP โดยปริยาย (fail-open) ถ้า vendor เพิ่ม policy ใหม่ ควรตรวจชื่อ policy ใหม่เป็นครั้งคราว
+   **30 พ.ย. 2026 เจ้าของอนุมัติเพิ่ม keyword ตาม MITRE ATT&CK** (ตรวจชื่อ policy ทั้ง 47 ชื่อใน DB): ชุด ก (พบจริง) password spraying, mimikatz, hash passing, unpac-the-hash, cobalt strike, cryptocurrency mining, log clearing, pre-authentication, unified messaging, threat detected and not remediated
+   + ชุด ข (กันไว้ ยังไม่พบ) lsass, dcsync, ntds, golden ticket, kerberoast, as-rep, pass the hash, ransomware, web shell; **ไม่ใส่โดยตั้งใจ:** privesc (NoFilter PrivEsc 11 Ticket ยืนยันเป็น FP), lolbin, กลุ่มบัญชี/สิทธิ์ (smoke test เช็กทั้งสองฝั่ง)
+   Ticket เดิมยังใช้ผลเก่า ถ้านำเข้าซ้ำ `--force` จะเปลี่ยน FP->TP ราว 60 Ticket (ส่วนใหญ่ Password spraying 44) ที่ไม่มี Override ให้รัน `--dry-run` ก่อน
 3. (เสร็จแล้ว 9 ต.ค. 2026: ติดธงเมื่อ FP แต่ log กล่าวถึง Domain Controller)
 4. Parser: กรองค่าที่เป็นชื่อช่องหลุดเป็น hostname/user (เช่น "Device Hostname", "Violator ID", "Process", "Sourceusername") อัตโนมัติ
    (แก้แล้ว 19 ต.ค. 2026: `looks_like_label()` ใน `log_parser.py` ไม่สนตัวพิมพ์/ช่องว่าง/ขีดล่าง และเพิ่ม "process" ใน `JUNK_VALUES`; ชื่อเครื่องจริงที่มีขีด/จุด/ตัวเลขไม่ถูกจับ มีเช็กใน smoke test
