@@ -127,6 +127,36 @@ async function exportHistoryExcel() {
     }
 }
 
+// ส่งออก Incident Triage Summary: Ticket ที่รอดำเนินการ/กำลังดำเนินการทั้งหมด (ไม่ขึ้นกับตัวกรอง) แยกกลุ่มสำหรับ Recheck
+async function exportTriageExcel() {
+    const btn = document.getElementById('btnExportTriage');
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'กำลังสร้างไฟล์ Triage...';
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/export/triage-summary`);
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const d = new Date();   // วันที่ตามเวลาเครื่อง (ไม่ใช้ UTC กันวันที่เลื่อนช่วงเช้า)
+        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `Incident_Triage_Summary_${day}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+        alert(`ส่งออกไม่สำเร็จ: ${e.message}`);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = label;
+    }
+}
+
 // 🏷️ ตัวกรองชื่อเหตุการณ์ (แสดงเป็นป้ายใต้แถวตัวกรอง กด ✕ เพื่อล้าง)
 function renderPolicyChip() {
     const chip = document.getElementById('policyFilterChip');

@@ -377,6 +377,26 @@ async def export_incidents_xlsx(payload: ExportIncidentsPayload, user: dict = De
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="incident_history.xlsx"'})
 
+# ส่งออก Incident Triage Summary: Ticket ที่สถานะรอดำเนินการ/กำลังดำเนินการทั้งหมด (ไม่ขึ้นกับตัวกรองหน้าเว็บ) แยกกลุ่มสำหรับ Recheck
+@app.get("/api/v1/export/triage-summary")
+async def export_triage_summary_xlsx(user: dict = Depends(auth.require("export"))):
+    rows = [r for r in db_manager.get_all_incidents() if export_xlsx.is_open_ticket(r)]
+    if not rows:
+        raise HTTPException(status_code=404, detail="ไม่มี Ticket ที่สถานะรอดำเนินการหรือกำลังดำเนินการ")
+    try:
+        data = export_xlsx.build_triage_workbook(rows)
+    except ImportError:
+        raise HTTPException(status_code=501, detail="ยังไม่ได้ติดตั้ง openpyxl (pip install openpyxl)")
+    except Exception:
+        raise _server_error("สร้างไฟล์ Triage Summary ไม่สำเร็จ")
+    auth.audit(user, "export", "incident_triage_summary.xlsx", f"{len(rows)} Ticket")
+    from datetime import datetime
+    filename = f"Incident_Triage_Summary_{datetime.now():%Y-%m-%d}.xlsx"
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
 # คืนสถานะระบบ (DB/Threat Intel/AI/OCR) แบบตรวจเบา ไม่ยิง API ภายนอก
 @app.get("/api/v1/system-status")
 async def get_system_status(user: dict = Depends(auth.require("view", quiet=True))):

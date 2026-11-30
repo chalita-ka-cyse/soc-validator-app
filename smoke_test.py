@@ -1167,6 +1167,64 @@ def main():
     check("export: รายการว่าง -> 400", client.post("/api/v1/export/incidents", json={"incident_ids": []}).status_code == 400)
     check("export: ไม่พบเคสเลย -> 404", client.post("/api/v1/export/incidents", json={"incident_ids": ["DTGO-INC-NOPE"]}).status_code == 404)
 
+    # --- ส่งออก Incident Triage Summary (Ticket ที่ยังไม่ปิด) ---
+    from backend import export_xlsx as _exl
+    from datetime import datetime as _dtm
+    _now = _dtm(2026, 11, 27, 12, 0, 0)
+    _tri_rows = [
+        {"incident_id": "T-1", "verdict": "True Positive", "status": "pending", "needs_review": 0, "policy_name": "Brute",
+         "event_timestamp": "2026-11-01 10:00:00", "ip_intel_details": '[{"ip": "8.8.4.4", "type": "public", "abuse_score": 90, "country": "XX"}, {"ip": "198.51.100.1", "type": "public", "abuse_score": 40}, {"ip": "10.0.0.1", "type": "internal"}]'},
+        {"incident_id": "T-2", "verdict": "False Positive", "status": "in_progress", "needs_review": 0, "policy_name": "Brute",
+         "event_timestamp": "2026-11-26 10:00:00", "hostname": "=1+1"},
+        {"incident_id": "T-3", "verdict": "False Positive", "override_verdict": "True Positive", "status": None, "needs_review": 1,
+         "review_reasons": "Threat Intel พบ IP อันตราย", "policy_name": "Other", "event_timestamp": "2026-11-27 08:00:00",
+         "intel_status": "ok", "src_abuse_score": 80, "source_address": "8.8.4.4"},
+        {"incident_id": "T-4", "verdict": "False Positive", "status": "pending", "needs_review": 1,
+         "review_reasons": "นำเข้าจาก Excel ของ vendor: ไม่มี log ดิบ", "policy_name": "Other"},
+    ]
+    _twb = load_workbook(io.BytesIO(_exl.build_triage_workbook(_tri_rows, now=_now)))
+    _sheet_ids = {n: [r[0] for r in _twb[n].iter_rows(min_row=2, values_only=True)] for n in _twb.sheetnames if n != "Summary"}
+    check("triage: ชีตครบตามไฟล์ตัวอย่าง + แบ่งกลุ่ม TP/FP/รอตรวจสอบถูก (Override นับเป็น Verdict สุดท้าย)",
+          _twb.sheetnames == ["Summary", "TP_Ready_to_Close", "Block IP", "FP_Ready_to_Close", "Needs_Review"]
+          and _sheet_ids["TP_Ready_to_Close"] == ["T-1"] and _sheet_ids["FP_Ready_to_Close"] == ["T-2"]
+          and sorted(_sheet_ids["Needs_Review"]) == ["T-3", "T-4"], str(_sheet_ids))
+    _nr = _twb["Needs_Review"]
+    _nr_h = [c.value for c in _nr[1]]
+    _close = {r[0]: r[1] for n in ("TP_Ready_to_Close", "FP_Ready_to_Close", "Needs_Review") for r in _twb[n].iter_rows(min_row=2, values_only=True)}
+    check("triage: Close Action ตามกฎ + ประเภทธง (เหมือน reviewKindOf)",
+          _close == {"T-1": "ปิด Ticket - True Positive", "T-2": "ปิด Ticket - False Positive",
+                     "T-3": "ตรวจสอบก่อนปิด (ความเสี่ยง)", "T-4": "ตรวจสอบก่อนปิด (นำเข้าจาก Excel)"}
+          and "Review Reasons" in _nr_h and "Review Reasons" not in [c.value for c in _twb["TP_Ready_to_Close"][1]], str(_close))
+    _ip_rows = list(_twb["Block IP"].iter_rows(min_row=2, values_only=True))
+    check("triage: Block IP เฉพาะ IP สาธารณะ AbuseIPDB >= 75% รวม IP ซ้ำข้าม Ticket (Ticket เก่าใช้ค่าสูงสุดเดิม)",
+          len(_ip_rows) == 1 and _ip_rows[0][0] == "8.8.4.4" and _ip_rows[0][1] == 90 and _ip_rows[0][3] == 2, str(_ip_rows))
+    _sm = _twb["Summary"]
+    _grp = {_sm.cell(r, 1).value: (_sm.cell(r, 3).value, _sm.cell(r, 4).value, _sm.cell(r, 5).value) for r in range(6, 11)}
+    check("triage: Summary นับกลุ่ม + Ticket ใหม่/ค้างเก่า (เกิน 7 วัน) ถูก",
+          _grp.get("True Positive (พร้อมปิด)") == (1, 0, 1) and _grp.get("False Positive (พร้อมปิด)") == (1, 1, 0)
+          and _grp.get("Needs Review — True Positive") == (1, 1, 0) and _grp.get("Needs Review — False Positive") == (1, 1, 0)
+          and _grp.get("รวมทั้งหมด (Total)") == (4, 3, 1), str(_grp))
+    _fp_ws = _twb["FP_Ready_to_Close"]
+    _hc = _fp_ws.cell(2, [c.value for c in _fp_ws[1]].index("Hostname") + 1)
+    check("triage: ข้อความขึ้นต้น = เก็บเป็นข้อความ ไม่ใช่สูตร", _hc.value == "=1+1" and _hc.data_type == "s", repr(_hc.value))
+    import backend.log_parser as _lp
+    _hist_js = open(os.path.join(BASE, "frontend", "js", "history.js"), encoding="utf-8").read()
+    _js_list = lambda name: re.findall(r"'([^']+)'", re.search(rf"const {name} = \[(.*?)\];", _hist_js).group(1))
+    check("triage: เกณฑ์ Block IP = INTEL_TP_ABUSE_SCORE และรายการคำธงตรงกับ history.js",
+          _exl.BLOCK_IP_MIN_SCORE == _lp.INTEL_TP_ABUSE_SCORE
+          and list(_exl.REVIEW_RISK_PATTERNS) == _js_list("REVIEW_RISK_PATTERNS")
+          and list(_exl.REVIEW_AI_PATTERNS) == _js_list("REVIEW_AI_PATTERNS"))
+    _open_n = sum(1 for x in client.get("/api/v1/incidents").json() if (x.get("status") or "pending") in ("pending", "in_progress"))
+    tx = client.get("/api/v1/export/triage-summary")
+    if _open_n:
+        _awb = load_workbook(io.BytesIO(tx.content)) if tx.status_code == 200 else None
+        _cnt = sum(_awb[n].max_row - 1 for n in ("TP_Ready_to_Close", "FP_Ready_to_Close", "Needs_Review")) if _awb else -1
+        check("triage API: ได้ไฟล์ชื่อ Incident_Triage_Summary_วันที่.xlsx เฉพาะ Ticket รอดำเนินการ/กำลังดำเนินการ",
+              tx.status_code == 200 and "Incident_Triage_Summary_" in tx.headers.get("content-disposition", "") and _cnt == _open_n,
+              f"{tx.status_code} rows={_cnt} open={_open_n}")
+    else:
+        check("triage API: ไม่มี Ticket ที่ยังไม่ปิด -> 404", tx.status_code == 404, str(tx.status_code))
+
     # --- คำอธิบายเหตุการณ์ภาษาไทย (Executive Report) ---
     from backend import policy_info
     check("policy_info: normalize ตัด [DTGO] / (Sandbox) / เครื่องหมาย และไม่สนตัวพิมพ์",
@@ -2244,6 +2302,9 @@ def main():
                   bool(tv) and not low, "; ".join(low) or "อ่านตัวแปรสีไม่ได้")
         check("หน้าประวัติมีปุ่ม Export Excel (html + history.js เรียก /export/incidents)",
               'id="btnExportHistory"' in html and "exportHistoryExcel" in hist and "/export/incidents" in hist)
+        check("หน้าประวัติมีปุ่ม Export Triage (html + history.js เรียก /export/triage-summary ตั้งชื่อไฟล์ Incident_Triage_Summary_)",
+              'id="btnExportTriage"' in html and "exportTriageExcel" in hist and "/export/triage-summary" in hist
+              and "Incident_Triage_Summary_" in hist)
         nav_ids = re.findall(r'<button id="mainTab-([a-z]+)"', html)
         tabs_block = re.search(r"const MAIN_TABS = \{(.*?)\n\};", ui_js, re.S)
         tab_names = re.findall(r"^\s{4}([a-z]+):", tabs_block.group(1), re.M) if tabs_block else []
