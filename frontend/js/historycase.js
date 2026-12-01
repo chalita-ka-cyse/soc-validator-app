@@ -104,8 +104,17 @@ const CASE_EDIT_FIELDS = [
     { key: 'account_name', label: 'Username', type: 'text' },
     { key: 'log_source', label: 'Log Source', type: 'text' },
     { key: 'source_address', label: 'Source IP', type: 'text' },
-    { key: 'destination_address', label: 'Destination IP', type: 'text' }
+    { key: 'destination_address', label: 'Destination IP', type: 'text' },
+    // เวลาแจ้งของ vendor (นาที) แก้เป็นข้อความ "3 นาที" ได้ ตอนดูแสดงในบรรทัด "Vendor แจ้งเตือน" (vendorNotifyHtml) ไม่ซ้ำในกลุ่มนี้
+    { key: 'vendor_notify_minutes', label: 'Vendor SLA: ระยะเวลา ตั้งแต่พบเคส - ส่งเมล', type: 'duration', wide: true }
 ];
+
+// ค่าที่แสดงในช่องแก้ไขของแต่ละฟิลด์ (ใช้เทียบว่าเปลี่ยนไหมตอนบันทึกด้วย)
+function caseEditValue(f, v) {
+    if (f.type === 'datetime') return toDateTimeLocal(v, true);
+    if (f.type === 'duration') return (v === null || v === undefined || v === '') ? '' : vendorMinutesText(v);
+    return String(v ?? '');
+}
 
 // หา Ticket ตามรหัสจากข้อมูลที่โหลดไว้แล้ว
 function findCase(id) {
@@ -188,11 +197,13 @@ function renderCaseDetail(editing, msg) {
                     .map(s => `<option value="${s}" ${String(cur).toLowerCase() === s.toLowerCase() ? 'selected' : ''}>${s}</option>`).join('')}</select>`;
             } else if (f.type === 'datetime') {
                 input = `<input type="datetime-local" step="1" id="cdf_${f.key}" value="${escapeHtml(toDateTimeLocal(cur, true))}" class="${inputCls}">`;
+            } else if (f.type === 'duration') {
+                input = `<input type="text" maxlength="60" id="cdf_${f.key}" value="${escapeHtml(caseEditValue(f, item[f.key]))}" placeholder="เช่น 3 นาที / 1 ชั่วโมง 20 นาที (เว้นว่าง = ไม่มีข้อมูล)" class="${inputCls}">`;
             } else {
                 input = `<input type="text" maxlength="500" id="cdf_${f.key}" value="${escapeHtml(cur)}" class="${inputCls}">`;
             }
             const was = (edited.includes(f.key) && f.key in original)
-                ? `<div class="text-[11px] text-slate-500 mt-1">ค่าเดิมจาก PDF: ${escapeHtml(f.type === 'datetime' ? formatDateTime(original[f.key]) : (original[f.key] || '—'))}</div>` : '';
+                ? `<div class="text-[11px] text-slate-500 mt-1">${f.type === 'duration' ? 'ค่าเดิม' : 'ค่าเดิมจาก PDF'}: ${escapeHtml(f.type === 'datetime' ? formatDateTime(original[f.key]) : (f.type === 'duration' ? (caseEditValue(f, original[f.key]) || '—') : (original[f.key] || '—')))}</div>` : '';
             return `<div class="${f.wide ? 'md:col-span-2' : ''}"><label class="block text-xs font-mono text-slate-300 mb-1">${f.label}</label>${input}${was}</div>`;
         }).join('');
         // Internal Severity คำนวณตามระเบียบ แก้ตรงๆ ไม่ได้ ต้องเปลี่ยนผ่าน Override (ยืนยัน Verdict + ผลกระทบต่อบริการ)
@@ -217,7 +228,7 @@ function renderCaseDetail(editing, msg) {
     const row = (label, valueHtml, wide) => `<div class="${wide ? 'md:col-span-2' : ''}"><div class="text-[11px] font-mono text-slate-500">${label}</div><div class="text-sm text-slate-200 break-words">${valueHtml}</div></div>`;
     const tag = key => edited.includes(key) ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">แก้ไขแล้ว</span>' : '';
     const IP_LIST_FIELDS = ['source_address', 'destination_address'];   // DB เก็บหลาย IP คั่นด้วย comma แสดง 1 IP ต่อ 1 บรรทัด
-    const fieldRows = CASE_EDIT_FIELDS.map(f => {
+    const fieldRows = CASE_EDIT_FIELDS.filter(f => f.type !== 'duration').map(f => {
         const v = f.type === 'datetime' ? formatDateTime(item[f.key] || '') : (item[f.key] || '');
         const html = IP_LIST_FIELDS.includes(f.key) && v
             ? String(v).split(',').map(s => s.trim()).filter(Boolean).map(escapeHtml).join('<br>')
@@ -375,7 +386,9 @@ function vendorNotifyHtml(item, row) {
     else if (min === null || min === undefined) badge = '<span class="text-slate-500">(เมลไม่ระบุระยะเวลา)</span>';
     const took = (min === null || min === undefined) ? '—' : vendorMinutesText(min);
     const sent = item.vendor_email_sent_at ? ` · ส่งเมลครั้งแรก ${escapeHtml(formatDateTime(item.vendor_email_sent_at))}` : '';
-    return row('Vendor แจ้งเตือน (ตรวจพบ ถึง ส่งเมล) เทียบ SLA Response ของ vendor', `${escapeHtml(took)} ${badge}${sent}`, true);
+    const editedTag = String(item.edited_fields || '').split(',').includes('vendor_notify_minutes')
+        ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">แก้ไขแล้ว</span>' : '';
+    return row(`Vendor แจ้งเตือน (ตรวจพบ ถึง ส่งเมล) เทียบ SLA Response ของ vendor${editedTag}`, `${escapeHtml(took)} ${badge}${sent}`, true);
 }
 
 // Raw Log ที่ vendor ส่งมาภายหลัง (DB เก็บเป็น JSON ในคอลัมน์ raw_evidence) ไม่มี/อ่านไม่ได้ = null
@@ -550,7 +563,7 @@ async function saveCaseDetail() {
     CASE_EDIT_FIELDS.forEach(f => {
         const el = document.getElementById(`cdf_${f.key}`);
         if (!el) return;
-        const cur = f.type === 'datetime' ? toDateTimeLocal(item[f.key], true) : String(item[f.key] ?? '');
+        const cur = caseEditValue(f, item[f.key]);
         let val = el.value.trim();
         if (f.type === 'datetime' && val.length === 16) val += ':00';   // เบราว์เซอร์ตัดวินาทีทิ้งเมื่อเป็น :00
         if (val !== cur.trim() && !(f.type === 'severity' && val.toLowerCase() === cur.toLowerCase())) changes[f.key] = val;

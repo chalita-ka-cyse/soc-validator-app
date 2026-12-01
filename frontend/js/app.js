@@ -6,6 +6,7 @@
 async function processValidation() {
     const rawLog = document.getElementById('rawLogInput')?.value.trim();
     const customIncId = document.getElementById('customIncId')?.value.trim();
+    const vendorNotify = document.getElementById('customVendorNotify')?.value.trim() || '';   // เวลาแจ้งของ vendor (ไม่บังคับ) เซิร์ฟเวอร์ตรวจรูปแบบก่อนเรียก AI
     
     // ตรวจสอบว่ามีไฟล์ที่เลือกไว้ หรือมีข้อความใน Textarea
     const hasFile = window.selectedFile !== null && window.selectedFile !== undefined;
@@ -37,6 +38,7 @@ async function processValidation() {
             if (customIncId && customIncId !== '') {
                 formData.append('manual_incident_id', customIncId);
             }
+            if (vendorNotify) formData.append('vendor_notify', vendorNotify);
 
             response = await fetch(`${CONFIG.API_BASE_URL}/upload-file`, {
                 method: 'POST',
@@ -50,7 +52,8 @@ async function processValidation() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     raw_log: rawLog, 
-                    manual_incident_id: customIncId || null 
+                    manual_incident_id: customIncId || null,
+                    vendor_notify: vendorNotify || null
                 })
             });
         }

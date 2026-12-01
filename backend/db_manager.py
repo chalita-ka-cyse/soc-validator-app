@@ -5,6 +5,7 @@ import sqlite3  # ฐานข้อมูล SQLite
 from datetime import datetime  # วันที่และเวลา
 
 from backend.internal_policy import determine_internal_severity, is_core_asset
+from backend.vendor_sla import parse_duration_text   # แปลงเวลาแจ้งของ vendor ที่ Analyst แก้ ("3 นาที") เป็นนาที
 
 def _base_dir() -> str:
     """โฟลเดอร์ที่เก็บ DB: ข้าง .exe (ถ้าเป็นโปรแกรมที่ build แล้ว) หรือโฟลเดอร์โปรเจกต์ที่มี main.py"""
@@ -321,9 +322,10 @@ def save_incident(data: dict):
         vt_total_engines = excluded.vt_total_engines,
         ip_intel_details = excluded.ip_intel_details,
         url_intel_details = excluded.url_intel_details,
-        -- ข้อมูลจากเมล vendor: วิเคราะห์ซ้ำจาก PDF (ไม่มีบรรทัดเมล) ไม่ลบค่าเดิม
+        -- ข้อมูลจากเมล vendor: วิเคราะห์ซ้ำจาก PDF (ไม่มีบรรทัดเมล) ไม่ลบค่าเดิม; เวลาแจ้งที่ Analyst แก้ในหน้ารายละเอียด Ticket ไม่ถูกทับ
         vendor_email_sent_at = COALESCE(excluded.vendor_email_sent_at, vendor_email_sent_at),
-        vendor_notify_minutes = COALESCE(excluded.vendor_notify_minutes, vendor_notify_minutes),
+        vendor_notify_minutes = CASE WHEN instr(',' || COALESCE(edited_fields, '') || ',', ',vendor_notify_minutes,') > 0
+                                     THEN vendor_notify_minutes ELSE COALESCE(excluded.vendor_notify_minutes, vendor_notify_minutes) END,
         -- เคสที่เคยแก้/ตรวจแล้ว: ธงปลดได้อย่างเดียว (ข้อมูลใหม่ครบแล้วธงหาย) แต่ไม่ถูกติดกลับถ้า Analyst ปลดไปแล้ว
         needs_review = CASE WHEN edited_at IS NOT NULL THEN (needs_review AND excluded.needs_review) ELSE excluded.needs_review END,
         review_reasons = CASE WHEN edited_at IS NOT NULL THEN
@@ -630,7 +632,7 @@ def mark_reviewed_bulk(incident_ids, reviewer: str):
         conn.close()
 
 INCIDENT_EDITABLE_FIELDS = ("policy_name", "vendor_severity", "event_timestamp", "hostname", "account_name",
-                            "log_source", "source_address", "destination_address")
+                            "log_source", "source_address", "destination_address", "vendor_notify_minutes")
 VENDOR_SEVERITIES = ("Critical", "High", "Medium", "Low")
 
 def update_incident_details(incident_id: str, changes: dict, mark_reviewed: bool = False):
@@ -644,6 +646,9 @@ def update_incident_details(incident_id: str, changes: dict, mark_reviewed: bool
     clean = {}
     for key, val in (changes or {}).items():
         if key not in INCIDENT_EDITABLE_FIELDS or val is None:
+            continue
+        if key == "vendor_notify_minutes":   # ข้อความเวลา -> นาที (int) ว่าง = ล้างค่า (None); รูปแบบผิด = ValueError ข้อความไทย
+            clean[key] = parse_duration_text(val)
             continue
         val = str(val).strip()
         if len(val) > 500:
@@ -680,7 +685,7 @@ def update_incident_details(incident_id: str, changes: dict, mark_reviewed: bool
 
         changed = []
         for key, val in clean.items():
-            if (row.get(key) or "") == val:
+            if (row.get(key) == val) if key == "vendor_notify_minutes" else ((row.get(key) or "") == val):
                 continue
             if key not in edited:
                 edited.append(key)

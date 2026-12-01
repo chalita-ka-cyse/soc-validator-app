@@ -23,6 +23,7 @@ from backend import system_status
 from backend.ocr_service import extract_text_from_file, FileRejectedError
 from backend.log_parser import process_log_analysis, analyze_raw_evidence
 from backend import excel_evidence
+from backend import vendor_sla
 from backend import bulk_import
 from starlette.concurrency import run_in_threadpool  # อ่านไฟล์ Excel ใน thread แยก ไม่ให้คำขออื่นค้าง
 
@@ -121,6 +122,7 @@ class LogPayload(BaseModel):
     raw_log: str
     manual_incident_id: Optional[str] = None
     from_image: bool = False   # True เมื่อข้อความมาจากการ OCR รูป (ใช้ติดธงให้ตรวจซ้ำ)
+    vendor_notify: Optional[str] = None   # เวลาแจ้งของ vendor ที่ Analyst กรอกเอง (TTI -> TTN เช่น "3 นาที") ใช้แทนค่าที่อ่านจากเนื้อเมล
 
 # รูปแบบข้อมูลที่รับเมื่อ Analyst Override Verdict
 class OverridePayload(BaseModel):
@@ -135,12 +137,19 @@ class OverridePayload(BaseModel):
 async def parse_and_validate(payload: LogPayload, user: dict = Depends(auth.require("analyze"))):
     if not payload.raw_log.strip():
         raise HTTPException(status_code=400, detail="Log content is empty")
+    # ตรวจช่องเวลาแจ้งก่อนเรียก AI (กรอกผิดรูปแบบ = 400 ไม่เสียค่า AI)
+    try:
+        manual_notify = vendor_sla.parse_duration_text(payload.vendor_notify)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     try:
         result = await process_log_analysis(payload.raw_log, payload.manual_incident_id, from_image=payload.from_image)
     except Exception as e:
         # ปล่อยให้หลุดจะได้ 500 ข้อความธรรมดาที่หน้าเว็บอ่านไม่ได้ จึงพิมพ์ traceback ลงเทอร์มินัลและตอบเป็น JSON
         raise _server_error("วิเคราะห์ Log ไม่สำเร็จ")
+    if manual_notify is not None:
+        result["vendor_notify_minutes"] = manual_notify   # ค่าที่ Analyst กรอกชนะค่าที่อ่านจากเนื้อเมล
 
     existing_incident = db_manager.get_incident_by_id(result["incident_id"])
     
@@ -173,6 +182,7 @@ ALLOWED_UPLOAD_EXTS = {"pdf", "png", "jpg", "jpeg", "json", "txt"}  # ชนิ�
 # รับไฟล์ PDF/รูป/json/txt ดึงข้อความ (รูปใช้ OCR) แล้ววิเคราะห์ต่อเหมือน parse-and-validate
 @app.post("/api/v1/upload-file")
 async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None),
+                      vendor_notify: Optional[str] = Form(None),
                       user: dict = Depends(auth.require("analyze"))):
     _t0 = time.perf_counter()
     # รับเฉพาะชนิดไฟล์ที่ระบบอ่านได้ (ขนาดจำกัดที่ด่าน middleware: MAX_UPLOAD_MB) ตรวจจากนามสกุล; เนื้อไฟล์จริงตรวจต่อใน ocr_service.check_file_signature
@@ -180,6 +190,10 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
     ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
     if ext not in ALLOWED_UPLOAD_EXTS:
         raise HTTPException(status_code=400, detail="รองรับเฉพาะไฟล์ .pdf .png .jpg .jpeg .json .txt เท่านั้น")
+    try:   # ตรวจช่องเวลาแจ้งก่อนอ่านไฟล์/OCR
+        vendor_sla.parse_duration_text(vendor_notify)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     contents = await file.read()
     try:
         extracted_text = await extract_text_from_file(contents, file.filename)
@@ -189,7 +203,7 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
         raise _server_error("อ่านไฟล์ไม่สำเร็จ")
     print(f"[timing] {file.filename}: อ่านไฟล์/OCR {time.perf_counter() - _t0:.1f}s")
     is_image = ext in ("png", "jpg", "jpeg")
-    payload = LogPayload(raw_log=extracted_text, manual_incident_id=manual_incident_id, from_image=is_image)
+    payload = LogPayload(raw_log=extracted_text, manual_incident_id=manual_incident_id, from_image=is_image, vendor_notify=vendor_notify)
     # 🎯 ใส่ await เพิ่มตรงนี้ครับ
     _t1 = time.perf_counter()
     result = await parse_and_validate(payload, user)
@@ -482,6 +496,7 @@ class IncidentDetailsPayload(BaseModel):
     log_source: Optional[str] = None
     source_address: Optional[str] = None
     destination_address: Optional[str] = None
+    vendor_notify_minutes: Optional[str] = None   # เวลาแจ้งของ vendor ข้อความแบบ "3 นาที" หรือตัวเลขนาที ("" = ล้างค่า)
     mark_reviewed: bool = False                # True = ปลดธงรอตรวจสอบ
 
 # Analyst แก้รายละเอียด Ticket (เช่น ชื่อเครื่อง, Vendor Severity) โดยเก็บค่าเดิมไว้

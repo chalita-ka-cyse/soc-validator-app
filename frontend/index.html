@@ -187,11 +187,21 @@
                     </div>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-mono text-slate-300 mb-1">Incident ID (Optional):</label>
-                    <input type="text" id="customIncId"
-                        class="w-full bg-[#030509] border border-slate-700 rounded-lg px-3 py-2 font-mono text-sm text-sky-300 focus:border-sky-400 focus:outline-none"
-                        placeholder="เช่น DTGO-INC-000001">
+                <!-- Incident ID กับ Vendor SLA วางแถวเดียวกัน (จอแคบจะเรียงลงมาเป็นสองแถว) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-mono text-slate-300 mb-1">Incident ID (Optional):</label>
+                        <input type="text" id="customIncId"
+                            class="w-full bg-[#030509] border border-slate-700 rounded-lg px-3 py-2 font-mono text-sm text-sky-300 focus:border-sky-400 focus:outline-none"
+                            placeholder="เช่น DTGO-INC-000001">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-mono text-slate-300 mb-1" title="ระยะเวลา ตั้งแต่พบเคส - ส่งเมล (ดูจากเมลแจ้งเตือนของ vendor)">Vendor SLA (Optional):</label>
+                        <input type="text" id="customVendorNotify" maxlength="60"
+                            title="ระยะเวลา ตั้งแต่พบเคส - ส่งเมล (ดูจากเมลแจ้งเตือนของ vendor)"
+                            class="w-full bg-[#030509] border border-slate-700 rounded-lg px-3 py-2 font-mono text-sm text-sky-300 focus:border-sky-400 focus:outline-none"
+                            placeholder="เช่น 3 นาที / 1 ชั่วโมง 20 นาที">
+                    </div>
                 </div>
 
                 <div class="cyber-panel rounded-xl overflow-hidden">

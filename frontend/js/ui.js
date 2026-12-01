@@ -312,6 +312,8 @@ function resetAllInputs() {
 
     if (rawInput) rawInput.value = '';
     if (manualIdInput) manualIdInput.value = '';
+    const vendorNotifyInput = document.getElementById('customVendorNotify');
+    if (vendorNotifyInput) vendorNotifyInput.value = '';
     if (fileInput) fileInput.value = '';
     if (nameDisplay) {
         nameDisplay.innerText = '';

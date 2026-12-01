@@ -46,6 +46,30 @@ def parse_vendor_notify(text: str) -> dict:
     return {"vendor_email_sent_at": sent_at, "vendor_notify_minutes": minutes}
 
 
+_UNIT_MINUTES = {"วัน": 1440, "ชั่วโมง": 60, "ชม": 60, "นาที": 1}
+_DURATION_PART_RE = re.compile(r"(\d+)\s*(วัน|ชั่วโมง|ชม\.?|นาที)")
+
+
+def parse_duration_text(text):
+    """ข้อความเวลาที่ Analyst กรอก -> นาที (int)
+    รับตัวเลขเปล่า (= นาที) หรือแบบในเมล/หน้าเว็บ เช่น "3 นาที", "1 ชั่วโมง 20 นาที", "1 ชม. 20 นาที", "4 วัน 21 ชั่วโมง"
+    ว่าง = None, รูปแบบอื่น = ValueError (ข้อความไทยสำหรับแสดงผู้ใช้)"""
+    t = str(text or "").strip()
+    if not t:
+        return None
+    if re.fullmatch(r"\d+", t):
+        minutes = int(t)
+    else:
+        parts = list(_DURATION_PART_RE.finditer(t))
+        rest = _DURATION_PART_RE.sub("", t).strip(" ,")
+        if not parts or rest:
+            raise ValueError('รูปแบบเวลาแจ้งของ vendor ไม่ถูกต้อง ใส่เป็นตัวเลขนาที หรือแบบ "3 นาที" / "1 ชั่วโมง 20 นาที" / "4 วัน 21 ชั่วโมง"')
+        minutes = sum(int(m.group(1)) * _UNIT_MINUTES[m.group(2).rstrip(".")] for m in parts)
+    if minutes > 60 * 24 * 365:
+        raise ValueError("เวลาแจ้งของ vendor มากผิดปกติ (เกิน 1 ปี) ตรวจตัวเลขอีกครั้ง")
+    return minutes
+
+
 def strip_notify_lines(text: str) -> str:
     return NOTIFY_LINE_RE.sub("", text or "")
 

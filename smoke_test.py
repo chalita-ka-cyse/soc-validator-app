@@ -820,6 +820,51 @@ def main():
     check("POST /parse-and-validate ตอบ 200", res.status_code == 200, res.text[:120])
     body = res.json() if res.status_code == 200 else {}
     check("ผลลัพธ์มี internal_severity / needs_review", "internal_severity" in body and "needs_review" in body)
+
+    # --- เวลาแจ้งของ vendor ที่ Analyst กรอกเอง: ช่องใน Tab 1 (vendor_notify) + แก้ในหน้ารายละเอียด Ticket ---
+    from backend.vendor_sla import parse_duration_text as _pdt
+    _bad_fmt = []
+    for _t in ("abc", "3 ชั่วโมงกว่า", "-5", "นาที"):
+        try:
+            _pdt(_t)
+            _bad_fmt.append(_t)
+        except ValueError:
+            pass
+    check("เวลาแจ้ง vendor: แปลงข้อความเป็นนาที (ตัวเลขเปล่า / นาที / ชั่วโมง / ชม. / วัน) ว่าง = None รูปแบบผิด = ValueError",
+          _pdt("17") == 17 and _pdt("3 นาที") == 3 and _pdt("1 ชั่วโมง 20 นาที") == 80 and _pdt("1 ชม. 20 นาที") == 80
+          and _pdt("4 วัน 21 ชั่วโมง") == 7020 and _pdt("") is None and _pdt(None) is None and not _bad_fmt, str(_bad_fmt))
+    _nlog = ("ส่งเมลครั้งแรกเมื่อ: 2026-12-01 15:22:28\nระยะเวลา ตั้งแต่พบเคส - ส่งเมล: 3 นาที\n"
+             "Incident ID: DTGO-INC-900093\nPolicyname: Routine housekeeping\nSeverity: Low\nHostname: pc-n-1\nUsername: u\n"
+             "Detected Time: 2026-12-01 15:19:00")
+    _r_bad = client.post("/api/v1/parse-and-validate", json={"raw_log": _nlog, "vendor_notify": "สามนาที"})
+    _r_ok = client.post("/api/v1/parse-and-validate", json={"raw_log": _nlog, "vendor_notify": "45 นาที"})
+    _row93 = db.get_incident_by_id("DTGO-INC-900093") or {}
+    _up_bad = client.post("/api/v1/upload-file", data={"vendor_notify": "xx"}, files={"file": ("a.txt", b"Incident ID: DTGO-INC-900094", "text/plain")})
+    check("เวลาแจ้ง vendor: ช่อง Tab 1 กรอกผิด = 400 ข้อความไทย (ทั้ง parse-and-validate และ upload-file) กรอกถูก = ใช้ค่าที่กรอกแทนค่าในเนื้อเมล",
+          _r_bad.status_code == 400 and "รูปแบบเวลาแจ้ง" in (_r_bad.json().get("detail") or "")
+          and _up_bad.status_code == 400 and db.get_incident_by_id("DTGO-INC-900094") is None
+          and _r_ok.status_code == 200 and _row93.get("vendor_notify_minutes") == 45,
+          f"{_r_bad.status_code} {_up_bad.status_code} {_r_ok.status_code} {_row93.get('vendor_notify_minutes')}")
+    _e1 = client.put("/api/v1/incidents/DTGO-INC-900093/details", json={"vendor_notify_minutes": "1 ชม. 20 นาที"})
+    _e1_row = db.get_incident_by_id("DTGO-INC-900093") or {}
+    _orig93 = json.loads(_e1_row.get("original_values") or "{}")
+    client.post("/api/v1/parse-and-validate", json={"raw_log": _nlog})   # วิเคราะห์ซ้ำ (เนื้อเมลบอก 3 นาที) ต้องไม่ทับค่าที่แก้
+    _e1_after = (db.get_incident_by_id("DTGO-INC-900093") or {}).get("vendor_notify_minutes")
+    _e_bad = client.put("/api/v1/incidents/DTGO-INC-900093/details", json={"vendor_notify_minutes": "เร็วมาก"})
+    _e_clear = client.put("/api/v1/incidents/DTGO-INC-900093/details", json={"vendor_notify_minutes": ""})
+    check("เวลาแจ้ง vendor: แก้ในหน้ารายละเอียด Ticket ได้ (ข้อความ -> นาที, เก็บค่าเดิม, วิเคราะห์ซ้ำไม่ทับ, รูปแบบผิด = 400, เว้นว่าง = ล้างค่า)",
+          _e1.status_code == 200 and _e1_row.get("vendor_notify_minutes") == 80 and _orig93.get("vendor_notify_minutes") == 45
+          and "vendor_notify_minutes" in (_e1_row.get("edited_fields") or "") and _e1_after == 80
+          and _e_bad.status_code == 400 and _e_clear.status_code == 200
+          and (db.get_incident_by_id("DTGO-INC-900093") or {}).get("vendor_notify_minutes") is None,
+          f"{_e1.status_code} {_e1_row.get('vendor_notify_minutes')} {_orig93} {_e1_after} {_e_bad.status_code} {_e_clear.status_code}")
+    _ix_vn = open(os.path.join(BASE, "frontend", "index.html"), encoding="utf-8").read()
+    _app_vn = open(os.path.join(BASE, "frontend", "js", "app.js"), encoding="utf-8").read()
+    _ui_vn = open(os.path.join(BASE, "frontend", "js", "ui.js"), encoding="utf-8").read()
+    _hc_vn = open(os.path.join(BASE, "frontend", "js", "historycase.js"), encoding="utf-8").read()
+    check("เวลาแจ้ง vendor: หน้าเว็บมีช่อง customVendorNotify ใน Tab 1 ส่งทั้งไฟล์และข้อความ ล้างด้วยปุ่ม Clear และมีช่องแก้ในหน้ารายละเอียด Ticket",
+          'id="customVendorNotify"' in _ix_vn and "formData.append('vendor_notify'" in _app_vn and "vendor_notify: vendorNotify" in _app_vn
+          and "customVendorNotify" in _ui_vn and "key: 'vendor_notify_minutes'" in _hc_vn)
     raw_evidence_tests(client, db, loop)
 
     # --- อัปโหลดไฟล์: error ต้องเป็น JSON ที่หน้าเว็บอ่านได้เสมอ (เดิม 500 เป็นข้อความธรรมดา หน้าเว็บขึ้น "Unexpected token") ---
