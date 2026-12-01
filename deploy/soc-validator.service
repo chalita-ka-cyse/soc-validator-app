@@ -1,0 +1,29 @@
+# systemd service ของ SOC Validator (ให้แอปทำงานเองตลอด และเปิดเองเมื่อ server รีสตาร์ต)
+# ผู้ดูแลระบบติดตั้ง (ต้องใช้ root):
+#   sudo cp deploy/soc-validator.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now soc-validator
+# ดูสถานะ: systemctl status soc-validator    ดู log: journalctl -u soc-validator -f
+# ถ้าบัญชี/โฟลเดอร์ไม่ใช่ chalita_ka ให้แก้ User / WorkingDirectory / ExecStart ด้านล่าง
+
+[Unit]
+Description=SOC Log Validation & Executive Summary (soc-validator-app)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=chalita_ka
+WorkingDirectory=/home/chalita_ka/soc-validator-app
+# แอปอ่านค่าจาก .env ในโฟลเดอร์นี้เอง (SOC_DB_PATH, SOC_HOST, SOC_PORT, SOC_COOKIE_SECURE ฯลฯ)
+ExecStart=/home/chalita_ka/soc-validator-app/.venv/bin/python main.py
+Restart=on-failure
+RestartSec=5
+# ไฟล์ที่แอปสร้าง (DB, ไฟล์สำรอง) อ่านได้เฉพาะเจ้าของ
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
