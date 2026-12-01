@@ -591,8 +591,32 @@ function rpBuildExecutive() {
 
     // 3. แนวโน้มและการจัดการ
     const span = st.history.length;
+    // Vendor SLA (Response) ตัวเลขชุดเดียวกับการ์ด/ตารางในหน้าเว็บ (execVendorSlaStats ใน execcharts.js)
+    const sla = execVendorSlaStats(items);
+    const slaPrev = execVendorSlaStats(prevItems);
+    const slaTone = sla.pct === null ? 'slate' : (sla.pct >= EXEC_VENDOR_SLA_TARGET ? 'green' : 'red');
+    const slaKpis = rpKpis([
+        { label: 'Vendor แจ้งทัน SLA', value: sla.pct === null ? '—' : `${sla.pct}%`, tone: slaTone,
+          sub: `เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}%${slaPrev.pct === null ? '' : ` · เดือนก่อน ${slaPrev.pct}%`}` },
+        { label: 'เวลาแจ้ง (มัธยฐาน)', value: sla.median === null ? '—' : vendorMinutesText(sla.median), tone: 'sky', sub: 'ตั้งแต่ vendor ตรวจพบ ถึงส่งเมล' },
+        { label: 'เกิน SLA', value: fmtNum(sla.breached), tone: sla.breached ? 'red' : 'neutral', sub: `มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket` }
+    ]);
+    const dashTxt = '—';
+    const slaRows = sla.bySev.map(r => [
+        rpSevCell(r.key.toLowerCase(), `${r.key} (${r.priority})`), `≤ ${vendorMinutesText(r.target)}`,
+        r.n ? fmtNum(r.n) : dashTxt,
+        r.pct === null ? dashTxt : rpTone(r.pct >= EXEC_VENDOR_SLA_TARGET ? 'green' : 'red', `${r.pct}%`, true),
+        r.n ? (r.breached ? rpTone('red', fmtNum(r.breached), true) : '0') : dashTxt,
+        r.median === null ? dashTxt : vendorMinutesText(r.median),
+        r.max === null ? dashTxt : vendorMinutesText(r.max)
+    ]);
+    const slaHtml = `<div class="rp-avoid"><div class="rp-sub">การแจ้งเตือนของ vendor เทียบ SLA ตามสัญญา (Vendor SLA · Response)</div>${slaKpis}`
+        + rpTable([{ th: 'ระดับ', w: '20%' }, { th: 'กำหนด', w: '14%' }, { th: 'Ticket', w: '11%', num: true }, { th: 'ทัน SLA', w: '13%', num: true },
+            { th: 'เกิน SLA', w: '12%', num: true }, { th: 'มัธยฐาน', w: '15%', num: true }, { th: 'นานสุด', w: '15%', num: true }], slaRows)
+        + '</div>';
     const trendHtml = rpFigure(rpChartImage(execChartInstances.execChartHistory), `ภาพที่ 3 จำนวน Ticket รายเดือนแยกตามระดับ (${span} เดือน)`)
-        + rpFigure(rpChartImage(execChartInstances.execChartStatus), `ภาพที่ 4 สถานะการจัดการ Ticket รายเดือน (${span} เดือน) เป็นสถานะปัจจุบันของ Ticket ในแต่ละเดือน`);
+        + rpFigure(rpChartImage(execChartInstances.execChartStatus), `ภาพที่ 4 สถานะการจัดการ Ticket รายเดือน (${span} เดือน) เป็นสถานะปัจจุบันของ Ticket ในแต่ละเดือน`)
+        + slaHtml;
 
     // 4. Top 5
     const sevCols = [{ th: 'ลำดับ', w: '10%', num: true }, { th: 'ชื่อ', w: '42%' }, { th: 'รวม', w: '12%', num: true },
@@ -636,6 +660,7 @@ function rpBuildExecutive() {
         `Ticket ที่รอ Analyst ตรวจสอบ (${needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลังยืนยัน`
     ];
     if (unknownSev > 0) noteLines.push(`มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง จึงไม่นับในตารางและกราฟตามระดับ`);
+    noteLines.push(`Vendor SLA คือเวลาตั้งแต่ vendor ตรวจพบถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor (คนละชุดกับ SLA ตามระเบียบบริษัท) คิดเฉพาะ Ticket ที่มีข้อมูลเวลาแจ้ง (${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket)`);
     if (inferred > 0) noteLines.push(`คำอธิบายที่มีป้าย "คาดการณ์" (${inferred} รายการ) ไม่มีใน Rule Set ของ vendor อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยัน`);
 
     const html = rpCover({

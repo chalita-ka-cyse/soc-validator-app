@@ -2583,6 +2583,24 @@ def main():
     check("เมล vendor: ตาราง VENDOR_SLA_RESPONSE ใน historycase.js ตรงกับ VENDOR_SLA ใน vendor_sla.py และหน้ารายละเอียด Ticket แสดงผล",
           _js_sla == _py_sla and "vendorNotifyHtml(item, row)" in _hc_vs, f"JS {_js_sla} / PY {_py_sla}")
 
+    _fe_vs = os.path.join(BASE, "frontend")
+    _ec_vs = open(os.path.join(_fe_vs, "js", "execcharts.js"), encoding="utf-8").read()
+    _hi_vs = open(os.path.join(_fe_vs, "js", "history.js"), encoding="utf-8").read()
+    _ex_vs = open(os.path.join(_fe_vs, "js", "executive.js"), encoding="utf-8").read()
+    _rp_vs = open(os.path.join(_fe_vs, "js", "reportpdf.js"), encoding="utf-8").read()
+    _ix_vs = open(os.path.join(_fe_vs, "index.html"), encoding="utf-8").read()
+    check("Vendor SLA: Tab Executive มีการ์ดต่อจาก FP (แถวเดียวกัน 3 ใบ) + ตารางแยกระดับในสไลด์ 2, เป้าหมาย 99% ที่จุดเดียว",
+          "const EXEC_VENDOR_SLA_TARGET = 99;" in _ec_vs and "grid-cols-1 sm:grid-cols-3" in _ec_vs
+          and "Vendor แจ้งทัน SLA" in _ec_vs and "${execVendorSlaPanel(sla)}" in _ec_vs
+          and _ec_vs.index("${execVendorSlaPanel(sla)}") > _ec_vs.rindex('<div data-slide="2" class="contents">')
+          and "function execGoToVendorSla(" in _ex_vs)
+    check("Vendor SLA: History มีตัวกรอง vendorSlaSelectFilter (ทัน/เกิน/ไม่มีข้อมูล) ใช้ vendorSlaStatusOf และล้างใน resetHistoryFilters",
+          all(f'<option value="{v}">' in _ix_vs for v in ("met", "breached", "nodata")) and 'data-for="vendorSlaSelectFilter"' in _ix_vs
+          and "vendorSlaStatusOf(item) !== vendorSlaVal" in _hi_vs and "getElementById('vendorSlaSelectFilter').value = 'ALL'" in _hi_vs)
+    check("Vendor SLA: รายงาน PDF Executive ใช้ตัวเลขชุดเดียวกับหน้าเว็บ (execVendorSlaStats) และยังมี 7 หัวข้อ",
+          "execVendorSlaStats(items)" in _rp_vs and "EXEC_VENDOR_SLA_TARGET" in _rp_vs
+          and len(re.findall(r"rpSection\(\d+, ", _rp_vs[_rp_vs.index("function rpBuildExecutive"):])) == 7)
+
     # --- git:.gitignore ต้องกันไฟล์ลับ/ข้อมูลจริง และห้ามให้ git แปลง line ending ---
     gi_path = os.path.join(BASE, ".gitignore")
     gi = open(gi_path, encoding="utf-8").read().splitlines() if os.path.isfile(gi_path) else []

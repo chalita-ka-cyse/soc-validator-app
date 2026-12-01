@@ -76,6 +76,74 @@ function execClosedStats(items) {
 }
 
 // สร้างข้อความเทียบเดือนก่อน (เพิ่ม/ลดกี่ % สีแดงถ้าทิศทางแย่ลง ตามค่า upIsBad)
+// ---------- Vendor SLA (Response = เวลาจาก vendor ตรวจพบ ถึงส่งเมลแจ้ง เทียบตาราง VENDOR_SLA_RESPONSE ใน historycase.js) ----------
+const EXEC_VENDOR_SLA_TARGET = 99;   // % เป้าหมาย Ticket ที่ vendor แจ้งทัน SLA (เจ้าของกำหนด 1 ธ.ค. 2026) ใช้ทั้งหน้าเว็บและรายงาน PDF
+
+function execMedian(nums) {
+    if (!nums.length) return null;
+    const s = [...nums].sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
+}
+
+// สถิติ Vendor SLA ของชุด Ticket: คิด % เฉพาะ Ticket ที่มีเวลาแจ้งและรู้ระดับ (judged)
+// % ปัดลงทศนิยม 1 ตำแหน่ง กันกรณีมี Ticket เกิน SLA แล้วยังแสดง 100%
+function execVendorSlaStats(items) {
+    const rows = items.map(it => ({ st: vendorSlaStatusOf(it), key: vendorSlaKeyOf(it), min: Number(it.vendor_notify_minutes) }));
+    const judged = rows.filter(r => r.st === 'met' || r.st === 'breached');
+    const pctOf = rs => rs.length ? Math.floor(rs.filter(r => r.st === 'met').length * 1000 / rs.length) / 10 : null;
+    const met = judged.filter(r => r.st === 'met').length;
+    return {
+        total: items.length,
+        withData: rows.filter(r => r.st !== 'nodata').length,
+        judged: judged.length, met, breached: judged.length - met,
+        pct: pctOf(judged),
+        median: execMedian(judged.map(r => r.min)),
+        bySev: Object.keys(VENDOR_SLA_RESPONSE).map(k => {
+            const rs = judged.filter(r => r.key === k);
+            const mins = rs.map(r => r.min);
+            return { key: k, priority: VENDOR_SLA_RESPONSE[k].priority, target: VENDOR_SLA_RESPONSE[k].minutes,
+                n: rs.length, breached: rs.filter(r => r.st === 'breached').length, pct: pctOf(rs),
+                median: execMedian(mins), max: mins.length ? Math.max(...mins) : null };
+        })
+    };
+}
+
+// ตาราง Vendor SLA แยกตามระดับ (สไลด์ 2) ระดับที่ไม่มี Ticket แสดง "—" ไม่แสดง 100%
+function execVendorSlaPanel(sla) {
+    const dash = '<span class="text-slate-500">—</span>';
+    const rows = sla.bySev.map(r => {
+        const sev = EXEC_SEVERITIES.find(s => s.label === r.key) || {};
+        const pctCls = r.pct === null ? '' : (r.pct >= EXEC_VENDOR_SLA_TARGET ? 'text-emerald-400' : 'text-red-400');
+        const breached = r.breached
+            ? `<button type="button" onclick="execGoToVendorSla('breached', '${r.key}')" class="text-red-400 font-bold hover:underline" title="ดู Ticket ${r.key} ที่เกิน SLA ใน Tab 3">${fmtNum(r.breached)}</button>`
+            : (r.n ? '0' : dash);
+        return `<tr class="border-t border-slate-800">
+            <td class="py-2 pr-3 ${sev.text || 'text-slate-200'} font-bold">${r.key} (${r.priority})</td>
+            <td class="py-2 pr-3 text-slate-300">≤ ${vendorMinutesText(r.target)}</td>
+            <td class="py-2 pr-3 text-right text-slate-200">${r.n ? fmtNum(r.n) : dash}</td>
+            <td class="py-2 pr-3 text-right font-bold ${pctCls}">${r.pct === null ? dash : `${r.pct}%`}</td>
+            <td class="py-2 pr-3 text-right">${breached}</td>
+            <td class="py-2 pr-3 text-right text-slate-300">${r.median === null ? dash : vendorMinutesText(r.median)}</td>
+            <td class="py-2 text-right text-slate-300">${r.max === null ? dash : vendorMinutesText(r.max)}</td>
+        </tr>`;
+    }).join('');
+    const cover = sla.total ? `มีข้อมูลเวลาแจ้ง ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket` : 'ไม่มี Ticket ในเดือนนี้';
+    return `
+        <section class="lg:col-span-12 cyber-panel p-5 rounded-xl border border-slate-700 space-y-3">
+            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-bolt"></i> Vendor SLA (Response)</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Vendor Severity · เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}%</span></h4>
+            <div class="text-xs font-mono text-slate-400">เวลาตั้งแต่ vendor ตรวจพบ ถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor · ${cover} (ไม่ใช่ SLA ตามระเบียบบริษัท)</div>
+            <div class="overflow-x-auto"><table class="w-full font-mono text-sm">
+                <thead><tr class="text-xs text-slate-400 text-left">
+                    <th class="py-1 pr-3 font-normal">ระดับ</th><th class="py-1 pr-3 font-normal">กำหนด (Response)</th>
+                    <th class="py-1 pr-3 font-normal text-right">Ticket</th><th class="py-1 pr-3 font-normal text-right">ทัน SLA</th>
+                    <th class="py-1 pr-3 font-normal text-right">เกิน SLA</th><th class="py-1 pr-3 font-normal text-right">มัธยฐาน</th><th class="py-1 font-normal text-right">นานสุด</th>
+                </tr></thead>
+                <tbody>${rows}</tbody>
+            </table></div>
+        </section>`;
+}
+
 function execDeltaHtml(cur, prev, upIsBad) {
     if (!prev) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
     const diff = cur - prev;
@@ -588,12 +656,31 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
         const d = Math.round((sNow[key] - sPrev[key]) * 10) / 10;
         return `<div class="text-xs ${cls} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${sPrev[key]}%)</div>`;
     };
+    // การ์ด Vendor SLA ต่อจาก FP: % ทัน SLA Response (เทียบเป้าหมาย EXEC_VENDOR_SLA_TARGET) + มัธยฐานเวลาแจ้ง + จำนวนที่เกิน + ความครอบคลุมข้อมูล
+    const sla = execVendorSlaStats(items);
+    const slaPrev = execVendorSlaStats(prevItems);
+    const slaGo = sla.breached ? 'breached' : (sla.judged ? 'met' : 'nodata');
+    const slaTitle = { breached: 'ดู Ticket ที่ vendor แจ้งเกิน SLA ของเดือนนี้ใน Tab 3', met: 'ดู Ticket ที่ vendor แจ้งทัน SLA ของเดือนนี้ใน Tab 3', nodata: 'ดู Ticket ที่ยังไม่มีข้อมูลเวลาแจ้งของเดือนนี้ใน Tab 3' }[slaGo];
+    const slaDelta = (sla.pct === null || slaPrev.pct === null)
+        ? '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>'
+        : (() => {
+            const d = Math.round((sla.pct - slaPrev.pct) * 10) / 10;
+            return `<div class="text-xs ${d >= 0 ? 'text-sky-400' : 'text-red-400'} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${slaPrev.pct}%)</div>`;
+        })();
+    const slaExtra = sla.judged
+        ? `<div class="text-xs text-slate-400 mt-1">เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}% · เวลาแจ้ง (มัธยฐาน) ${vendorMinutesText(sla.median)}</div>`
+          + `<div class="text-xs ${sla.breached ? 'text-red-400 font-bold' : 'text-slate-400'} mt-1">เกิน SLA ${fmtNum(sla.breached)} Ticket</div>`
+          + `<div class="text-xs text-slate-500 mt-1">มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket</div>${slaDelta}`
+        : '<div class="text-xs text-slate-500 mt-1">ยังไม่มีข้อมูลเวลาแจ้งของเดือนนี้ (วางเนื้อเมล vendor ใน Tab 1 หรือนำเข้าจาก Excel)</div>';
+    const slaCls = sla.pct === null ? 'text-slate-400' : (sla.pct >= EXEC_VENDOR_SLA_TARGET ? 'text-sky-400' : 'text-red-400');   // ฟ้า = สีเดียวกับแถบซ้ายของการ์ด (acc-sky) เจ้าของเลือก
+
     const verdictKpis = vNow.total ? `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono">
             ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-red', `${sNow.tp}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
                 `<div class="text-xs text-slate-400 mt-1">${fmtNum(vNow.tp)} จาก ${fmtNum(vNow.total)} Ticket</div>${vPctExtra('tp', 'text-red-400')}`)}
             ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-green', `${sNow.fp}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
                 `<div class="text-xs text-slate-400 mt-1">${fmtNum(vNow.fp)} จาก ${fmtNum(vNow.total)} Ticket</div>${vPctExtra('fp', 'text-emerald-400')}`)}
+            ${card(`execGoToVendorSla('${slaGo}')`, slaTitle, 'border-slate-700 acc-sky', sla.pct === null ? '—' : `${sla.pct}%`, slaCls, 'Vendor แจ้งทัน SLA', slaExtra)}
         </div>` : '';
 
     const unknownNote = unknownSev > 0
@@ -625,6 +712,7 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
                 <div data-slide="2" class="contents">
                 ${execChartPanel('lg:col-span-6', '<i class="ic ic-chart"></i> Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
                 ${execChartPanel('lg:col-span-6', '<i class="ic ic-checkc"></i> Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
+                ${execVendorSlaPanel(sla)}
                 </div>
             </div>
             <div id="execPresentEvents" data-slide="4" class="exec-present-only space-y-6"></div>

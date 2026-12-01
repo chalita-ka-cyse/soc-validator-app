@@ -83,6 +83,9 @@ function describeHistoryFilters() {
     }
     if (view === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked) parts.push('เฉพาะที่ Vendor กับ Internal ไม่ตรงกัน');
     if (val('verdictSelectFilter') && val('verdictSelectFilter') !== 'ALL') parts.push(`Verdict = ${val('verdictSelectFilter')}`);
+    if (val('vendorSlaSelectFilter') && val('vendorSlaSelectFilter') !== 'ALL') {
+        parts.push(`Vendor SLA = ${{ met: 'ทัน SLA', breached: 'เกิน SLA', nodata: 'ไม่มีข้อมูล' }[val('vendorSlaSelectFilter')] || val('vendorSlaSelectFilter')}`);
+    }
     const statusPicked = histMultiValues('statusSelectFilter');
     if (statusPicked.length) parts.push(`สถานะ = ${statusPicked.map(s => (STATUS_LABELS[s] || {}).th || s).join(' / ')}`);
     if (val('teamSelectFilter') && val('teamSelectFilter') !== 'ALL') parts.push(`ทีม = ${val('teamSelectFilter') === 'NONE' ? 'ยังไม่มีทีม' : val('teamSelectFilter')}`);
@@ -361,7 +364,7 @@ function histActiveFilterList() {
         const picked = sel ? [...sel.options].filter(o => o.selected && o.value !== 'ALL').map(o => o.textContent) : [];
         if (picked.length) list.push({ key: id, label: `${name}: ${picked.join(', ')}` });
     });
-    [['severitySelectFilter', 'Severity'], ['verdictSelectFilter', 'Verdict'],
+    [['severitySelectFilter', 'Severity'], ['verdictSelectFilter', 'Verdict'], ['vendorSlaSelectFilter', 'Vendor SLA'],
      ['teamSelectFilter', 'Team'], ['reviewSelectFilter', 'Review']].forEach(([id, name]) => {
         if (val(id) && val(id) !== 'ALL') list.push({ key: id, label: `${name}: ${text(id)}` });
     });
@@ -448,6 +451,7 @@ function filterHistoryTable() {
     const endDateVal = document.getElementById('endDateFilter')?.value;
     const severityVal = document.getElementById('severitySelectFilter')?.value || 'ALL';
     const verdictVal = document.getElementById('verdictSelectFilter')?.value || 'ALL';
+    const vendorSlaVal = document.getElementById('vendorSlaSelectFilter')?.value || 'ALL';
     const statusVals = histMultiValues('statusSelectFilter');   // [] = ทุกสถานะ
     const intelVals = histMultiValues('intelSelectFilter');     // [] = ไม่กรอง
     const teamVal = document.getElementById('teamSelectFilter')?.value || 'ALL';
@@ -482,6 +486,9 @@ function filterHistoryTable() {
 
         // Verdict สุดท้าย (override_verdict ถ้ามี ไม่งั้น verdict) เหมือนที่แสดงในตาราง
         if (verdictVal !== 'ALL' && (item.override_verdict || item.verdict) !== verdictVal) return false;
+
+        // ผลเทียบ SLA Response ของ vendor (vendorSlaStatusOf ใน historycase.js)
+        if (vendorSlaVal !== 'ALL' && vendorSlaStatusOf(item) !== vendorSlaVal) return false;
 
         // สถานะเคส (เคสที่ไม่มีค่าถือเป็น pending เหมือนที่แสดงในตาราง)
         if (statusVals.length && !statusVals.includes(item.status || 'pending')) return false;
@@ -520,6 +527,7 @@ function resetHistoryFilters() {
     if (document.getElementById('endDateFilter')) document.getElementById('endDateFilter').value = '';
     if (document.getElementById('severitySelectFilter')) document.getElementById('severitySelectFilter').value = 'ALL';
     if (document.getElementById('verdictSelectFilter')) document.getElementById('verdictSelectFilter').value = 'ALL';
+    if (document.getElementById('vendorSlaSelectFilter')) document.getElementById('vendorSlaSelectFilter').value = 'ALL';
     if (document.getElementById('statusSelectFilter')) document.getElementById('statusSelectFilter').value = 'ALL';
     if (document.getElementById('intelSelectFilter')) document.getElementById('intelSelectFilter').value = 'ALL';
     if (document.getElementById('teamSelectFilter')) document.getElementById('teamSelectFilter').value = 'ALL';

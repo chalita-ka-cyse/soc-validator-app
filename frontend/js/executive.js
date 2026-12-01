@@ -100,6 +100,13 @@ function execGoToVerdict(verdict) {
     filterHistoryTable();
 }
 
+// คลิกการ์ด / ตาราง Vendor SLA: ไป Tab 3 เฉพาะ Ticket ของเดือนที่เลือกที่ผลเทียบ SLA เป็นค่านั้น (met / breached / nodata)
+function execGoToVendorSla(status, sevLabel) {
+    execGoToHistory(sevLabel || '');
+    document.getElementById('vendorSlaSelectFilter').value = status;
+    filterHistoryTable();
+}
+
 // คลิกชื่อเหตุการณ์ในตาราง Top 5: ไป Tab 3 เฉพาะเคสของเหตุการณ์นั้น (ระดับ Vendor Severity ของส่วนนั้น + เดือนที่เลือก)
 function execGoToEvent(sevLabel, ref) {
     const name = execEventNames[ref];

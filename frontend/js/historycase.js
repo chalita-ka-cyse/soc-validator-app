@@ -347,13 +347,28 @@ const VENDOR_SLA_RESPONSE = {
 
 // เวลาที่ vendor ใช้แจ้งเรา (TTI -> TTN จากเนื้อเมลที่วางใน Tab 1) เทียบ SLA Response ตามสัญญา vendor ตาม Vendor Severity ปัจจุบัน
 // คนละอย่างกับ SLA ตามระเบียบบริษัท; Ticket ที่ไม่ได้วางเนื้อเมลไม่มีส่วนนี้
+// ระดับตามตาราง SLA ของ vendor ('Critical' / 'High' / 'Medium' / 'Low') ไม่รู้ระดับ = null
+function vendorSlaKeyOf(item) {
+    const k = String(item.vendor_severity || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
+    return VENDOR_SLA_RESPONSE[k] ? k : null;
+}
+
+// ผลเทียบ SLA Response ของ vendor ต่อ Ticket: 'met' / 'breached' / 'nodata' (ไม่มีเวลาแจ้ง) / 'unknown' (มีเวลาแต่ไม่รู้ระดับ)
+// ใช้ร่วมกันทั้งหน้ารายละเอียด Ticket, ตัวกรอง History และ Tab Executive (ต้องตรงกับ notify_sla_status ใน vendor_sla.py)
+function vendorSlaStatusOf(item) {
+    const min = item.vendor_notify_minutes;
+    if (min === null || min === undefined || min === '') return 'nodata';
+    const k = vendorSlaKeyOf(item);
+    if (!k) return 'unknown';
+    return Number(min) <= VENDOR_SLA_RESPONSE[k].minutes ? 'met' : 'breached';
+}
+
 function vendorNotifyHtml(item, row) {
     const min = item.vendor_notify_minutes;
     if ((min === null || min === undefined) && !item.vendor_email_sent_at) return '';
-    const sevKey = String(item.vendor_severity || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
-    const sla = VENDOR_SLA_RESPONSE[sevKey];
-    const info = (sla && min !== null && min !== undefined)
-        ? { status: Number(min) <= sla.minutes ? 'met' : 'breached', priority: sla.priority, target_minutes: sla.minutes } : {};
+    const sla = VENDOR_SLA_RESPONSE[vendorSlaKeyOf(item)];
+    const status = vendorSlaStatusOf(item);
+    const info = (status === 'met' || status === 'breached') ? { status, priority: sla.priority, target_minutes: sla.minutes } : {};
     let badge = '<span class="text-slate-500">(ไม่ทราบ Vendor Severity เทียบ SLA ไม่ได้)</span>';
     if (info.status === 'met') badge = `<span class="text-emerald-400 font-bold">ทัน SLA</span> <span class="text-slate-500">(${escapeHtml(info.priority || '')} ไม่เกิน ${vendorMinutesText(info.target_minutes)})</span>`;
     else if (info.status === 'breached') badge = `<span class="text-red-400 font-bold">เกิน SLA</span> <span class="text-slate-500">(${escapeHtml(info.priority || '')} ไม่เกิน ${vendorMinutesText(info.target_minutes)})</span>`;

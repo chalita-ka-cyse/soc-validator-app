@@ -17,7 +17,7 @@
 - นำเข้า PDF เป็นชุด: `python bulk_import_pdf.py [--dry-run] [--force] [--folder PATH]` (สคริปต์นี้ไม่รองรับ PDF ที่มีรหัสผ่าน) หรือผ่านหน้าเว็บ ปุ่ม "นำเข้าหลายไฟล์" ใน Tab 1 (ดูหัวข้อหน้าเว็บ)
 - สคริปต์ใน `backend/` ต้องรันแบบ `python -m backend.seed_data` (ใช้ `from backend...`)
 - **ทดสอบความสอดคล้องของทั้งโปรเจกต์: `python smoke_test.py`** (ใช้ DB ชั่วคราว จำลอง AI/Threat Intel/AbuseIPDB ปลอดภัยต่อข้อมูลจริง)
-  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 378 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
+  ควรรันทุกครั้งหลังแก้โค้ด และเพิ่มเช็กใหม่ที่นั่นเมื่อเพิ่มฟีเจอร์ ปัจจุบัน 381 ข้อ (เทสพิมพ์ยอดรวม "ผ่านทุกข้อ (N/N)" ท้ายผลเอง; บรรทัด ✅ ที่เห็นจะเกิน 1 เพราะมีข้อความ "[Database] Ready" จาก db_manager) ครอบคลุม backend ทั้งหมดที่ระบุด้านล่าง (รวมเช็ก `.gitignore` กันไฟล์ลับ, `core.autocrlf=false`, สลับโมเดล AI สำรอง/ข้าม AI เมื่อไม่มี key, ตาราง MITRE, `/system-status`, อัปโหลด PDF มีรหัสผ่าน/error เป็น JSON, ทุกเส้นทางจริงใต้ `/api/v1` ที่ไล่จาก `app.routes` ต้องตอบ 401 ถ้าไม่ล็อกอิน เว้นเส้นสาธารณะ 4 เส้น: `auth/login` `auth/login/2fa` `auth/logout` `auth/status`; ไฟล์ในโปรเจกต์ เช่น CLAUDE.md / .env / DB / โค้ด ต้องเปิดผ่าน URL ไม่ได้ (รวม `../`) และ StaticFiles ต้อง mount เฉพาะใต้ `frontend/`)
   smoke_test.py บังคับ stdout เป็น UTF-8 เอง (คอนโซลไทย cp874 พิมพ์ ✅/❌ ไม่ได้ เคยทำให้เทสล้มทั้งที่โค้ดไม่ผิด) ใช้เวลารันราว 15 วินาที
   (เทสจะพิมพ์บรรทัด ℹ️ แจ้ง CDN ที่ยังไม่ล็อกเวอร์ชัน ไม่นับเป็นข้อที่ไม่ผ่าน)
   + ตรวจโค้ดหน้าเว็บแบบกว้าง (ตัวแปรประกาศซ้ำ, ปุ่มเรียกฟังก์ชันที่มีจริง, id ซ้ำ, getElementById, line ending ปนกัน)
@@ -138,7 +138,11 @@
 - **SLA ตามสัญญา vendor + เวลาแจ้งเตือนจากเมล (1 ธ.ค. 2026, `backend/vendor_sla.py`):** ตาราง `VENDOR_SLA` ตาม Vendor Severity: Critical P1 Response ≤ 15 นาที / Resolution ≤ 2 ชม., High P2 30 นาที / 8 ชม., Medium P3 8 ชม. / 24 ชม., Low P4 24 ชม. / 48 ชม. (คนละชุดกับ SLA ตามระเบียบบริษัท)
   เมลแจ้งเตือนของ vendor มีบรรทัด "ส่งเมลครั้งแรกเมื่อ: ..." และ "ระยะเวลา ตั้งแต่พบเคส - ส่งเมล: N นาที" (N = TTI -> TTN เทียบกับ Response) **มีเฉพาะในเมล ไม่มีใน PDF** ต้องวางเนื้อเมลลง Tab 1 ทีละ Ticket
   `parse_vendor_notify` เก็บลงคอลัมน์ `vendor_email_sent_at` / `vendor_notify_minutes` (ไม่ใช่ `sla_vendor_minutes`; ON CONFLICT ใช้ COALESCE วิเคราะห์ซ้ำจาก PDF ไม่ลบค่า) บรรทัดเหล่านี้ถูกตัดออกก่อนหาเวลาเกิดเหตุ
-  หน้ารายละเอียด Ticket แสดง "ทัน SLA / เกิน SLA" ตาม Vendor Severity ปัจจุบัน (`vendorNotifyHtml` ใน historycase.js, ตาราง `VENDOR_SLA_RESPONSE` ต้องตรง `VENDOR_SLA` smoke test เช็กให้) Resolution ยังไม่คำนวณ (ยังไม่ชัดว่าวัดใคร) ยังไม่มีการ์ดใน Executive **ยังไม่เคยลองในเบราว์เซอร์และยังไม่เคยวางเมลจริง**
+  หน้ารายละเอียด Ticket แสดง "ทัน SLA / เกิน SLA" ตาม Vendor Severity ปัจจุบัน (`vendorNotifyHtml` ใน historycase.js, ตาราง `VENDOR_SLA_RESPONSE` ต้องตรง `VENDOR_SLA` smoke test เช็กให้) Resolution ยังไม่คำนวณ (ยังไม่ชัดว่าวัดใคร) **ยังไม่เคยลองในเบราว์เซอร์และยังไม่เคยวางเมลจริง**
+  1 ธ.ค. 2026 นำเข้า `vendor_notify_minutes` จาก Excel ของ vendor (คอลัมน์ Incident ID + "ระยะเวลา ตั้งแต่พบเคส - ส่งเมล") ลง DB จริง 2,146 Ticket ด้วยสคริปต์ชั่วคราว (ID ซ้ำใช้ค่าน้อยสุด เจ้าของเลือก; Ticket ที่ยังไม่มีใน DB ข้าม ต้องรันซ้ำถ้านำเข้าทีหลัง)
+  **Tab Executive (1 ธ.ค. 2026):** การ์ด "Vendor แจ้งทัน SLA" ต่อจากการ์ด FP (แถวเดียวกัน 3 ใบ) + ตาราง "Vendor SLA (Response)" แยกระดับในสไลด์ 2 + หัวข้อย่อยในหัวข้อ 3 ของรายงาน PDF (ยังคง 7 หัวข้อ) ทั้งหมดใช้ `execVendorSlaStats` ใน execcharts.js
+  เป้าหมาย ≥ 99% (`EXEC_VENDOR_SLA_TARGET` เจ้าของกำหนด) % คิดเฉพาะ Ticket ที่มีเวลาแจ้งและรู้ระดับ ปัดลงทศนิยม 1 ตำแหน่ง (มี Ticket เกินแล้วไม่ขึ้น 100%) ระดับที่ไม่มี Ticket แสดง "—"
+  History มีตัวกรอง "Vendor SLA" (`vendorSlaSelectFilter`: ทัน / เกิน / ไม่มีข้อมูล ตัดสินด้วย `vendorSlaStatusOf` ใน historycase.js) กดการ์ด/ตัวเลขเกิน SLA ไปดู Ticket ได้ (`execGoToVendorSla`) **ยังไม่เคยดูในเบราว์เซอร์และยังไม่เคยพิมพ์ PDF จริง**
 
 ## ข้อมูลและ schema
 - path ของ DB ตรึงใน `db_manager.DB_NAME` (หรือ env `SOC_DB_PATH` ซึ่งตั้งในไฟล์ `.env` ได้ เพราะ db_manager เรียก `load_dotenv()`) สคริปต์ทุกตัวต้อง import ค่านี้ ห้ามใช้ path แบบ relative
@@ -217,7 +221,7 @@
   ทำผ่านสคริปต์ชั่วคราว (อ่าน PDF ด้วย PyMuPDF, dry-run ก่อน, แก้ผ่าน `update_incident_details`) ยังไม่ได้ทำเป็นเครื่องมือถาวรในโปรเจกต์ ถ้า vendor ส่งมาอีกให้ขอเจ้าของว่าจะทำเป็นเครื่องมือไหม
 
 ## สถานะปัจจุบัน
-- `python smoke_test.py` ผ่านทั้งหมด 378 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
+- `python smoke_test.py` ผ่านทั้งหมด 381 ข้อ (ข้อจำกัดของเทสดูหัวข้อ Stack)
 - **ที่เก็บ DB จริงย้ายแล้ว (9 ต.ค. 2026): `C:\SOC-Validator\data\vendor_incidents.db`** ตั้งผ่าน `SOC_DB_PATH` ใน `.env` (สำรองอัตโนมัติรายวันที่ `C:\SOC-Validator\data\backups\`)
   (12 ต.ค. 2026 เจ้าของสั่งลบสำเนา `vendor_incidents.OLD_use_local_copy.db` และ `backups\vendor_incidents_20261009.db` ในโฟลเดอร์โปรเจกต์แล้ว; โฟลเดอร์ `backups` ในโปรเจกต์ว่างเปล่า ถ้ามีไฟล์ใหม่โผล่ที่นี่แปลว่าลืมตั้ง `SOC_DB_PATH`)
   ไฟล์สำรองเก่า `vendor_incidents.backup_before_policy_names_...db` เจ้าของสั่งลบแล้ว (12 ต.ค. 2026) ตอนนี้โฟลเดอร์โปรเจกต์ไม่มีไฟล์ .db ของข้อมูลจริงเหลือ

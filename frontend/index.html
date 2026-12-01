@@ -702,6 +702,17 @@
                             </div>
 
                             <div class="hist-group">
+                                <div class="hist-group-title">Vendor SLA</div>
+                                <select id="vendorSlaSelectFilter" onchange="filterHistoryTable()" class="hidden">
+                                    <option value="ALL">All</option>
+                                    <option value="met">ทัน SLA</option>
+                                    <option value="breached">เกิน SLA</option>
+                                    <option value="nodata">ไม่มีข้อมูล</option>
+                                </select>
+                                <div class="hist-pills" data-for="vendorSlaSelectFilter"></div>
+                            </div>
+
+                            <div class="hist-group">
                                 <div class="hist-group-title">Status</div>
                                 <!-- multiple = เลือกได้หลายสถานะ (history.js histMultiValues / onHistPillClick) -->
                                 <select id="statusSelectFilter" multiple onchange="filterHistoryTable()" class="hidden">
