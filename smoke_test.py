@@ -2545,6 +2545,44 @@ def main():
             unsafe.append(fn.name)
     check("db_manager: ทุกฟังก์ชันที่เปิดการเชื่อมต่อ DB ปิดใน finally", not unsafe, f"ไม่ปลอดภัย: {unsafe}")
 
+    # --- เมลแจ้งเตือนของ vendor: เวลาส่งเมล + TTI -> TTN เทียบ SLA Response ตามสัญญา vendor (vendor_sla.py) ---
+    from backend import vendor_sla as _vs
+    _mail = "ส่งเมลครั้งแรกเมื่อ: 2026-12-01 15:22:28\nระยะเวลา ตั้งแต่พบเคส - ส่งเมล: 3 นาที\n"
+    _pv = _vs.parse_vendor_notify(_mail)
+    _pv2 = _vs.parse_vendor_notify("ส่งอีเมล์ครั้งแรกเมื่อ : 2026-12-01 15:22\nระยะเวลา ตั้งแต่พบเคส - ส่งเมล: 1 ชั่วโมง 5 นาที")
+    check("เมล vendor: ดึงเวลาส่งเมลครั้งแรกและนาที TTI -> TTN (รองรับ อีเมล์ / ชั่วโมง) ไม่พบ = None",
+          _pv == {"vendor_email_sent_at": "2026-12-01 15:22:28", "vendor_notify_minutes": 3}
+          and _pv2 == {"vendor_email_sent_at": "2026-12-01 15:22:00", "vendor_notify_minutes": 65}
+          and _vs.parse_vendor_notify("Detected Time: 2026-09-30 10:00:00") == {"vendor_email_sent_at": None, "vendor_notify_minutes": None},
+          f"{_pv} / {_pv2}")
+    check("เมล vendor: เทียบ SLA Response ตาม Vendor Severity (Low 24 ชม. / Critical 15 นาที) ไม่รู้ระดับหรือไม่มีนาที = None",
+          _vs.notify_sla_status("Low", 3) == "met" and _vs.notify_sla_status("critical", 16) == "breached"
+          and _vs.notify_sla_status("Critical", 15) == "met" and _vs.notify_sla_status("UNKNOWN", 3) is None
+          and _vs.notify_sla_status("Low", None) is None)
+    _vs_loop = asyncio.new_event_loop()
+    _r_mail = _vs_loop.run_until_complete(process_log_analysis(
+        "ส่งเมลครั้งแรกเมื่อ: 2026-12-01 15:22:28\nระยะเวลา ตั้งแต่พบเคส - ส่งเมล: 3 นาที\n"
+        "Incident ID: DTGO-INC-900091\nPolicyname: Routine housekeeping\nSeverity: Low\nHostname: pc-mail-1\nUsername: u\n"
+        "Detected Time: 2026-12-01 15:19:00"))
+    _r_mail_only = _vs_loop.run_until_complete(process_log_analysis(
+        "ส่งเมลครั้งแรกเมื่อ: 2026-12-01 15:22:28\nIncident ID: DTGO-INC-900092\nPolicyname: Routine housekeeping\nSeverity: Low\nHostname: pc-mail-2\nUsername: u"))
+    check("เมล vendor: วิเคราะห์เนื้อเมลได้ค่า TTI -> TTN และเวลาส่งเมลไม่ถูกใช้เป็นเวลาเกิดเหตุ",
+          _r_mail.get("vendor_notify_minutes") == 3 and _r_mail.get("vendor_email_sent_at") == "2026-12-01 15:22:28"
+          and _r_mail.get("detected_time") == "2026-12-01 15:19:00" and _r_mail_only.get("time_source") == "fallback",
+          f"{_r_mail.get('detected_time')} / {_r_mail_only.get('time_source')}")
+    db.save_incident(_r_mail)
+    _pdf_again = {**_r_mail, "vendor_email_sent_at": None, "vendor_notify_minutes": None}   # วิเคราะห์ซ้ำจาก PDF (ไม่มีบรรทัดเมล)
+    db.save_incident(_pdf_again)
+    _row_mail = db.get_incident_by_id("DTGO-INC-900091")
+    check("เมล vendor: บันทึกลง vendor_email_sent_at / vendor_notify_minutes และวิเคราะห์ซ้ำจาก PDF ไม่ลบค่าเดิม (ไม่ปนกับ sla_vendor_minutes)",
+          _row_mail.get("vendor_notify_minutes") == 3 and _row_mail.get("vendor_email_sent_at") == "2026-12-01 15:22:28"
+          and not _row_mail.get("sla_vendor_minutes"), str({k: _row_mail.get(k) for k in ("vendor_notify_minutes", "vendor_email_sent_at", "sla_vendor_minutes")}))
+    _hc_vs = open(os.path.join(BASE, "frontend", "js", "historycase.js"), encoding="utf-8").read()
+    _js_sla = {k: (pr, int(m)) for k, pr, m in re.findall(r"(Critical|High|Medium|Low): \{ priority: '(P\d)', minutes: (\d+) \}", _hc_vs)}
+    _py_sla = {k: (v["priority"], v["response_minutes"]) for k, v in _vs.VENDOR_SLA.items()}
+    check("เมล vendor: ตาราง VENDOR_SLA_RESPONSE ใน historycase.js ตรงกับ VENDOR_SLA ใน vendor_sla.py และหน้ารายละเอียด Ticket แสดงผล",
+          _js_sla == _py_sla and "vendorNotifyHtml(item, row)" in _hc_vs, f"JS {_js_sla} / PY {_py_sla}")
+
     # --- git:.gitignore ต้องกันไฟล์ลับ/ข้อมูลจริง และห้ามให้ git แปลง line ending ---
     gi_path = os.path.join(BASE, ".gitignore")
     gi = open(gi_path, encoding="utf-8").read().splitlines() if os.path.isfile(gi_path) else []

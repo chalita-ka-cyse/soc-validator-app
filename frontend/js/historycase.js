@@ -310,6 +310,7 @@ function renderCaseDetail(editing, msg) {
             ${row('Internal Severity (คำนวณตามระเบียบ)', escapeHtml(item.internal_severity || '—'))}
             ${row('Verdict (สุดท้าย)', escapeHtml(finalVerdict) + (item.override_verdict ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">Analyst แก้</span>' : ''))}
             ${row('MITRE', escapeHtml([item.mitre_tactic, item.mitre_technique].filter(Boolean).join(' · ') || '—'))}
+            ${vendorNotifyHtml(item, row)}
             ${item.override_verdict ? row('เหตุผลที่ Analyst แก้ Verdict', escapeHtml([item.remark_category, item.remark_detail].filter(Boolean).join(' · ') || '—'), true) : ''}
         </div>
         ${intelHtml}
@@ -323,6 +324,43 @@ function renderCaseDetail(editing, msg) {
             ${msgHtml}${editedInfo}
         </div>`;
     onCaseStatusChange();   // แสดง/ซ่อนช่องเวลาตามสถานะปัจจุบัน
+}
+
+// นาที -> ข้อความอ่านง่าย เช่น 3 นาที / 1 ชม. 30 นาที / 1 วัน 2 ชม.
+function vendorMinutesText(min) {
+    const m = Number(min);
+    const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), r = m % 60;
+    const parts = [];
+    if (d) parts.push(`${d} วัน`);
+    if (h) parts.push(`${h} ชม.`);
+    if (r || !parts.length) parts.push(`${r} นาที`);
+    return parts.join(' ');
+}
+
+// SLA Response ตามสัญญา vendor (นาที) ต้องตรงกับ VENDOR_SLA ใน backend/vendor_sla.py (smoke test เช็กให้)
+const VENDOR_SLA_RESPONSE = {
+    Critical: { priority: 'P1', minutes: 15 },
+    High: { priority: 'P2', minutes: 30 },
+    Medium: { priority: 'P3', minutes: 480 },
+    Low: { priority: 'P4', minutes: 1440 }
+};
+
+// เวลาที่ vendor ใช้แจ้งเรา (TTI -> TTN จากเนื้อเมลที่วางใน Tab 1) เทียบ SLA Response ตามสัญญา vendor ตาม Vendor Severity ปัจจุบัน
+// คนละอย่างกับ SLA ตามระเบียบบริษัท; Ticket ที่ไม่ได้วางเนื้อเมลไม่มีส่วนนี้
+function vendorNotifyHtml(item, row) {
+    const min = item.vendor_notify_minutes;
+    if ((min === null || min === undefined) && !item.vendor_email_sent_at) return '';
+    const sevKey = String(item.vendor_severity || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
+    const sla = VENDOR_SLA_RESPONSE[sevKey];
+    const info = (sla && min !== null && min !== undefined)
+        ? { status: Number(min) <= sla.minutes ? 'met' : 'breached', priority: sla.priority, target_minutes: sla.minutes } : {};
+    let badge = '<span class="text-slate-500">(ไม่ทราบ Vendor Severity เทียบ SLA ไม่ได้)</span>';
+    if (info.status === 'met') badge = `<span class="text-emerald-400 font-bold">ทัน SLA</span> <span class="text-slate-500">(${escapeHtml(info.priority || '')} ไม่เกิน ${vendorMinutesText(info.target_minutes)})</span>`;
+    else if (info.status === 'breached') badge = `<span class="text-red-400 font-bold">เกิน SLA</span> <span class="text-slate-500">(${escapeHtml(info.priority || '')} ไม่เกิน ${vendorMinutesText(info.target_minutes)})</span>`;
+    else if (min === null || min === undefined) badge = '<span class="text-slate-500">(เมลไม่ระบุระยะเวลา)</span>';
+    const took = (min === null || min === undefined) ? '—' : vendorMinutesText(min);
+    const sent = item.vendor_email_sent_at ? ` · ส่งเมลครั้งแรก ${escapeHtml(formatDateTime(item.vendor_email_sent_at))}` : '';
+    return row('Vendor แจ้งเตือน (ตรวจพบ ถึง ส่งเมล) เทียบ SLA Response ของ vendor', `${escapeHtml(took)} ${badge}${sent}`, true);
 }
 
 // Raw Log ที่ vendor ส่งมาภายหลัง (DB เก็บเป็น JSON ในคอลัมน์ raw_evidence) ไม่มี/อ่านไม่ได้ = null

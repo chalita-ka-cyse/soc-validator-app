@@ -12,6 +12,7 @@ from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity
 from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
 from backend.log_source_ref import log_source_type
 from backend.port_ref import extract_ports, ports_prompt_line, annotate_ports
+from backend.vendor_sla import parse_vendor_notify, strip_notify_lines   # เวลาส่งเมล/TTI->TTN ในเนื้อเมลแจ้งเตือนของ vendor
 from backend.excel_evidence import _parse_text as parse_event_text   # ตัวแยกช่อง log ตัวเดียวกับ Raw Log ที่แนบภายหลัง
 
 # 🎯 โหลด environment variables จากไฟล์ .env
@@ -658,15 +659,16 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
 
     detected_time = None
     time_source = "log"
+    time_text = strip_notify_lines(log_text)   # ไม่เอาเวลาส่งเมลของ vendor มาเป็นเวลาเกิดเหตุ
     for dp in date_patterns:
-        match = re.search(f"{time_prefix_pattern}\\s*[:=\\|\\-]*\\s*({dp})", log_text, re.IGNORECASE)
+        match = re.search(f"{time_prefix_pattern}\\s*[:=\\|\\-]*\\s*({dp})", time_text, re.IGNORECASE)
         if match:
             detected_time = match.group(1).strip()
             break
 
     if not detected_time:
         for dp in date_patterns:
-            match = re.search(dp, log_text, re.IGNORECASE)
+            match = re.search(dp, time_text, re.IGNORECASE)
             if match:
                 detected_time = match.group(0).strip()
                 break
@@ -818,6 +820,7 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         "ai_tokens": ai_result.get("ai_tokens", 0),
         "ai_model": ai_result.get("ai_model", ""),
         "time_source": time_source,
+        **parse_vendor_notify(log_text),   # vendor_email_sent_at / vendor_notify_minutes (มีเฉพาะเมื่อวางเนื้อเมล vendor)
         "is_core_system": int(is_core_system),
         "is_business_disrupted": 0,  # คอลัมน์เดิม ไม่ใช้แล้ว (ใช้ service_impact ที่ Analyst ยืนยันแทน)
         "needs_review": int(bool(review_reasons)),

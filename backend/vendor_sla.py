@@ -1,0 +1,61 @@
+# SLA ตามสัญญาของ vendor (คนละชุดกับ SLA ตามระเบียบบริษัทใน internal_policy.py ห้ามปนกัน)
+# ที่มา: ตาราง "SLA and Contacts" ของ vendor (เจ้าของยืนยัน 1 ธ.ค. 2026) เทียบตาม Vendor Severity
+#   Response   = เวลาตั้งแต่ vendor ตรวจพบ (TTI) ถึงส่งเมลแจ้งเรา (TTN)
+#   Resolution = ยังไม่ใช้คำนวณ (ยังไม่ชัดว่าวัดฝั่งใคร)
+import re
+from datetime import datetime
+
+VENDOR_SLA = {
+    "Critical": {"priority": "P1", "response_minutes": 15,      "resolution_minutes": 2 * 60,  "channel": "call, email, team chat"},
+    "High":     {"priority": "P2", "response_minutes": 30,      "resolution_minutes": 8 * 60,  "channel": "email, team chat"},
+    "Medium":   {"priority": "P3", "response_minutes": 8 * 60,  "resolution_minutes": 24 * 60, "channel": "email"},
+    "Low":      {"priority": "P4", "response_minutes": 24 * 60, "resolution_minutes": 48 * 60, "channel": "email"},
+}
+
+# บรรทัดในเนื้อเมลแจ้งเตือนของ vendor (เริ่มประมาณ 1 ธ.ค. 2026) เช่น
+#   ส่งเมลครั้งแรกเมื่อ: 2026-12-01 15:22:28
+#   ระยะเวลา ตั้งแต่พบเคส - ส่งเมล: 3 นาที
+_MAIL = r"(?:อี)?เมล[์]?"
+SENT_AT_RE = re.compile(rf"ส่ง\s*{_MAIL}\s*ครั้ง\s*แรก\s*(?:เมื่อ)?\s*[:：]\s*(\d{{4}}-\d{{1,2}}-\d{{1,2}}[ T]\d{{1,2}}:\d{{2}}(?::\d{{2}})?)")
+DURATION_RE = re.compile(
+    rf"ระยะเวลา[^\n:：]{{0,40}}?ส่ง\s*{_MAIL}\s*[:：]\s*"
+    r"(?:(\d+)\s*วัน)?\s*(?:(\d+)\s*(?:ชั่วโมง|ชม\.?))?\s*(?:(\d+)\s*นาที)?"
+)
+# ใช้ลบบรรทัดเหล่านี้ออกก่อนหาเวลาเกิดเหตุ (กันเวลาส่งเมลถูกเข้าใจผิดเป็นเวลาเกิดเหตุ)
+NOTIFY_LINE_RE = re.compile(rf"[^\n]*(?:ส่ง\s*{_MAIL}\s*ครั้ง\s*แรก|ระยะเวลา[^\n]{{0,40}}?ส่ง\s*{_MAIL})[^\n]*")
+
+
+def parse_vendor_notify(text: str) -> dict:
+    """ดึงเวลาส่งเมลครั้งแรกและจำนวนนาที TTI -> TTN จากเนื้อเมล vendor ไม่พบคืน None"""
+    text = text or ""
+    sent_at = None
+    m = SENT_AT_RE.search(text)
+    if m:
+        raw = m.group(1).replace("T", " ")
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+            try:
+                sent_at = datetime.strptime(raw, fmt).strftime("%Y-%m-%d %H:%M:%S")
+                break
+            except ValueError:
+                continue
+    minutes = None
+    m = DURATION_RE.search(text)
+    if m and any(m.groups()):
+        d, h, mi = (int(x) if x else 0 for x in m.groups())
+        minutes = d * 1440 + h * 60 + mi
+    return {"vendor_email_sent_at": sent_at, "vendor_notify_minutes": minutes}
+
+
+def strip_notify_lines(text: str) -> str:
+    return NOTIFY_LINE_RE.sub("", text or "")
+
+
+def notify_sla_status(vendor_severity, minutes):
+    """เทียบเวลา TTI -> TTN กับ Response ตามสัญญา: 'met' / 'breached' / None (ไม่มีข้อมูลหรือไม่รู้ระดับ)"""
+    if minutes is None:
+        return None
+    sla = VENDOR_SLA.get(str(vendor_severity or "").strip().capitalize())
+    if not sla:
+        return None
+    return "met" if int(minutes) <= sla["response_minutes"] else "breached"
+
