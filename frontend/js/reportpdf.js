@@ -598,7 +598,7 @@ function rpBuildExecutive() {
     const slaKpis = rpKpis([
         { label: 'Vendor แจ้งทัน SLA', value: sla.pct === null ? '—' : `${sla.pct}%`, tone: slaTone,
           sub: `เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}%${slaPrev.pct === null ? '' : ` · เดือนก่อน ${slaPrev.pct}%`}` },
-        { label: 'เวลาแจ้ง (มัธยฐาน)', value: sla.median === null ? '—' : vendorMinutesText(sla.median), tone: 'sky', sub: 'ตั้งแต่ vendor ตรวจพบ ถึงส่งเมล' },
+        { label: 'เวลาแจ้งปกติ', value: sla.median === null ? '—' : vendorMinutesText(sla.median), tone: 'sky', sub: 'ตั้งแต่ vendor ตรวจพบ ถึงส่งเมล' },
         { label: 'เกิน SLA', value: fmtNum(sla.breached), tone: sla.breached ? 'red' : 'neutral', sub: `มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket` }
     ]);
     const dashTxt = '—';
@@ -611,8 +611,9 @@ function rpBuildExecutive() {
         r.max === null ? dashTxt : vendorMinutesText(r.max)
     ]);
     const slaHtml = `<div class="rp-avoid"><div class="rp-sub">การแจ้งเตือนของ vendor เทียบ SLA ตามสัญญา (Vendor SLA · Response)</div>${slaKpis}`
-        + rpTable([{ th: 'ระดับ', w: '20%' }, { th: 'กำหนด', w: '14%' }, { th: 'Ticket', w: '11%', num: true }, { th: 'ทัน SLA', w: '13%', num: true },
-            { th: 'เกิน SLA', w: '12%', num: true }, { th: 'มัธยฐาน', w: '15%', num: true }, { th: 'นานสุด', w: '15%', num: true }], slaRows)
+        + rpTable([{ th: 'ระดับความรุนแรง', w: '17%' }, { th: 'ต้องแจ้งภายใน', w: '13%' }, { th: 'จำนวน Ticket', w: '11%', num: true }, { th: '% แจ้งทันกำหนด', w: '14%', num: true },
+            { th: 'แจ้งช้าเกินกำหนด (Ticket)', w: '15%', num: true }, { th: 'เวลาแจ้งปกติ', w: '14%', num: true }, { th: 'Ticket ที่แจ้งช้าที่สุด', w: '16%', num: true }], slaRows)
+        + '<div class="rp-muted">เวลาแจ้งปกติ = ค่ากลาง (ครึ่งหนึ่งของ Ticket แจ้งเร็วกว่านี้) ไม่เพี้ยนเพราะ Ticket ที่ช้าผิดปกติ</div>'
         + '</div>';
     const trendHtml = rpFigure(rpChartImage(execChartInstances.execChartHistory), `ภาพที่ 3 จำนวน Ticket รายเดือนแยกตามระดับ (${span} เดือน)`)
         + rpFigure(rpChartImage(execChartInstances.execChartStatus), `ภาพที่ 4 สถานะการจัดการ Ticket รายเดือน (${span} เดือน) เป็นสถานะปัจจุบันของ Ticket ในแต่ละเดือน`)

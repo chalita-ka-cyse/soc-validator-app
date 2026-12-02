@@ -132,12 +132,12 @@ function execVendorSlaPanel(sla) {
     return `
         <section class="lg:col-span-12 cyber-panel p-5 rounded-xl border border-slate-700 space-y-3">
             <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-bolt"></i> Vendor SLA (Response)</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Vendor Severity · เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}%</span></h4>
-            <div class="text-xs font-mono text-slate-400">เวลาตั้งแต่ vendor ตรวจพบ ถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor · ${cover} (ไม่ใช่ SLA ตามระเบียบบริษัท)</div>
+            <div class="text-xs font-mono text-slate-400">เวลาตั้งแต่ vendor ตรวจพบ ถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor · ${cover}</div>
             <div class="overflow-x-auto"><table class="w-full font-mono text-sm">
                 <thead><tr class="text-xs text-slate-400 text-left">
-                    <th class="py-1 pr-3 font-normal">ระดับ</th><th class="py-1 pr-3 font-normal">กำหนด (Response)</th>
-                    <th class="py-1 pr-3 font-normal text-right">Ticket</th><th class="py-1 pr-3 font-normal text-right">ทัน SLA</th>
-                    <th class="py-1 pr-3 font-normal text-right">เกิน SLA</th><th class="py-1 pr-3 font-normal text-right">มัธยฐาน</th><th class="py-1 font-normal text-right">นานสุด</th>
+                    <th class="py-1 pr-3 font-normal">ระดับความรุนแรง</th><th class="py-1 pr-3 font-normal">ต้องแจ้งภายใน</th>
+                    <th class="py-1 pr-3 font-normal text-right">จำนวน Ticket</th><th class="py-1 pr-3 font-normal text-right">% แจ้งทันกำหนด</th>
+                    <th class="py-1 pr-3 font-normal text-right">แจ้งช้าเกินกำหนด (Ticket)</th><th class="py-1 pr-3 font-normal text-right" title="ค่ากลาง: ครึ่งหนึ่งของ Ticket แจ้งเร็วกว่านี้ ไม่เพี้ยนเพราะ Ticket ที่ช้าผิดปกติ">เวลาแจ้งปกติ</th><th class="py-1 font-normal text-right">Ticket ที่แจ้งช้าที่สุด</th>
                 </tr></thead>
                 <tbody>${rows}</tbody>
             </table></div>
@@ -668,7 +668,7 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
             return `<div class="text-xs ${d >= 0 ? 'text-sky-400' : 'text-red-400'} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${slaPrev.pct}%)</div>`;
         })();
     const slaExtra = sla.judged
-        ? `<div class="text-xs text-slate-400 mt-1">เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}% · เวลาแจ้ง (มัธยฐาน) ${vendorMinutesText(sla.median)}</div>`
+        ? `<div class="text-xs text-slate-400 mt-1">เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}% · เวลาแจ้งปกติ ${vendorMinutesText(sla.median)}</div>`
           + `<div class="text-xs ${sla.breached ? 'text-red-400 font-bold' : 'text-slate-400'} mt-1">เกิน SLA ${fmtNum(sla.breached)} Ticket</div>`
           + `<div class="text-xs text-slate-500 mt-1">มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket</div>${slaDelta}`
         : '<div class="text-xs text-slate-500 mt-1">ยังไม่มีข้อมูลเวลาแจ้งของเดือนนี้ (วางเนื้อเมล vendor ใน Tab 1 หรือนำเข้าจาก Excel)</div>';
