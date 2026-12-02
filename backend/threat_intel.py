@@ -545,3 +545,66 @@ async def check_virustotal_url(target: str) -> dict:
         print(f"VT URL Error for {host}: {type(e).__name__}")
         return {**res, "status": "unavailable"}
     return res
+
+
+# ===================== Hash ของไฟล์ (VirusTotal) =====================
+# ดึง hash จาก log แล้วดูผลที่ VirusTotal มีอยู่ (GET /files/{hash} ไม่อัปโหลดไฟล์ ไม่ส่งสแกนใหม่)
+# SHA256 (64 ตัว) / SHA1 (40 ตัว) รับทุกค่า; MD5 (32 ตัว) รับเฉพาะเมื่อมีป้ายกำกับนำหน้า (md5 / hash / filehash / checksum)
+# เพราะเลข hex 32 ตัวหน้าตาเหมือน GUID / session ID ใน log (เจ้าของเลือก 2 ธ.ค. 2026)
+HASH_MAX_CHECK = 10   # ตรวจ hash ไม่เกินจำนวนนี้ต่อ Ticket (ใช้ key VirusTotal ชุดเดียวกับ IP/URL)
+_HASH_LEN_TYPE = {64: "SHA256", 40: "SHA1", 32: "MD5"}
+_HEX_RE = re.compile(r"(?<![A-Fa-f0-9])([A-Fa-f0-9]{64}|[A-Fa-f0-9]{40})(?![A-Fa-f0-9])")
+# "Imphash" ไม่ใช่ hash ของไฟล์ จึงต้องไม่มีตัวอักษรอยู่หน้าคำ hash (ยกเว้น file / file_)
+_MD5_LABELED_RE = re.compile(
+    r"(?<![A-Za-z])(?:md5|file[_ ]?hash(?:es)?|hash(?:es)?|checksum)\b[^A-Za-z0-9\r\n]{0,6}"
+    r"(?:(?:sha1|sha256)=[A-Fa-f0-9]+[,; ]*)*(?:md5=)?([A-Fa-f0-9]{32})(?![A-Fa-f0-9])", re.IGNORECASE)
+_MD5_INLINE_RE = re.compile(r"(?<![A-Za-z])md5\s*[=:]\s*\"?([A-Fa-f0-9]{32})(?![A-Fa-f0-9])", re.IGNORECASE)
+
+
+def _plausible_hash(h: str) -> bool:
+    """ตัดค่าที่ไม่น่าใช่ hash จริง (ตัวเดียวซ้ำทั้งค่า เช่น 000...0 / fff...f หรือเป็นตัวเลขล้วน)"""
+    return len(set(h)) > 4 and not h.isdigit()
+
+
+def extract_hashes(text: str) -> list:
+    """ดึง hash ของไฟล์จากข้อความ คืน [{"hash": ตัวพิมพ์เล็ก, "type": "SHA256"/"SHA1"/"MD5"}] ไม่ซ้ำ เรียงตามลำดับที่พบ
+    ตัดลิงก์ portal ของ vendor ออกก่อน (รหัสในลิงก์ไม่ใช่ hash ของไฟล์)"""
+    text = strip_vendor_portal_urls(text or "")
+    found = []   # (ตำแหน่งที่พบ, hash)
+    for m in _HEX_RE.finditer(text):
+        found.append((m.start(1), m.group(1).lower()))
+    for rx in (_MD5_LABELED_RE, _MD5_INLINE_RE):
+        for m in rx.finditer(text):
+            found.append((m.start(1), m.group(1).lower()))
+    out, seen = [], set()
+    for _, h in sorted(found):
+        if h not in seen and _plausible_hash(h):
+            seen.add(h)
+            out.append({"hash": h, "type": _HASH_LEN_TYPE[len(h)]})
+    return out
+
+
+async def check_virustotal_hash(file_hash: str) -> dict:
+    """ดูผล VirusTotal ของ hash ไฟล์ (ok / not_found = VirusTotal ไม่เคยเห็นไฟล์นี้ / no_api_key / unavailable)
+    name = ชื่อไฟล์ที่ VirusTotal รู้จัก (meaningful_name) ไม่เกิน 120 ตัวอักษร"""
+    h = (file_hash or "").strip().lower()
+    res = {"hash": h, "type": _HASH_LEN_TYPE.get(len(h), ""), "name": "", "vt_malicious": 0, "vt_suspicious": 0,
+           "vt_total": 0, "is_malicious": False, "status": "unavailable"}
+    if not re.fullmatch(r"[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}", h):
+        return res
+    if not VIRUSTOTAL_KEYS:
+        return {**res, "status": "no_api_key"}
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            response = await _vt_get(client, f"https://www.virustotal.com/api/v3/files/{h}")
+            if response is None:
+                return {**res, "status": "no_api_key"}
+            if response.status_code == 200:
+                name = str(response.json().get("data", {}).get("attributes", {}).get("meaningful_name") or "")[:120]
+                return {**res, **_vt_stats(response), "name": name, "status": "ok"}
+            if response.status_code == 404:
+                return {**res, "status": "not_found"}
+            print(f"VT: ตรวจ hash {h[:12]}... ไม่สำเร็จ (HTTP {response.status_code})")
+    except Exception as e:
+        print(f"VT Hash Error for {h[:12]}...: {type(e).__name__}")
+    return res

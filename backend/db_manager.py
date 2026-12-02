@@ -201,6 +201,7 @@ def _create_tables(conn):
         "reviewed_at TEXT",
         "ip_intel_details TEXT",   # JSON ผล Threat Intel แยกทีละ IP (NULL = Ticket ก่อนมีฟีเจอร์นี้ เก็บแค่ค่าสูงสุด)
         "url_intel_details TEXT",  # JSON ผล VirusTotal แยกทีละ URL/โดเมนที่พบใน log (NULL = ไม่พบ URL หรือ Ticket ก่อน 18 พ.ย. 2026)
+        "hash_intel_details TEXT", # JSON ผล VirusTotal แยกทีละ hash ไฟล์ที่พบใน log (NULL = ไม่พบ hash หรือ Ticket ก่อน 2 ธ.ค. 2026)
         "raw_evidence TEXT",              # JSON Raw Log ที่ vendor ส่งมาภายหลัง (ไฟล์/ผู้แนบ/เวลา/สรุป/Threat Intel) เขียนได้เฉพาะ save_raw_evidence
         "vendor_email_sent_at TEXT",      # เวลาที่ vendor ส่งเมลแจ้งครั้งแรก (จากเนื้อเมลที่วางใน Tab 1) NULL = ไม่มีข้อมูล
         "vendor_notify_minutes INTEGER",  # นาทีจาก vendor ตรวจพบ (TTI) ถึงส่งเมล (TTN) เทียบ Response ใน vendor_sla.py (คนละอย่างกับ sla_vendor_minutes)
@@ -283,7 +284,7 @@ def save_incident(data: dict):
         verdict, verdict_reason, risk_analysis, first_action, recommended_actions, created_at,
         mitre_tactic, mitre_technique,
         needs_review, review_reasons, time_source, intel_status, ai_status, ai_cost_usd, ai_tokens, ai_model, is_core_system, is_business_disrupted,
-        ip_intel_details, url_intel_details, vendor_email_sent_at, vendor_notify_minutes
+        ip_intel_details, url_intel_details, hash_intel_details, vendor_email_sent_at, vendor_notify_minutes
     ) VALUES (
         :incident_id, :event_id, :policy_name, :vendor_severity, :internal_severity,
         :event_timestamp, :vendor_notified_at, :internal_checked_at, :sla_vendor_minutes, :sla_status,
@@ -295,7 +296,7 @@ def save_incident(data: dict):
         :verdict, :verdict_reason, :risk_analysis, :first_action, :recommended_actions, :created_at,
         :mitre_tactic, :mitre_technique,
         :needs_review, :review_reasons, :time_source, :intel_status, :ai_status, :ai_cost_usd, :ai_tokens, :ai_model, :is_core_system, :is_business_disrupted,
-        :ip_intel_details, :url_intel_details, :vendor_email_sent_at, :vendor_notify_minutes
+        :ip_intel_details, :url_intel_details, :hash_intel_details, :vendor_email_sent_at, :vendor_notify_minutes
     )
     ON CONFLICT(incident_id) DO UPDATE SET
         -- ฟิลด์ที่ Analyst แก้ได้ (ดู INCIDENT_EDITABLE_FIELDS) ถ้าแก้ไว้แล้วจะคงค่าที่แก้ ไม่ถูกวิเคราะห์ซ้ำทับ
@@ -322,6 +323,7 @@ def save_incident(data: dict):
         vt_total_engines = excluded.vt_total_engines,
         ip_intel_details = excluded.ip_intel_details,
         url_intel_details = excluded.url_intel_details,
+        hash_intel_details = excluded.hash_intel_details,
         -- ข้อมูลจากเมล vendor: วิเคราะห์ซ้ำจาก PDF (ไม่มีบรรทัดเมล) ไม่ลบค่าเดิม; เวลาแจ้งที่ Analyst แก้ในหน้ารายละเอียด Ticket ไม่ถูกทับ
         vendor_email_sent_at = COALESCE(excluded.vendor_email_sent_at, vendor_email_sent_at),
         vendor_notify_minutes = CASE WHEN instr(',' || COALESCE(edited_fields, '') || ',', ',vendor_notify_minutes,') > 0
@@ -398,6 +400,7 @@ def save_incident(data: dict):
         "is_business_disrupted": int(bool(data.get("is_business_disrupted", 0))),
         "ip_intel_details": json.dumps(data["ip_intel_details"], ensure_ascii=False) if data.get("ip_intel_details") else None,
         "url_intel_details": json.dumps(data["url_intel_details"], ensure_ascii=False) if data.get("url_intel_details") else None,
+        "hash_intel_details": json.dumps(data["hash_intel_details"], ensure_ascii=False) if data.get("hash_intel_details") else None,
         "vendor_email_sent_at": data.get("vendor_email_sent_at") or None,
         "vendor_notify_minutes": data.get("vendor_notify_minutes")
     }

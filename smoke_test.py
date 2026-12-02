@@ -1945,6 +1945,83 @@ def main():
           "Action: ${data.action || 'Detected'}\nURL: ${" in _ui_js and "item.url_intel_details" in _hc_js
           and "escapeHtml(d.url" in _hc_js and "'Threat Intel พบ URL'" in _hi_js)
 
+    # --- Hash ไฟล์ใน log: SHA256/SHA1 ทุกค่า, MD5 เฉพาะที่มีป้ายกำกับ, ตรวจ VirusTotal /files/{hash}, ติดธงอย่างเดียว (เจ้าของเลือก 2 ธ.ค. 2026) ---
+    _h1 = "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d"
+    _h2 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    _hm = "5d41402abc4b2a76b9719d911017c592"
+    _hash_text = (f"Hashes: SHA1={_h1.upper()},MD5={_hm.upper()},SHA256={_h2}\n"
+                  "LogonGuid: 3f2504e04f8911d39a0c0305e82c3301 Imphash=0123456789abcdef0123456789abcdef\n"
+                  '"md5": "098f6bcd4621d373cade4e832627b4f6" zero 0000000000000000000000000000000000000000 '
+                  "https://a3t7achi.securonix.net/x?id=bbf4c61ddcc5e8a2dabede0f3b482cd9aea9434d")
+    _hashes = _ti_vt.extract_hashes(_hash_text)
+    check("Hash: ดึง SHA1/SHA256 ทุกค่า + MD5 ที่มีป้ายกำกับ (ตัวพิมพ์เล็ก ไม่ซ้ำ) ไม่เอา GUID / Imphash / ค่า 000 / รหัสในลิงก์ portal vendor",
+          _hashes == [{"hash": _h1, "type": "SHA1"}, {"hash": _hm, "type": "MD5"}, {"hash": _h2, "type": "SHA256"},
+                      {"hash": "098f6bcd4621d373cade4e832627b4f6", "type": "MD5"}], str(_hashes))
+
+    _vt_hpaths = []
+
+    class _VtHashResp:
+        def __init__(self, code):
+            self.status_code = code
+
+        def json(self):
+            return {"data": {"attributes": {"meaningful_name": "evil.exe",
+                                            "last_analysis_stats": {"malicious": 40, "undetected": 30}}}}
+
+    async def _fake_vt_hash_get(self, url, headers=None, **kw):
+        _vt_hpaths.append(url)
+        return _VtHashResp(200 if _h2 in url else 404)
+
+    _vt_saved = (httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next)
+    httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = _fake_vt_hash_get, ["k1"], 0
+    try:
+        _vh = loop.run_until_complete(_ti_vt.check_virustotal_hash(_h2.upper()))
+        _vh_nf = loop.run_until_complete(_ti_vt.check_virustotal_hash(_h1))
+        _vh_bad = loop.run_until_complete(_ti_vt.check_virustotal_hash("not-a-hash"))
+    finally:
+        httpx.AsyncClient.get, _ti_vt.VIRUSTOTAL_KEYS, _ti_vt._vt_next = _vt_saved
+    check("Hash: ตรวจ VirusTotal ที่ /files/{hash} ได้ชื่อไฟล์ + engine, ไม่พบ = not_found, ค่าที่ไม่ใช่ hash ไม่ยิง API",
+          _vt_hpaths == [f"https://www.virustotal.com/api/v3/files/{_h2}", f"https://www.virustotal.com/api/v3/files/{_h1}"]
+          and _vh["status"] == "ok" and _vh["name"] == "evil.exe" and _vh["vt_malicious"] == 40 and _vh["vt_total"] == 70
+          and _vh["is_malicious"] and _vh["type"] == "SHA256" and _vh_nf["status"] == "not_found"
+          and _vh_bad["status"] == "unavailable", f"{_vt_hpaths} / {_vh} / {_vh_nf} / {_vh_bad}")
+
+    _orig_vt_hash = _lp.check_virustotal_hash
+    _hash_payloads = []
+
+    async def _fake_lp_hash(h):
+        bad = h == _h2
+        return {"hash": h, "name": "evil.exe" if bad else "", "vt_malicious": 40 if bad else 0, "vt_suspicious": 0,
+                "vt_total": 70, "is_malicious": bad, "status": "ok"}
+
+    async def _spy_ai3(payload):
+        _hash_payloads.append(payload)
+        return await _orig_ai(payload)
+
+    _lp.check_virustotal_hash, _lp.generate_ai_analysis = _fake_lp_hash, _spy_ai3
+    try:
+        r_hash = loop.run_until_complete(process_log_analysis(
+            "Policyname: ESET Filtered Website\nHostname: pc-hash-1\nSeverity: Low\nUsername: u\nDeviceaction: Blocked\n"
+            f"SHA256: {_h2}\nSHA1: {_h1}"))
+    finally:
+        _lp.check_virustotal_hash, _lp.generate_ai_analysis = _orig_vt_hash, _orig_ai
+    check("Hash: แสดงผล 1 hash ต่อบรรทัดพร้อมชนิด/ชื่อไฟล์/ผล VT, hash อันตรายติดธงความเสี่ยง แต่ไม่เปลี่ยน Verdict",
+          r_hash["hash_display"].split("\n") == [f"{_h2} (SHA256) evil.exe (VT: 40/70)", f"{_h1} (SHA1) (VT: 0/70)"]
+          and r_hash["verdict"] == "False Positive" and r_hash["needs_review"] == 1
+          and "Threat Intel พบ hash" in r_hash["review_reasons"], f"{r_hash['hash_display']} / {r_hash['verdict']} / {r_hash['review_reasons']}")
+    check("Hash: ส่งผล VirusTotal ของ hash ให้ AI ใน prompt (hash_summary + hash_line)",
+          _hash_payloads and _h2 in (_hash_payloads[0].get("hash_summary") or "")
+          and "{url_line}{hash_line}" in open(os.path.join(BASE, "backend", "log_parser.py"), encoding="utf-8").read())
+    db.save_incident({**r_hash, "incident_id": "DTGO-INC-900079"})
+    _hash_db = json.loads(db.get_incident_by_id("DTGO-INC-900079").get("hash_intel_details") or "[]")
+    check("Hash: บันทึกผลแยกทีละ hash ลงคอลัมน์ hash_intel_details",
+          [d.get("hash") for d in _hash_db] == [_h2, _h1] and _hash_db[0].get("vt_malicious") == 40, str(_hash_db)[:200])
+    check("Hash: รายงาน Tab 1 มีบรรทัด Hash ต่อจาก URL, หน้ารายละเอียด Ticket แสดง hash_intel_details ผ่าน escapeHtml, ธงเป็นความเสี่ยง, ตัวกรอง Intel นับ hash",
+          "(data.url_display || 'N/A')" in _ui_js and "\nHash: ${String(data.hash_display" in _ui_js
+          and "item.hash_intel_details" in _hc_js and "escapeHtml(d.hash" in _hc_js and "escapeHtml(d.name)" in _hc_js
+          and "${hashHtml}" in _hc_js and "'Threat Intel พบ hash'" in _hi_js
+          and "item.hash_intel_details" in _hi_js.split("function intelLevelOf")[1][:900])
+
     conn = db.get_connection()
     conn.execute("UPDATE vendor_incidents SET sla_vendor_minutes = 240 WHERE incident_id = 'DTGO-INC-900003'")
     conn.commit()

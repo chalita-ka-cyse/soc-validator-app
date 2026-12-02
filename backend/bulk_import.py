@@ -207,10 +207,11 @@ def _decrypt(data: bytes, name: str, password):
 
 
 def _intel_incomplete(result: dict) -> bool:
-    """ผล Threat Intel ของ Ticket นี้ไม่ครบ (IP ตรวจไม่ได้บางตัว/ทั้งหมด หรือ URL ตรวจไม่สำเร็จ)"""
+    """ผล Threat Intel ของ Ticket นี้ไม่ครบ (IP ตรวจไม่ได้บางตัว/ทั้งหมด หรือ URL / hash ตรวจไม่สำเร็จ)"""
     if result.get("intel_status") in ("partial", "unavailable"):
         return True
-    return any(isinstance(d, dict) and d.get("status") == "unavailable" for d in (result.get("url_intel_details") or []))
+    return any(isinstance(d, dict) and d.get("status") == "unavailable"
+               for d in (result.get("url_intel_details") or []) + (result.get("hash_intel_details") or []))
 
 
 def _quota_message(services: list) -> str:

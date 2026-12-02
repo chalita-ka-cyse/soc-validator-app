@@ -292,11 +292,30 @@ function renderCaseDetail(editing, msg) {
     const urlHtml = urlIntel.length
         ? `<div class="text-[11px] font-mono text-slate-500 mt-4 mb-2">URL / โดเมน · ผล VirusTotal แยกทีละรายการ (ณ ตอนวิเคราะห์)</div>
            <div class="text-sm text-slate-300 space-y-1">${urlIntel.map(urlIntelLine).join('')}</div>` : '';
+    // hash ไฟล์ที่พบใน log ตรวจกับ VirusTotal (hash_intel_details) Ticket ที่ไม่พบ hash หรือวิเคราะห์ก่อน 2 ธ.ค. 2026 ไม่มีส่วนนี้
+    let hashIntel = [];
+    try { hashIntel = JSON.parse(item.hash_intel_details || '[]'); } catch (e) { hashIntel = []; }
+    if (!Array.isArray(hashIntel)) hashIntel = [];
+    const hashIntelLine = d => {
+        const h = `<span class="font-mono text-slate-200 break-all">${escapeHtml(d.hash || '')}</span>`
+            + (d.type ? ` <span class="text-slate-500">(${escapeHtml(d.type)})</span>` : '');
+        if (d.status === 'unchecked') return `<div>${h} <span class="text-slate-500">· ไม่ได้ตรวจ (เกินจำนวนที่ตรวจต่อ Ticket)</span></div>`;
+        if (d.status === 'not_found') return `<div>${h} <span class="text-slate-500">· VirusTotal ยังไม่มีข้อมูล</span></div>`;
+        if (d.status !== 'ok') return `<div>${h} <span class="text-amber-400">· ตรวจไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)</span></div>`;
+        const m = Number(d.vt_malicious || 0), t = Number(d.vt_total || 0);
+        const mCls = m >= 5 ? 'text-red-400' : m >= 1 ? 'text-amber-400' : 'text-emerald-400';
+        const name = d.name ? ` · <span class="text-slate-300 break-all">${escapeHtml(d.name)}</span>` : '';
+        return `<div>${h}${name} · VirusTotal <span class="${mCls} font-bold">${m}</span> / ${t}</div>`;
+    };
+    const hashHtml = hashIntel.length
+        ? `<div class="text-[11px] font-mono text-slate-500 mt-4 mb-2">Hash ไฟล์ · ผล VirusTotal แยกทีละรายการ (ณ ตอนวิเคราะห์)</div>
+           <div class="text-sm text-slate-300 space-y-1">${hashIntel.map(hashIntelLine).join('')}</div>` : '';
     const intelHtml = `
         <div class="border-t border-slate-800 mt-4 pt-4">
             <div class="text-[11px] font-mono text-slate-500 mb-2">Threat Intelligence · ${escapeHtml(INTEL_STATUS_TH[item.intel_status] || 'ไม่ทราบสถานะ')}${ipIntel.length ? ' · ผลแยกทีละ IP (ณ ตอนวิเคราะห์)' : ''}</div>
             ${intelBody}
             ${urlHtml}
+            ${hashHtml}
         </div>`;
     const editedInfo = item.edited_at
         ? `<div class="text-[11px] font-mono text-slate-500">แก้ไขล่าสุด ${escapeHtml(formatDateTime(item.edited_at))}</div>` : '';

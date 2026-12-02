@@ -15,7 +15,7 @@ const selectedCaseIds = new Set(); // incident_id ที่ติ๊กเลื
 //   ai    = AI ทำงานไม่สำเร็จ/ถูกข้าม (ใช้ข้อความสำรองแทนคำวิเคราะห์ ควรวิเคราะห์ซ้ำเมื่อ AI กลับมาใช้ได้)
 //   data  = ข้อมูลไม่ครบ/อ่านไม่ได้ เช่น ไม่พบชื่อเครื่อง, ไม่พบ Severity/เวลา, อ่านรูปผิดปกติ, Threat Intel ทำงานไม่สำเร็จ
 // ลำดับ: ถ้ามีเหตุผลด้านความเสี่ยงให้นับเป็น risk ก่อน ไม่งั้นถ้ามาจาก Excel เป็น excel ไม่งั้นถ้า AI ล้มเหลวเป็น ai ที่เหลือเป็น data (เหตุผลใหม่ที่ไม่รู้จักจึงไม่หายไป)
-const REVIEW_RISK_PATTERNS = ['Threat Intel พบ IP', 'Threat Intel พบ URL','Domain Controller', 'Vendor ประเมิน', 'ขัดกับผลตัดสิน'];
+const REVIEW_RISK_PATTERNS = ['Threat Intel พบ IP', 'Threat Intel พบ URL', 'Threat Intel พบ hash', 'Domain Controller', 'Vendor ประเมิน', 'ขัดกับผลตัดสิน'];
 const REVIEW_AI_PATTERNS = ['AI วิเคราะห์ไม่สำเร็จ', 'ข้ามการเรียก AI'];
 // จัดประเภทธงรอตรวจสอบ (ความเสี่ยง / ข้อมูลไม่ครบ / นำเข้าจาก Excel) จากข้อความ review_reasons
 function reviewKindOf(item) {
@@ -244,7 +244,7 @@ function ipBadgeLevels(item) {
     return { src: levelOf(Number(item.src_abuse_score || 0), vtHit), dst: levelOf(Number(item.dest_abuse_score || 0), false) };
 }
 
-// 🛡️ ระดับ Threat Intel ของทั้ง Ticket (IP + URL) สำหรับตัวกรอง IP / URL Intel ได้ค่าเดียวต่อ Ticket เรียงจากร้ายสุด:
+// 🛡️ ระดับ Threat Intel ของทั้ง Ticket (IP + URL + hash ไฟล์) สำหรับตัวกรอง IP / URL / Hash Intel ได้ค่าเดียวต่อ Ticket เรียงจากร้ายสุด:
 // malicious > suspicious > not_checked (มีของให้ตรวจแต่ตรวจไม่สำเร็จ/ไม่ครบ ผล 0 ไม่ได้แปลว่าปลอดภัย) > clean > none (ไม่มี IP สาธารณะ/URL)
 // URL: is_malicious (VT malicious >= 2 หรือ malicious+suspicious >= 3 เกณฑ์เดียวกับ backend ที่ติดธง) = malicious, VT เจอน้อยกว่านั้น = suspicious
 function intelLevelOf(item) {
@@ -252,6 +252,10 @@ function intelLevelOf(item) {
     let urls = [];
     try { urls = JSON.parse(item.url_intel_details || '[]'); } catch (e) { urls = []; }
     if (!Array.isArray(urls)) urls = [];
+    // hash ไฟล์ (hash_intel_details) ใช้เกณฑ์เดียวกับ URL จึงรวมเป็นรายการเดียวกัน
+    let hashes = [];
+    try { hashes = JSON.parse(item.hash_intel_details || '[]'); } catch (e) { hashes = []; }
+    if (Array.isArray(hashes)) urls = urls.concat(hashes);
     const urlMal = urls.some(d => d.status === 'ok' && (d.is_malicious || Number(d.vt_malicious || 0) >= 2
         || Number(d.vt_malicious || 0) + Number(d.vt_suspicious || 0) >= 3));
     const urlSus = urls.some(d => d.status === 'ok' && Number(d.vt_malicious || 0) + Number(d.vt_suspicious || 0) >= 1);
@@ -359,7 +363,7 @@ function histActiveFilterList() {
     if (getSeverityView() === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked)
         list.push({ key: 'mismatch', label: 'เฉพาะที่ไม่ตรงกัน' });
     // ตัวกรองแบบเลือกได้หลายค่า: ป้ายแสดงทุกค่าที่เลือก
-    [['statusSelectFilter', 'Status'], ['intelSelectFilter', 'IP / URL Intel']].forEach(([id, name]) => {
+    [['statusSelectFilter', 'Status'], ['intelSelectFilter', 'IP / URL / Hash Intel']].forEach(([id, name]) => {
         const sel = document.getElementById(id);
         const picked = sel ? [...sel.options].filter(o => o.selected && o.value !== 'ALL').map(o => o.textContent) : [];
         if (picked.length) list.push({ key: id, label: `${name}: ${picked.join(', ')}` });
