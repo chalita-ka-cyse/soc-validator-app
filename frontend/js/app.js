@@ -31,20 +31,33 @@ async function processValidation() {
 
         // 1. กรณีมีการเลือกไฟล์ (PDF, PNG, JPG, TXT)
         if (hasFile && (window.currentTab === 'file' || !hasText)) {
-            const formData = new FormData();
-            formData.append('file', window.selectedFile);
-            
-            // 🎯 แนบ Incident ID ที่พิมพ์ในช่อง (ถ้ามี)
-            if (customIncId && customIncId !== '') {
-                formData.append('manual_incident_id', customIncId);
-            }
-            if (vendorNotify) formData.append('vendor_notify', vendorNotify);
+            // PDF มีรหัสผ่าน: เซิร์ฟเวอร์ตอบ 400 + header X-Pdf-Password (required / wrong) -> เด้งหน้าต่างถามรหัสแล้วส่งใหม่
+            // รหัสเก็บในตัวแปรของรอบนี้เท่านั้น ไม่จำไว้ใช้รอบหน้า
+            let pdfPassword = '';
+            while (true) {
+                const formData = new FormData();
+                formData.append('file', window.selectedFile);
+                // 🎯 แนบ Incident ID ที่พิมพ์ในช่อง (ถ้ามี)
+                if (customIncId && customIncId !== '') {
+                    formData.append('manual_incident_id', customIncId);
+                }
+                if (vendorNotify) formData.append('vendor_notify', vendorNotify);
+                if (pdfPassword) formData.append('pdf_password', pdfPassword);
 
-            response = await fetch(`${CONFIG.API_BASE_URL}/upload-file`, {
-                method: 'POST',
-                body: formData
-            });
-        } 
+                response = await fetch(`${CONFIG.API_BASE_URL}/upload-file`, {
+                    method: 'POST',
+                    body: formData
+                });
+                const pwState = response.status === 400 ? response.headers.get('X-Pdf-Password') : null;
+                if (!pwState) break;
+                pdfPassword = await askPdfPassword(window.selectedFile.name, pwState === 'wrong');
+                if (!pdfPassword) {   // กด Cancel: กลับหน้าว่าง ไม่แจ้ง error
+                    document.getElementById('loadingState')?.classList.add('hidden');
+                    document.getElementById('emptyState')?.classList.remove('hidden');
+                    return;
+                }
+            }
+        }
         // 2. กรณีเป็นการวาง Raw Log ใน Textarea
         else {
             response = await fetch(`${CONFIG.API_BASE_URL}/parse-and-validate`, {
@@ -78,6 +91,29 @@ async function processValidation() {
         document.getElementById('loadingState')?.classList.add('hidden');
         document.getElementById('emptyState')?.classList.remove('hidden');
     }
+}
+
+// หน้าต่างถามรหัสผ่าน PDF (pdfPwModal) คืนค่าเป็น Promise: รหัสที่พิมพ์ หรือ null ถ้ากด Cancel
+let pdfPwResolve = null;
+function askPdfPassword(fileName, wrong) {
+    const modal = document.getElementById('pdfPwModal');
+    const input = document.getElementById('pdfPwInput');
+    if (!modal || !input) return Promise.resolve(null);
+    document.getElementById('pdfPwFile').textContent = fileName || '';
+    document.getElementById('pdfPwError').textContent = wrong ? 'รหัสผ่านไม่ถูกต้อง ลองใหม่อีกครั้ง' : '';
+    input.value = '';
+    modal.classList.remove('hidden');
+    setTimeout(() => input.focus(), 0);
+    return new Promise(resolve => { pdfPwResolve = resolve; });
+}
+
+function closePdfPassword(value) {
+    document.getElementById('pdfPwModal')?.classList.add('hidden');
+    const input = document.getElementById('pdfPwInput');
+    if (input) input.value = '';
+    const resolve = pdfPwResolve;
+    pdfPwResolve = null;
+    if (resolve) resolve(value ? value : null);
 }
 
 // ปุ่ม Clear: ใช้ resetAllInputs() (ui.js) ล้างครบทุกอย่าง ทั้งช่อง Incident ID / ข้อความ / ไฟล์ที่เลือก (selectedFile)

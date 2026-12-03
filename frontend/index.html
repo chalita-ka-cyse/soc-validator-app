@@ -1202,6 +1202,30 @@
         </div>
     </div>
 
+    <!-- MODAL ถามรหัสผ่าน PDF ตอนอัปโหลดไฟล์เดียวใน Tab 1 (app.js askPdfPassword) -->
+    <div id="pdfPwModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> PDF มีรหัสผ่าน</h3>
+                <button onclick="closePdfPassword(null)" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
+            </div>
+            <div id="pdfPwFile" class="text-xs font-mono text-slate-400 break-all"></div>
+            <div>
+                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่าน PDF (ระบบไม่บันทึกรหัสนี้):</label>
+                <input type="password" id="pdfPwInput" autocomplete="off" onkeydown="if (event.key === 'Enter') closePdfPassword(this.value); if (event.key === 'Escape') closePdfPassword(null)"
+                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+            </div>
+            <div id="pdfPwError" class="text-xs font-mono text-red-400"></div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closePdfPassword(null)"
+                    class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
+                <button onclick="closePdfPassword(document.getElementById('pdfPwInput').value)"
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">วิเคราะห์ต่อ</button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL เปลี่ยนรหัสผ่าน (z สูงกว่าหน้าล็อกอิน เพราะบัญชีที่ถูกบังคับเปลี่ยนรหัสต้องเห็นหน้าต่างนี้) -->
     <div id="changePwModal"
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[120] flex items-center justify-center p-4">

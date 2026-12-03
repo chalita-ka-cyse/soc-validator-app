@@ -871,7 +871,33 @@ def main():
     up_enc = client.post("/api/v1/upload-file", files={"file": ("locked.pdf", b"%SMOKE-ENCRYPTED", "application/pdf")})
     check("upload-file: PDF มีรหัสผ่าน -> 400 + ข้อความไทยที่เป็น JSON (ไม่ใช่ 500)",
           up_enc.status_code == 400 and "รหัสผ่าน" in (up_enc.json().get("detail") or ""), f"{up_enc.status_code} {up_enc.text[:80]}")
-    up_bad = client.post("/api/v1/upload-file", files={"file": ("broken.pdf", b"%SMOKE-BROKEN", "application/pdf")})
+    # PDF มีรหัสผ่าน (ไฟล์เดียว): header บอกหน้าเว็บให้ถามรหัส, รหัสผิด = wrong, รหัสถูก = ปลดในหน่วยความจำแล้ววิเคราะห์ต่อ
+    try:
+        import fitz as _fz
+        _d = _fz.open()
+        _d.new_page().insert_text((72, 72), "Incident ID: DTGO-INC-900650")
+        _enc_pdf = _d.tobytes(encryption=_fz.PDF_ENCRYPT_AES_256, user_pw="smoke-pw-1", owner_pw="smoke-owner")
+        _up_wrong = client.post("/api/v1/upload-file", data={"pdf_password": "nope"},
+                                files={"file": ("locked.pdf", _enc_pdf, "application/pdf")})
+        _up_right = client.post("/api/v1/upload-file", data={"pdf_password": "smoke-pw-1", "manual_incident_id": "DTGO-INC-900650"},
+                                files={"file": ("locked.pdf", _enc_pdf, "application/pdf")})
+        _pw_ok = (up_enc.headers.get("X-Pdf-Password") == "required"
+                  and _up_wrong.status_code == 400 and _up_wrong.headers.get("X-Pdf-Password") == "wrong"
+                  and "ไม่ถูกต้อง" in (_up_wrong.json().get("detail") or "")
+                  and _up_right.status_code == 200 and "smoke-pw-1" not in _up_right.text)
+        _pw_info = f"{up_enc.headers.get('X-Pdf-Password')} {_up_wrong.status_code} {_up_right.status_code}"
+    except ImportError:
+        _pw_ok, _pw_info = up_enc.headers.get("X-Pdf-Password") == "required", "ไม่มี PyMuPDF ข้ามส่วนรหัสถูก/ผิด"
+    check("upload-file: PDF มีรหัสผ่าน -> header X-Pdf-Password=required, ใส่รหัสผิด = 400 wrong, รหัสถูก = ปลดรหัสแล้ววิเคราะห์ได้ (ไม่ส่งรหัสกลับ)",
+          _pw_ok, _pw_info)
+    with open(os.path.join(BASE, "frontend", "js", "app.js"), encoding="utf-8") as _f:
+        _app_js = _f.read()
+    with open(os.path.join(BASE, "frontend", "index.html"), encoding="utf-8") as _f:
+        _idx_html = _f.read()
+    check("Tab 1: อัปโหลด PDF มีรหัสผ่านเด้งหน้าต่างถามรหัส (pdfPwModal + askPdfPassword อ่าน X-Pdf-Password ส่ง pdf_password)",
+          'id="pdfPwModal"' in _idx_html and 'id="pdfPwInput"' in _idx_html and 'type="password" id="pdfPwInput"' in _idx_html
+          and all(k in _app_js for k in ("askPdfPassword", "X-Pdf-Password", "pdf_password", "closePdfPassword")))
+    up_bad =client.post("/api/v1/upload-file", files={"file": ("broken.pdf", b"%SMOKE-BROKEN", "application/pdf")})
     check("upload-file: อ่านไฟล์ล้มแบบไม่คาดคิด -> 500 แต่ตอบเป็น JSON มี detail 'อ่านไฟล์ไม่สำเร็จ'",
           up_bad.status_code == 500 and "อ่านไฟล์ไม่สำเร็จ" in (up_bad.json().get("detail") or ""), f"{up_bad.status_code} {up_bad.text[:80]}")
     bad_types = {n: client.post("/api/v1/upload-file", files={"file": (n, b"x", "application/octet-stream")}).status_code

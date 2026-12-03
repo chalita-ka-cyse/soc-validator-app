@@ -20,7 +20,7 @@ from backend import ip_check as ip_check_service
 from backend import export_xlsx
 from backend import policy_info
 from backend import system_status
-from backend.ocr_service import extract_text_from_file, FileRejectedError
+from backend.ocr_service import extract_text_from_file, FileRejectedError, PdfPasswordError
 from backend.log_parser import process_log_analysis, analyze_raw_evidence
 from backend import excel_evidence
 from backend import vendor_sla
@@ -183,6 +183,7 @@ ALLOWED_UPLOAD_EXTS = {"pdf", "png", "jpg", "jpeg", "json", "txt"}  # ชนิ�
 @app.post("/api/v1/upload-file")
 async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional[str] = Form(None),
                       vendor_notify: Optional[str] = Form(None),
+                      pdf_password: Optional[str] = Form(None),
                       user: dict = Depends(auth.require("analyze"))):
     _t0 = time.perf_counter()
     # รับเฉพาะชนิดไฟล์ที่ระบบอ่านได้ (ขนาดจำกัดที่ด่าน middleware: MAX_UPLOAD_MB) ตรวจจากนามสกุล; เนื้อไฟล์จริงตรวจต่อใน ocr_service.check_file_signature
@@ -195,10 +196,20 @@ async def upload_file(file: UploadFile = File(...), manual_incident_id: Optional
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     contents = await file.read()
+    # PDF มีรหัสผ่าน: หน้าเว็บเด้งหน้าต่างถามรหัส แล้วส่งมาใน pdf_password ปลดรหัสในหน่วยความจำ (ไม่บันทึกรหัส/ไฟล์ที่ปลดแล้ว ไม่จดใน audit)
+    # header X-Pdf-Password บอกหน้าเว็บว่าต้องถามรหัส (required) หรือรหัสผิด (wrong)
+    if ext == "pdf" and pdf_password:
+        try:
+            contents = bulk_import._decrypt(contents, fname, pdf_password[:200])
+        except bulk_import.BulkImportError as e:
+            raise HTTPException(status_code=400, detail=str(e), headers={"X-Pdf-Password": "wrong"})
+        except Exception:
+            raise _server_error("อ่านไฟล์ไม่สำเร็จ")
     try:
         extracted_text = await extract_text_from_file(contents, file.filename)
     except FileRejectedError as e:   # PDF มีรหัสผ่าน / หน้าเกิน: ข้อความไทยที่ตั้งใจบอกผู้ใช้
-        raise HTTPException(status_code=400, detail=str(e))
+        headers = {"X-Pdf-Password": "required"} if isinstance(e, PdfPasswordError) else None
+        raise HTTPException(status_code=400, detail=str(e), headers=headers)
     except Exception:
         raise _server_error("อ่านไฟล์ไม่สำเร็จ")
     print(f"[timing] {file.filename}: อ่านไฟล์/OCR {time.perf_counter() - _t0:.1f}s")
