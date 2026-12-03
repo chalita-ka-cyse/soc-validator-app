@@ -100,9 +100,9 @@ const CASE_EDIT_FIELDS = [
     { key: 'policy_name', label: 'ชื่อเหตุการณ์ (Policy)', type: 'text', wide: true },
     { key: 'vendor_severity', label: 'Vendor Severity', type: 'severity' },
     { key: 'event_timestamp', label: 'Detected Time', type: 'datetime' },
+    { key: 'log_source', label: 'Log Source', type: 'text' },
     { key: 'hostname', label: 'Hostname', type: 'text' },
     { key: 'account_name', label: 'Username', type: 'text' },
-    { key: 'log_source', label: 'Log Source', type: 'text' },
     { key: 'source_address', label: 'Source IP', type: 'text' },
     { key: 'destination_address', label: 'Destination IP', type: 'text' },
     // เวลาแจ้งของ vendor (นาที) แก้เป็นข้อความ "3 นาที" ได้ ตอนดูแสดงในบรรทัด "Vendor แจ้งเตือน" (vendorNotifyHtml) ไม่ซ้ำในกลุ่มนี้
@@ -189,7 +189,8 @@ function renderCaseDetail(editing, msg) {
     const msgHtml = `<span id="caseDetailMsg" class="text-xs font-mono text-emerald-400">${escapeHtml(msg || '')}</span>`;
 
     if (editing) {
-        const fields = CASE_EDIT_FIELDS.map(f => {
+        const box = {};   // กล่องกรอกแยกตาม key แล้ววางตามผังเดียวกับหน้าดู (detailGrid) ด้านล่าง
+        CASE_EDIT_FIELDS.forEach(f => {
             const cur = item[f.key] ?? '';
             let input;
             if (f.type === 'severity') {
@@ -204,8 +205,15 @@ function renderCaseDetail(editing, msg) {
             }
             const was = (edited.includes(f.key) && f.key in original)
                 ? `<div class="text-[11px] text-slate-500 mt-1">${f.type === 'duration' ? 'ค่าเดิม' : 'ค่าเดิมจาก PDF'}: ${escapeHtml(f.type === 'datetime' ? formatDateTime(original[f.key]) : (f.type === 'duration' ? (caseEditValue(f, original[f.key]) || '—') : (original[f.key] || '—')))}</div>` : '';
-            return `<div class="${f.wide ? 'md:col-span-2' : ''}"><label class="block text-xs font-mono text-slate-300 mb-1">${f.label}</label>${input}${was}</div>`;
-        }).join('');
+            const label = f.key === 'policy_name' ? 'Alert Name (Policy)' : f.key === 'vendor_notify_minutes' ? 'SLA Response (ระยะเวลาตรวจพบ ถึง ส่งเมล)' : f.label;
+            box[f.key] = `<div class="${f.key === 'policy_name' ? 'md:col-span-2' : ''} min-w-0"><label class="block text-xs font-mono text-slate-300 mb-1">${label}</label>${input}${was}</div>`;
+        });
+        // ช่องที่แก้ตรงนี้ไม่ได้ (Ticket ID / Action / Verdict) แสดงเป็นกล่องอ่านอย่างเดียว ให้ผังตรงกับหน้าดู
+        const roBox = (label, valueHtml) => `<div class="min-w-0"><label class="block text-xs font-mono text-slate-300 mb-1">${label}</label><div class="${inputCls} text-slate-400">${valueHtml}</div></div>`;
+        const blank = '<div class="hidden md:block"></div>';
+        // ช่องที่วางในผังแล้ว ช่องใหม่ที่เพิ่มใน CASE_EDIT_FIELDS ภายหลังแต่ยังไม่ได้วาง จะต่อท้ายให้เอง (กันช่องหาย)
+        const EDIT_LAYOUT_KEYS = ['policy_name', 'event_timestamp', 'log_source', 'hostname', 'account_name', 'vendor_severity', 'source_address', 'destination_address', 'vendor_notify_minutes'];
+        const editVerdict = item.override_verdict || item.verdict || '—';
         // Internal Severity คำนวณตามระเบียบ แก้ตรงๆ ไม่ได้ ต้องเปลี่ยนผ่าน Override (ยืนยัน Verdict + ผลกระทบต่อบริการ)
         const sevBox = `<div><label class="block text-xs font-mono text-slate-300 mb-1">Internal Severity (คำนวณตามระเบียบ)</label>
             <div class="flex items-center gap-2"><div class="${inputCls} flex-1">${escapeHtml(item.internal_severity || '—')}</div>
@@ -216,7 +224,15 @@ function renderCaseDetail(editing, msg) {
                 ตรวจแล้ว ปลดธง "รอตรวจสอบ" ของ Ticket นี้<br><span class="text-slate-500">(เหตุผลที่ติดธง: ${escapeHtml(item.review_reasons || '—')})</span></label>` : '';
         body.innerHTML = `
             <div class="text-[11px] font-mono text-slate-500 mb-3">บันทึกแล้วจะทับค่าเดิม Internal Severity จะคำนวณใหม่อัตโนมัติ ฟิลด์ที่แก้จะไม่ถูกทับเมื่อนำเข้า PDF ซ้ำ</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${fields}${sevBox}</div>${reviewBox}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                ${roBox('Ticket ID', `<span class="font-mono">${escapeHtml(item.incident_id || '—')}</span>`)}${box.policy_name}
+                ${box.event_timestamp}${box.log_source}${roBox('Action', escapeHtml(item.first_action || '—'))}
+                ${box.hostname}${box.account_name}${blank}
+                ${sevBox}${box.vendor_severity}${roBox('Verdict (สุดท้าย)', escapeHtml(editVerdict))}
+                ${box.source_address}${box.destination_address}${blank}
+                ${box.vendor_notify_minutes}
+                ${CASE_EDIT_FIELDS.filter(f => !EDIT_LAYOUT_KEYS.includes(f.key)).map(f => box[f.key]).join('')}
+            </div>${reviewBox}
             <div class="flex items-center gap-2 mt-4">
                 <button onclick="saveCaseDetail()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
                 <button onclick="renderCaseDetail(false)" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ยกเลิก</button>
@@ -225,20 +241,31 @@ function renderCaseDetail(editing, msg) {
         return;
     }
 
-    const row = (label, valueHtml, wide) => `<div class="${wide ? 'md:col-span-2' : ''}"><div class="text-[11px] font-mono text-slate-500">${label}</div><div class="text-sm text-slate-200 break-words">${valueHtml}</div></div>`;
+    // ผังหน้าดู Ticket (เจ้าของกำหนด 3 ธ.ค. 2026): 3 คอลัมน์ IP / Hash / URL แถวละ 1 รายการ + วงกลมคะแนน (แทนส่วน Threat Intelligence เดิมที่ซ้ำกับช่อง IP)
+    // ค่าแต่ละช่องอยู่ในกรอบ + ปุ่ม copy (เจ้าของสั่ง 3 ธ.ค. 2026) mode: (ไม่ระบุ) = กรอบ + copy / 'box' = กรอบอย่างเดียว / 'plain' = ไม่มีกรอบ
+    // ปุ่ม copy อ่านข้อความจากกรอบตอนกด (copyCaseValue) ไม่ฝังข้อความจาก log ใน onclick; ค่าว่าง/"—" ปุ่มกดไม่ได้
+    const row = (label, valueHtml, span, mode) => {
+        const spanCls = span === 3 ? 'md:col-span-3' : span === 2 ? 'md:col-span-2' : '';
+        const head = `<div class="text-[11px] font-mono text-slate-500 mb-1">${label}</div>`;
+        if (mode === 'plain') return `<div class="${spanCls} min-w-0">${head}<div class="text-sm text-slate-200 break-words">${valueHtml}</div></div>`;
+        const plain = String(valueHtml).replace(/<[^>]*>/g, '').trim();
+        const empty = !plain || plain.startsWith('—') || plain === '-';
+        const btn = mode === 'box' ? '' : empty
+            ? '<button type="button" disabled class="shrink-0 text-slate-500 opacity-40 cursor-not-allowed" title="ไม่มีข้อมูลให้ copy"><i class="ic ic-copy"></i></button>'
+            : '<button type="button" onclick="copyCaseValue(this)" class="shrink-0 text-slate-400 hover:text-sky-300" title="Copy"><i class="ic ic-copy"></i></button>';
+        return `<div class="${spanCls} min-w-0">${head}<div class="flex items-start gap-2 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2">
+            <div data-copy-text class="flex-1 min-w-0 text-sm text-slate-200 break-words">${valueHtml}</div>${btn}</div></div>`;
+    };
     const tag = key => edited.includes(key) ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">แก้ไขแล้ว</span>' : '';
-    const IP_LIST_FIELDS = ['source_address', 'destination_address'];   // DB เก็บหลาย IP คั่นด้วย comma แสดง 1 IP ต่อ 1 บรรทัด
-    const fieldRows = CASE_EDIT_FIELDS.filter(f => f.type !== 'duration').map(f => {
-        const v = f.type === 'datetime' ? formatDateTime(item[f.key] || '') : (item[f.key] || '');
-        const html = IP_LIST_FIELDS.includes(f.key) && v
-            ? String(v).split(',').map(s => s.trim()).filter(Boolean).map(escapeHtml).join('<br>')
-            : escapeHtml(v || '—');
-        return row(f.label + tag(f.key), html || '—', f.wide);
-    }).join('');
+    const fieldRow = (key, span, label) => {
+        const f = CASE_EDIT_FIELDS.find(x => x.key === key) || { label: key };
+        const v = f.type === 'datetime' ? formatDateTime(item[key] || '') : (item[key] || '');
+        return row((label || f.label) + tag(key), escapeHtml(v || '—'), span);
+    };
     const finalVerdict = item.override_verdict || item.verdict || '—';
+    const verdictCls = /true/i.test(finalVerdict) ? 'text-red-400' : /false/i.test(finalVerdict) ? 'text-emerald-400' : 'text-slate-200';
     const reviewHtml = item.needs_review
         ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3"><i class="ic ic-warn"></i> รอตรวจสอบ: ${escapeHtml(item.review_reasons || '—')}</div>` : '';
-    // Threat Intel: DB เก็บค่าสูงสุดของทุก IP สาธารณะที่ตรวจ (ไม่ได้แยกรายตัว) ถ้าไม่ได้ตรวจสำเร็จ ค่า 0 ไม่ได้แปลว่าสะอาด
     const INTEL_STATUS_TH = {
         ok: 'ตรวจสำเร็จ',
         partial: 'ตรวจสำเร็จบางส่วน (ค่าอาจต่ำกว่าความจริง)',
@@ -246,114 +273,178 @@ function renderCaseDetail(editing, msg) {
         no_public_ip: 'ไม่มี IP สาธารณะให้ตรวจ'
     };
     const intelChecked = ['ok', 'partial'].includes(item.intel_status);
-    const abuse = Number(item.src_abuse_score || 0);
-    const abuseCls = abuse >= 75 ? 'text-red-400' : abuse >= 25 ? 'text-amber-400' : 'text-emerald-400';
-    const vtMal = Number(item.vt_malicious_count || 0);
-    const vtTotal = Number(item.vt_total_engines || 0);
-    const vtCls = vtMal >= 5 ? 'text-red-400' : vtMal >= 1 ? 'text-amber-400' : 'text-emerald-400';
-    const country = item.src_country && !['N/A', 'Unknown'].includes(item.src_country) ? ` · ${escapeHtml(item.src_country)}` : '';
-    // Ticket ที่วิเคราะห์หลังมีฟีเจอร์นี้เก็บผลแยกทีละ IP (ip_intel_details) แสดง 1 IP ต่อ 1 บรรทัด; Ticket เก่าแสดงค่าสูงสุดแบบเดิม
+
+    // วงกลมคะแนน 4 สี (เจ้าของเลือก 3 ธ.ค. 2026): AbuseIPDB 0 เขียว / 1-24 เหลือง / 25-74 ส้ม / 75+ แดง (ตรงกับ INTEL_TP_ABUSE_SCORE)
+    // VirusTotal (จำนวน engine ที่ตรวจพบ) 0 เขียว / 1-2 เหลือง / 3-4 ส้ม / 5+ แดง; เทา = IP ภายใน / ไม่มีผลตรวจ
+    const scoreCls = (kind, v) => kind === 'abuse'
+        ? (v >= 75 ? 'text-red-400' : v >= 25 ? 'text-orange-400' : v >= 1 ? 'text-yellow-400' : 'text-emerald-400')
+        : (v >= 5 ? 'text-red-400' : v >= 3 ? 'text-orange-400' : v >= 1 ? 'text-yellow-400' : 'text-emerald-400');
+    const RING_C = 2 * Math.PI * 22;
+    const ring = (name, centerHtml, frac, cls, title) => {
+        const arc = frac > 0
+            ? `<circle cx="28" cy="28" r="22" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(Math.min(frac, 1) * RING_C).toFixed(1)} ${RING_C.toFixed(1)}" transform="rotate(-90 28 28)"/>` : '';
+        return `<div class="flex flex-col items-center gap-1 ${cls}" title="${escapeHtml(title || '')}">
+            <div class="relative w-14 h-14"><svg viewBox="0 0 56 56" class="w-14 h-14"><circle cx="28" cy="28" r="22" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="5"/>${arc}</svg>
+            <div class="absolute inset-0 flex items-center justify-center text-xs font-bold font-mono">${centerHtml}</div></div>
+            <div class="text-[11px] font-mono text-slate-400">${name}</div></div>`;
+    };
+    const grayRing = (name, why) => ring(name, '—', 0, 'text-slate-500', why);
+    const abuseRing = a => ring('AbuseIPDB', `${a}%`, a / 100, scoreCls('abuse', a), `AbuseIPDB Abuse Confidence Score ${a}%`);
+    // ส่วนโค้งของ VirusTotal = สัดส่วน engine ที่ตรวจพบ (อย่างน้อย 4% ให้มองเห็นเมื่อพบ 1 ตัวขึ้นไป) สีตัดสินจากจำนวน
+    const vtRing = (m, t) => ring('VirusTotal', `${m}<span class="text-[11px] font-normal text-slate-400">/${t}</span>`,
+        m > 0 ? Math.max(t > 0 ? m / t : 1, 0.04) : 0, scoreCls('vt', m), `VirusTotal: engine ที่ตรวจพบ malicious ${m} จาก ${t}`);
+    const ringsCell = rings => `<div class="min-w-0"><div class="text-[11px] font-mono text-slate-500 mb-1">Score</div><div class="flex items-start gap-4">${rings.join('')}</div></div>`;
+    const note = (txt, cls) => ` <span class="${cls || 'text-slate-500'} text-xs">${txt}</span>`;
+    const intelRow = (label, mainHtml, midLabel, midHtml, rings) => row(label, mainHtml) + row(midLabel, midHtml) + ringsCell(rings);
+
+    // IP: Ticket ที่วิเคราะห์หลัง 4 พ.ย. 2026 มีผลแยกทีละ IP (ip_intel_details); Ticket เก่ามีแค่ค่าสูงสุดรวม ใช้ได้เฉพาะเมื่อมี IP สาธารณะตัวเดียว
     let ipIntel = [];
     try { ipIntel = JSON.parse(item.ip_intel_details || '[]'); } catch (e) { ipIntel = []; }
     if (!Array.isArray(ipIntel)) ipIntel = [];
-    const ipIntelLine = d => {
-        const ip = `<span class="font-mono text-slate-200">${escapeHtml(d.ip || '')}</span>`;
-        if (d.type !== 'public') return `<div>${ip} <span class="text-slate-500">· IP ภายใน ไม่ตรวจ Threat Intel</span></div>`;
-        const a = Number(d.abuse_score || 0), m = Number(d.vt_malicious || 0), t = Number(d.vt_total || 0);
-        const aCls = a >= 75 ? 'text-red-400' : a >= 25 ? 'text-amber-400' : 'text-emerald-400';
-        const mCls = m >= 5 ? 'text-red-400' : m >= 1 ? 'text-amber-400' : 'text-emerald-400';
-        const c = d.country && !['N/A', 'Unknown', 'Unknown Country'].includes(d.country) ? ` · ${escapeHtml(d.country)}` : '';
-        const st = d.status === 'partial' ? ' <span class="text-amber-400">[ตรวจได้บางส่วน]</span>'
-            : d.status === 'unavailable' ? ' <span class="text-amber-400">[ตรวจไม่สำเร็จ ผล 0 ไม่ได้แปลว่าสะอาด]</span>' : '';
-        return `<div>${ip}${c} · AbuseIPDB <span class="${aCls} font-bold">${a}%</span> · VirusTotal <span class="${mCls} font-bold">${m}</span> / ${t}${st}</div>`;
+    const ipMap = {};
+    ipIntel.forEach(d => { if (d && d.ip) ipMap[String(d.ip).trim()] = d; });
+    const isPrivateIp = ip => /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) || /^(::1$|f[cd]|fe80:)/i.test(ip);
+    const splitList = v => String(v || '').split(',').map(s => s.trim()).filter(s => s && !['N/A', '—', '-', 'UNKNOWN', 'NONE'].includes(s.toUpperCase()));
+    const publicIps = [...new Set([...splitList(item.source_address), ...splitList(item.destination_address)])].filter(ip => !isPrivateIp(ip));
+    const legacyOne = !ipIntel.length && intelChecked && publicIps.length === 1;
+    const validCountry = c => c && !['N/A', 'Unknown', 'Unknown Country'].includes(c);
+    const usedIps = new Set();
+    const ipRow = (label, ip) => {
+        usedIps.add(ip);
+        const d = ipMap[ip];
+        const ipHtml = `<span class="font-mono">${escapeHtml(ip)}</span>`;
+        if ((d && d.type !== 'public') || (!d && isPrivateIp(ip)))
+            // IP ภายในไม่ได้ตรวจ Threat Intel: ช่อง Score แสดง "—" ไม่วาดวงกลม (เจ้าของสั่ง 3 ธ.ค. 2026)
+            return row(label, ipHtml) + row('Country', '<span class="text-slate-400">Internal IP</span>')
+                + row('Score', '<span class="text-slate-500" title="IP ภายใน ไม่ตรวจ Threat Intel">—</span>', undefined, 'plain');
+        if (d) {
+            const country = validCountry(d.country) ? escapeHtml(d.country) : '—';
+            if (d.status === 'unavailable')
+                return intelRow(label, ipHtml, 'Country', country + note('ตรวจไม่สำเร็จ (ผล 0 ไม่ได้แปลว่าสะอาด)', 'text-amber-400'),
+                    [grayRing('AbuseIPDB', 'ตรวจไม่สำเร็จ'), grayRing('VirusTotal', 'ตรวจไม่สำเร็จ')]);
+            return intelRow(label, ipHtml, 'Country', country + (d.status === 'partial' ? note('[ตรวจได้บางส่วน]', 'text-amber-400') : ''),
+                [abuseRing(Number(d.abuse_score || 0)), vtRing(Number(d.vt_malicious || 0), Number(d.vt_total || 0))]);
+        }
+        if (legacyOne) {
+            const vtT = Number(item.vt_total_engines || 0);
+            return intelRow(label, ipHtml, 'Country', validCountry(item.src_country) ? escapeHtml(item.src_country) : '—',
+                [abuseRing(Number(item.src_abuse_score || 0)), vtT > 0 ? vtRing(Number(item.vt_malicious_count || 0), vtT) : grayRing('VirusTotal', 'ไม่มีข้อมูล')]);
+        }
+        return intelRow(label, ipHtml, 'Country', '—' + note('ไม่มีผลตรวจ'),
+            [grayRing('AbuseIPDB', 'ไม่มีผลตรวจ'), grayRing('VirusTotal', 'ไม่มีผลตรวจ')]);
     };
-    const intelBody = ipIntel.length
-        ? `<div class="text-sm text-slate-300 space-y-1">${ipIntel.map(ipIntelLine).join('')}</div>`
-        : `<div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
-                ${row('AbuseIPDB (Abuse Confidence Score)', intelChecked
-                    ? `<span class="${abuseCls} font-bold">${abuse}%</span>${country}` : '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
-                ${row('VirusTotal (engine ที่ตรวจพบ malicious)', intelChecked && vtTotal > 0
-                    ? `<span class="${vtCls} font-bold">${vtMal}</span> / ${vtTotal} engines` : '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
-            </div>`;
-    // URL/โดเมนที่พบใน log ตรวจกับ VirusTotal (url_intel_details) Ticket ที่ไม่พบ URL หรือวิเคราะห์ก่อน 18 พ.ย. 2026 ไม่มีส่วนนี้
-    let urlIntel = [];
-    try { urlIntel = JSON.parse(item.url_intel_details || '[]'); } catch (e) { urlIntel = []; }
-    if (!Array.isArray(urlIntel)) urlIntel = [];
-    const urlIntelLine = d => {
-        const u = `<span class="font-mono text-slate-200 break-all">${escapeHtml(d.url || '')}</span>`;
-        if (d.status === 'unchecked') return `<div>${u} <span class="text-slate-500">· ไม่ได้ตรวจ (เกินจำนวนที่ตรวจต่อ Ticket)</span></div>`;
-        if (d.status === 'not_found') return `<div>${u} <span class="text-slate-500">· VirusTotal ยังไม่มีข้อมูล</span></div>`;
-        if (d.status !== 'ok') return `<div>${u} <span class="text-amber-400">· ตรวจไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)</span></div>`;
-        const m = Number(d.vt_malicious || 0), t = Number(d.vt_total || 0);
-        const mCls = m >= 5 ? 'text-red-400' : m >= 1 ? 'text-amber-400' : 'text-emerald-400';
-        const asDomain = d.checked_as === 'domain' && String(d.url || '').includes('://') ? ' <span class="text-slate-500">(ผลระดับโดเมน)</span>' : '';
-        return `<div>${u} · VirusTotal <span class="${mCls} font-bold">${m}</span> / ${t}${asDomain}</div>`;
+    const ipRowsFor = (label, key) => {
+        const ips = splitList(item[key]);
+        if (!ips.length) return row(label + tag(key), '—') + row('Country', '—') + row('Score', '—', undefined, 'plain');
+        return ips.map((ip, i) => ipRow(i ? label : label + tag(key), ip)).join('');
     };
-    const urlHtml = urlIntel.length
-        ? `<div class="text-[11px] font-mono text-slate-500 mt-4 mb-2">URL / โดเมน · ผล VirusTotal แยกทีละรายการ (ณ ตอนวิเคราะห์)</div>
-           <div class="text-sm text-slate-300 space-y-1">${urlIntel.map(urlIntelLine).join('')}</div>` : '';
-    // hash ไฟล์ที่พบใน log ตรวจกับ VirusTotal (hash_intel_details) Ticket ที่ไม่พบ hash หรือวิเคราะห์ก่อน 2 ธ.ค. 2026 ไม่มีส่วนนี้
+    const srcRows = ipRowsFor('Source IP', 'source_address');
+    const dstRows = ipRowsFor('Destination IP', 'destination_address');
+    // IP ที่ตรวจแล้วแต่ไม่อยู่ในช่อง Source/Destination (ระบบตรวจทุก IP สาธารณะใน log)
+    const extraIpRows = ipIntel.filter(d => d && d.ip && !usedIps.has(String(d.ip).trim()))
+        .map(d => ipRow('IP อื่นใน log', String(d.ip).trim())).join('');
+
+    // ผล VirusTotal ที่ไม่สำเร็จ: ข้อความใต้ชื่อ (ใช้ร่วมกันทั้ง Hash และ URL)
+    const vtFailNote = d => d.status === 'unchecked' ? note('ไม่ได้ตรวจ (เกินจำนวนที่ตรวจต่อ Ticket)')
+        : d.status === 'not_found' ? note('VirusTotal ยังไม่มีข้อมูล')
+        : note('ตรวจไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)', 'text-amber-400');
+    // Hash ไฟล์ (hash_intel_details) Ticket ที่ไม่พบ hash หรือวิเคราะห์ก่อน 2 ธ.ค. 2026 ไม่มีแถวนี้
     let hashIntel = [];
     try { hashIntel = JSON.parse(item.hash_intel_details || '[]'); } catch (e) { hashIntel = []; }
     if (!Array.isArray(hashIntel)) hashIntel = [];
-    const hashIntelLine = d => {
-        const h = `<span class="font-mono text-slate-200 break-all">${escapeHtml(d.hash || '')}</span>`
-            + (d.type ? ` <span class="text-slate-500">(${escapeHtml(d.type)})</span>` : '');
-        if (d.status === 'unchecked') return `<div>${h} <span class="text-slate-500">· ไม่ได้ตรวจ (เกินจำนวนที่ตรวจต่อ Ticket)</span></div>`;
-        if (d.status === 'not_found') return `<div>${h} <span class="text-slate-500">· VirusTotal ยังไม่มีข้อมูล</span></div>`;
-        if (d.status !== 'ok') return `<div>${h} <span class="text-amber-400">· ตรวจไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)</span></div>`;
-        const m = Number(d.vt_malicious || 0), t = Number(d.vt_total || 0);
-        const mCls = m >= 5 ? 'text-red-400' : m >= 1 ? 'text-amber-400' : 'text-emerald-400';
-        const name = d.name ? ` · <span class="text-slate-300 break-all">${escapeHtml(d.name)}</span>` : '';
-        return `<div>${h}${name} · VirusTotal <span class="${mCls} font-bold">${m}</span> / ${t}</div>`;
-    };
-    const hashHtml = hashIntel.length
-        ? `<div class="text-[11px] font-mono text-slate-500 mt-4 mb-2">Hash ไฟล์ · ผล VirusTotal แยกทีละรายการ (ณ ตอนวิเคราะห์)</div>
-           <div class="text-sm text-slate-300 space-y-1">${hashIntel.map(hashIntelLine).join('')}</div>` : '';
-    const intelHtml = `
-        <div class="border-t border-slate-800 mt-4 pt-4">
-            <div class="text-[11px] font-mono text-slate-500 mb-2">Threat Intelligence · ${escapeHtml(INTEL_STATUS_TH[item.intel_status] || 'ไม่ทราบสถานะ')}${ipIntel.length ? ' · ผลแยกทีละ IP (ณ ตอนวิเคราะห์)' : ''}</div>
-            ${intelBody}
-            ${urlHtml}
-            ${hashHtml}
+    const hashRows = hashIntel.map(d => {
+        const main = `<span class="font-mono break-all">${escapeHtml(d.hash || '')}</span>${d.type ? ` <span class="text-slate-500">(${escapeHtml(d.type)})</span>` : ''}`;
+        const name = d.name ? `<span class="break-all">${escapeHtml(d.name)}</span>` : '—';
+        return d.status === 'ok'
+            ? intelRow('Hash', main, 'File Name', name, [vtRing(Number(d.vt_malicious || 0), Number(d.vt_total || 0))])
+            : intelRow('Hash', main, 'File Name', name + vtFailNote(d), [grayRing('VirusTotal', 'ไม่มีผลตรวจ')]);
+    }).join('');
+    // URL/โดเมน (url_intel_details) Ticket ที่ไม่พบ URL หรือวิเคราะห์ก่อน 18 พ.ย. 2026 ไม่มีแถวนี้
+    let urlIntel = [];
+    try { urlIntel = JSON.parse(item.url_intel_details || '[]'); } catch (e) { urlIntel = []; }
+    if (!Array.isArray(urlIntel)) urlIntel = [];
+    const urlHost = u => { try { return new URL(u.includes('://') ? u : 'http://' + u).hostname; } catch (e) { return ''; } };
+    const urlRows = urlIntel.map(d => {
+        const u = String(d.url || '');
+        const main = `<span class="font-mono break-all">${escapeHtml(d.url || '')}</span>`;
+        const host = urlHost(u) ? `<span class="break-all">${escapeHtml(urlHost(u))}</span>` : '—';
+        const asDomain = d.checked_as === 'domain' && u.includes('://') ? note('(ผลระดับโดเมน)') : '';
+        return d.status === 'ok'
+            ? intelRow('URL', main, 'Domain', host + asDomain, [vtRing(Number(d.vt_malicious || 0), Number(d.vt_total || 0))])
+            : intelRow('URL', main, 'Domain', host + vtFailNote(d), [grayRing('VirusTotal', 'ไม่มีผลตรวจ')]);
+    }).join('');
+    const divider = label => `<div class="md:col-span-3 border-t border-slate-800 pt-3${label ? ' text-[11px] font-mono text-slate-500' : ''}">${label || ''}</div>`;
+    const detailGrid = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3 mt-3 items-start">
+            ${row('Ticket ID', `<span class="font-mono">${escapeHtml(item.incident_id || '—')}</span>`)}
+            ${fieldRow('policy_name', 2, 'Alert Name (Policy)')}
+            ${fieldRow('event_timestamp')}${fieldRow('log_source')}${row('Action', escapeHtml(item.first_action || '—'))}
+            ${fieldRow('hostname')}${fieldRow('account_name')}<div class="hidden md:block"></div>
+            ${row('Internal Severity (คำนวณตามระเบียบ)', escapeHtml(item.internal_severity || '—'))}
+            ${fieldRow('vendor_severity')}
+            ${row('Verdict (สุดท้าย)', `<span class="${verdictCls} font-bold">${escapeHtml(finalVerdict)}</span>` + (item.override_verdict ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">Analyst แก้</span>' : ''), undefined, 'box')}
+            ${divider(`Threat Intelligence · ${escapeHtml(INTEL_STATUS_TH[item.intel_status] || 'ไม่ทราบสถานะ')} · ผล ณ ตอนวิเคราะห์`)}
+            ${srcRows}${dstRows}${extraIpRows}${hashRows}${urlRows}
+            ${divider('')}
+            ${vendorNotifyHtml(item, row) || row('SLA Response', '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
+            ${row('MITRE', escapeHtml([item.mitre_tactic, item.mitre_technique].filter(Boolean).join(' · ') || '—'), 2)}
+            ${item.override_verdict ? row('เหตุผลที่ Analyst แก้ Verdict', escapeHtml([item.remark_category, item.remark_detail].filter(Boolean).join(' · ') || '—'), 3) : ''}
         </div>`;
     const editedInfo = item.edited_at
         ? `<div class="text-[11px] font-mono text-slate-500">แก้ไขล่าสุด ${escapeHtml(formatDateTime(item.edited_at))}</div>` : '';
     const evidence = caseRawEvidence(item);
     const analysis = item.risk_analysis
-        ? `<div><div class="text-[11px] font-mono text-slate-500 mb-1">บทวิเคราะห์ (AI)${evidence && evidence.ai_status === 'ok' ? ' · วิเคราะห์ร่วมกับ Raw Log ที่แนบภายหลัง' : ''}</div><div class="text-sm text-slate-300 whitespace-pre-wrap bg-slate-900/60 border border-slate-800 rounded-lg p-3">${escapeHtml(item.risk_analysis)}</div></div>` : '';
+        ? `<div><div class="text-[11px] font-mono text-slate-500 mb-1">Analysis (AI)${evidence && evidence.ai_status === 'ok' ? ' · วิเคราะห์ร่วมกับ Raw Log ที่แนบภายหลัง' : ''}</div><div class="flex items-start gap-2 bg-slate-900/60 border border-slate-800 rounded-lg p-3"><div data-copy-text class="flex-1 min-w-0 text-sm text-slate-300 whitespace-pre-wrap">${escapeHtml(item.risk_analysis)}</div><button type="button" onclick="copyCaseValue(this)" class="shrink-0 text-slate-400 hover:text-sky-300" title="Copy"><i class="ic ic-copy"></i></button></div></div>` : '';
     const evidenceHtml = caseRawEvidenceHtml(item, evidence);
 
     const recs = parseRecommendations(item.recommended_actions);
     // first_action ใน DB คือสถานะที่ vendor ทำ (Detected / Log Only / Allowed) แสดงเป็นช่อง "Action" ต่อจาก Destination IP (ไม่ใช่คำแนะนำ) ข้อแรกของลิสต์คือ (First Action) ที่ AI เขียน
     const recItems = recs.map(r => r.replace(/^\s*\(First Action\)\s*/i, '').trim()).filter(Boolean);
     const recsHtml = recItems.length
-        ? `<div class="mt-4"><div class="text-[11px] font-mono text-slate-500 mb-1">คำแนะนำ (สิ่งที่ควรทำ)</div>
-            <ol class="list-decimal list-inside space-y-1.5 text-sm text-slate-300 bg-slate-900/60 border border-slate-800 rounded-lg p-3">${recItems.map((r, i) => `<li>${i === 0 ? '<span class="text-sky-300 font-bold">ทำก่อน:</span> ' : ''}${escapeHtml(r)}</li>`).join('')}</ol></div>`
+        ? `<div class="mt-4"><div class="text-[11px] font-mono text-slate-500 mb-1">Recommendation</div>
+            <div class="flex items-start gap-2 bg-slate-900/60 border border-slate-800 rounded-lg p-3"><ol data-copy-text class="flex-1 min-w-0 list-decimal list-inside space-y-1.5 text-sm text-slate-300">${recItems.map((r, i) => `<li>${i === 0 ? '<span class="text-sky-300 font-bold">ทำก่อน:</span> ' : ''}${escapeHtml(r)}</li>`).join('')}</ol><button type="button" onclick="copyCaseValue(this)" class="shrink-0 text-slate-400 hover:text-sky-300" title="Copy"><i class="ic ic-copy"></i></button></div></div>`
         : '';
 
     body.innerHTML = `
         ${reviewHtml}
         ${caseStatusSectionHtml(item)}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 mt-3">${fieldRows}${row('Action', escapeHtml(item.first_action || '—'))}</div>
-        <div class="border-t border-slate-800 mt-4 pt-4 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
-            ${row('Internal Severity (คำนวณตามระเบียบ)', escapeHtml(item.internal_severity || '—'))}
-            ${row('Verdict (สุดท้าย)', escapeHtml(finalVerdict) + (item.override_verdict ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">Analyst แก้</span>' : ''))}
-            ${row('MITRE', escapeHtml([item.mitre_tactic, item.mitre_technique].filter(Boolean).join(' · ') || '—'))}
-            ${vendorNotifyHtml(item, row)}
-            ${item.override_verdict ? row('เหตุผลที่ Analyst แก้ Verdict', escapeHtml([item.remark_category, item.remark_detail].filter(Boolean).join(' · ') || '—'), true) : ''}
-        </div>
-        ${intelHtml}
+        ${detailGrid}
         <div class="mt-4">${analysis}</div>
         ${recsHtml}
         ${evidenceHtml}
-        <div class="flex flex-wrap items-center gap-3 mt-4">
+        <!-- แถบปุ่มติดขอบล่างของป๊อปอัป (เจ้าของเลือก 3 ธ.ค. 2026) เลื่อนอ่านตรงไหนก็กดได้ ไม่ต้องเลื่อนลงล่างสุด -->
+        <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-4 px-6 py-3 bg-[#0b0f19] border-t border-slate-800 flex flex-wrap items-center gap-3">
             <button onclick="renderCaseDetail(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-edit"></i> แก้ไขข้อมูล</button>
             <button onclick="openOverrideModal(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})" class="px-4 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono"><i class="ic ic-scale"></i> แก้ Verdict</button>
             <button id="caseEvidenceBtn" onclick="pickRawEvidence()" title="ใช้เมื่อค้น raw log ใน SIEM ไม่เจอแล้ว vendor ส่งมาเป็นไฟล์" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-file"></i> แนบ Raw Log (Excel/CSV)</button>
-            ${msgHtml}${editedInfo}
+            ${msgHtml}<span class="ml-auto">${editedInfo}</span>
         </div>`;
     onCaseStatusChange();   // แสดง/ซ่อนช่องเวลาตามสถานะปัจจุบัน
+}
+
+// ปุ่ม copy ในหน้ารายละเอียด Ticket: copy ข้อความในกรอบเดียวกัน (data-copy-text) รายการลำดับ (Recommendation) ใส่เลขข้อให้
+// clipboard API ใช้ได้เฉพาะ https/localhost ถ้าใช้ไม่ได้ (เปิดผ่าน http ชื่อเครื่อง) ใช้ textarea + execCommand แทน
+async function copyCaseValue(btn) {
+    const el = btn && btn.parentElement ? btn.parentElement.querySelector('[data-copy-text]') : null;
+    if (!el) return;
+    const items = el.tagName === 'OL' ? [...el.querySelectorAll('li')] : [];
+    const text = (items.length ? items.map((li, i) => `${i + 1}. ${li.innerText.trim()}`).join(String.fromCharCode(10)) : el.innerText).trim();
+    if (!text) return;
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        ta.remove();
+    }
+    const icon = btn.querySelector('i');
+    if (!icon) return;
+    icon.className = ok ? 'ic ic-check' : 'ic ic-x';
+    btn.title = ok ? 'Copy แล้ว' : 'Copy ไม่สำเร็จ';
+    btn.classList.add(ok ? 'text-emerald-400' : 'text-red-400');
+    setTimeout(() => { icon.className = 'ic ic-copy'; btn.title = 'Copy'; btn.classList.remove('text-emerald-400', 'text-red-400'); }, 1500);
 }
 
 // นาที -> ข้อความอ่านง่าย เช่น 3 นาที / 1 ชม. 30 นาที / 1 วัน 2 ชม.
@@ -407,7 +498,8 @@ function vendorNotifyHtml(item, row) {
     const sent = item.vendor_email_sent_at ? ` · ส่งเมลครั้งแรก ${escapeHtml(formatDateTime(item.vendor_email_sent_at))}` : '';
     const editedTag = String(item.edited_fields || '').split(',').includes('vendor_notify_minutes')
         ? ' <span class="text-[10px] text-amber-300 border border-amber-800/60 rounded px-1">แก้ไขแล้ว</span>' : '';
-    return row(`Vendor แจ้งเตือน (ตรวจพบ ถึง ส่งเมล) เทียบ SLA Response ของ vendor${editedTag}`, `${escapeHtml(took)} ${badge}${sent}`, true);
+    // หัวข้อสั้น "SLA Response" (เจ้าของสั่ง 3 ธ.ค. 2026) = ระยะเวลาที่ vendor ใช้ตั้งแต่ตรวจพบถึงส่งเมลแจ้ง เทียบ SLA Response ของ vendor
+    return row(`SLA Response${editedTag}`, `${escapeHtml(took)} ${badge}${sent}`);
 }
 
 // Raw Log ที่ vendor ส่งมาภายหลัง (DB เก็บเป็น JSON ในคอลัมน์ raw_evidence) ไม่มี/อ่านไม่ได้ = null

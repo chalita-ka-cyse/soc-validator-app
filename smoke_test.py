@@ -2045,8 +2045,18 @@ def main():
     check("Hash: รายงาน Tab 1 มีบรรทัด Hash ต่อจาก URL, หน้ารายละเอียด Ticket แสดง hash_intel_details ผ่าน escapeHtml, ธงเป็นความเสี่ยง, ตัวกรอง Intel นับ hash",
           "(data.url_display || 'N/A')" in _ui_js and "\nHash: ${String(data.hash_display" in _ui_js
           and "item.hash_intel_details" in _hc_js and "escapeHtml(d.hash" in _hc_js and "escapeHtml(d.name)" in _hc_js
-          and "${hashHtml}" in _hc_js and "'Threat Intel พบ hash'" in _hi_js
+          and "${hashRows}" in _hc_js and "'Threat Intel พบ hash'" in _hi_js
           and "item.hash_intel_details" in _hi_js.split("function intelLevelOf")[1][:900])
+    # ผังหน้าดู Ticket 3 คอลัมน์ (เจ้าของกำหนด 3 ธ.ค. 2026): แถว IP/Hash/URL + วงกลมคะแนน 4 สี เกณฑ์แดง AbuseIPDB ต้องตรง INTEL_TP_ABUSE_SCORE
+    _grid = _hc_js.split("const detailGrid")[1][:3000] if "const detailGrid" in _hc_js else ""
+    _order = [_grid.find(k) for k in ("'Ticket ID'", "'policy_name'", "'event_timestamp'", "'log_source'", "'Action'",
+                                      "'hostname'", "'account_name'", "Internal Severity", "'vendor_severity'", "Verdict (สุดท้าย)",
+                                      "${srcRows}${dstRows}${extraIpRows}${hashRows}${urlRows}", "vendorNotifyHtml(item", "'MITRE'")]
+    check("หน้าดู Ticket: ผัง 3 คอลัมน์เรียงตามที่เจ้าของกำหนด, วงกลมคะแนน AbuseIPDB แดงที่ >= 75 (ตรง INTEL_TP_ABUSE_SCORE), Verdict TP แดง/FP เขียว, ไม่มีส่วน Threat Intel ซ้ำ",
+          bool(_grid) and -1 not in _order and _order == sorted(_order)
+          and "v >= 75 ? 'text-red-400'" in _hc_js and int(_lp.INTEL_TP_ABUSE_SCORE) == 75
+          and "/true/i.test(finalVerdict) ? 'text-red-400'" in _hc_js and "${intelHtml}" not in _hc_js
+          and "md:grid-cols-3" in _grid and "xl:max-w-[min(70vw,1200px)]" in _idx_html)
 
     conn = db.get_connection()
     conn.execute("UPDATE vendor_incidents SET sla_vendor_minutes = 240 WHERE incident_id = 'DTGO-INC-900003'")
