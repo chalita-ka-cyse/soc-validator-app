@@ -10,7 +10,7 @@ from typing import Dict, Any, Optional  # ชนิดข้อมูลสำ�
 from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip, extract_urls, check_virustotal_url, URL_MAX_CHECK, strip_vendor_portal_urls
 from backend.threat_intel import extract_hashes, check_virustotal_hash, HASH_MAX_CHECK
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
-from backend.mitre_ref import vendor_mitre, technique_exists, format_technique
+from backend.mitre_ref import vendor_mitre, technique_exists, format_technique, mitigations_for
 from backend.log_source_ref import log_source_type
 from backend.port_ref import extract_ports, ports_prompt_line, annotate_ports
 from backend.vendor_sla import parse_vendor_notify, strip_notify_lines   # เวลาส่งเมล/TTI->TTN ในเนื้อเมลแจ้งเตือนของ vendor
@@ -264,6 +264,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
     - ถ้าคำอธิบายจาก vendor ระบุผลกระทบรุนแรงหรือขัดกับผลเบื้องต้น ให้ระบุความขัดแย้งนั้น และตั้งค่า conflicts_with_verdict เป็น true
     - ถ้ามีบรรทัด "Raw Log เพิ่มเติม" (สรุปจากไฟล์ที่ vendor ส่งมาภายหลัง) ให้วิเคราะห์ร่วมกับข้อมูล Ticket และบทวิเคราะห์เดิม แล้วเขียนบทวิเคราะห์ใหม่ที่ครบในตัว (ยาวได้ 4-6 ประโยค)
       ระบุจำนวนเหตุการณ์ ช่วงเวลา บัญชี เครื่อง และ IP ที่เกี่ยวข้องตามสรุปนั้น และบอกว่าหลักฐานสนับสนุนหรือขัดกับผลเบื้องต้น (ถ้าขัด ให้ตั้งค่า conflicts_with_verdict เป็น true)
+    - ถ้ามีบล็อก <mitre_reference> (วิธีป้องกันตาม MITRE ATT&CK จากตารางของระบบ) ให้ใช้เป็นแนวทางเขียนคำแนะนำเชิงป้องกันระยะยาว (ไม่ใช่ First Action)
+      เลือกเฉพาะข้อที่เกี่ยวกับหลักฐานใน log ไม่ต้องใส่ครบทุกข้อ อธิบายเป็นภาษาไทยว่าต้องทำอะไรกับระบบ/บัญชีในเคสนี้ จะใส่รหัส M กำกับได้ แต่ห้ามแต่งรหัส M ที่ไม่มีในรายการ
 
     ตอบกลับเป็น JSON เท่านั้น (ห้ามมี Markdown หรือคำอื่น):
     {{
@@ -325,6 +327,13 @@ async def generate_ai_analysis(payload: dict) -> dict:
 - IP ที่พบใน log: {_prompt_text(payload.get('ip_summary', 'N/A'), 800)}
 {port_line}{url_line}{hash_line}- คำอธิบายจาก vendor (ข้อความอาจเพี้ยนจากการแปลง PDF): {_prompt_text(payload.get('vendor_narrative', 'N/A'), 1200)}
 {rawevent_line}{log_excerpt_line}{evidence_lines}</log_data>"""
+    # วิธีป้องกันตาม MITRE จากตารางในเครื่อง (ข้อมูลของระบบ ไม่ใช่ข้อความจาก log จึงอยู่นอก <log_data>)
+    # มีเฉพาะเมื่อรู้รหัส technique ก่อนเรียก AI (vendor ใส่ช่อง MITRE หรือชื่อ policy ตรงคำค้น); N/A = AI เลือกรหัสเอง ไม่มีบล็อกนี้
+    mit = mitigations_for(mapped_technique)
+    if mit["items"]:
+        mit_list = ", ".join(f"{x['id']} {x['name']}" for x in mit["items"])
+        user_prompt += (f"\n<mitre_reference>\n- วิธีป้องกันตาม MITRE ATT&CK สำหรับ {mit['technique']}"
+                        + (" (ของ technique หลัก)" if mit["from_parent"] else "") + f": {mit_list}\n</mitre_reference>")
     spent = {"cost": 0.0, "tokens": 0}   # ต้นทุน AI สะสมทุกครั้งที่ OpenRouter ตอบ 200 (รวมครั้งที่คำตอบใช้ไม่ได้ ซึ่งคิดเงินแล้ว)
 
     # สร้างข้อความสำรองเมื่อ AI ใช้ไม่ได้ พร้อมบันทึกสถานะและสาเหตุ

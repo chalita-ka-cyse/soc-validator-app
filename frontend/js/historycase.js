@@ -388,6 +388,8 @@ function renderCaseDetail(editing, msg) {
             ${divider('')}
             ${vendorNotifyHtml(item, row) || row('SLA Response', '<span class="text-slate-500">— ไม่มีข้อมูล</span>')}
             ${row('MITRE', escapeHtml([item.mitre_tactic, item.mitre_technique].filter(Boolean).join(' · ') || '—'), 2)}
+            ${mitigationRowHtml(item, row)}
+            ${mitreDetectionRowHtml(item, row)}
             ${item.override_verdict ? row('เหตุผลที่ Analyst แก้ Verdict', escapeHtml([item.remark_category, item.remark_detail].filter(Boolean).join(' · ') || '—'), 3) : ''}
         </div>`;
     const editedInfo = item.edited_at
@@ -482,6 +484,37 @@ function vendorSlaStatusOf(item) {
     const k = vendorSlaKeyOf(item);
     if (!k) return 'unknown';
     return Number(min) <= VENDOR_SLA_RESPONSE[k].minutes ? 'met' : 'breached';
+}
+
+// วิธีป้องกันตาม MITRE ATT&CK (mitre_mitigations จาก GET /incidents/{id} คำนวณสดจากรหัส technique) ไม่มีข้อมูล = ไม่แสดงแถว
+// แต่ละป้ายเป็นลิงก์ไปหน้าคำอธิบายของ MITRE (เปิดแท็บใหม่ ไม่โหลดอะไรจากเว็บนั้นเข้าหน้าเรา) รหัสต้องเป็นรูป M + 4 หลักเท่านั้นถึงสร้างลิงก์
+function mitigationRowHtml(item, row) {
+    const mit = item.mitre_mitigations;
+    const items = mit && Array.isArray(mit.items) ? mit.items.filter(x => x && /^M\d{4}$/.test(String(x.id || ''))) : [];
+    if (!items.length) return '';
+    const chips = items.map(x => `<a href="https://attack.mitre.org/mitigations/${escapeHtml(x.id)}/" target="_blank" rel="noopener noreferrer" title="เปิดคำอธิบายของ MITRE (ภาษาอังกฤษ)" class="inline-block mr-2 mb-1 px-2 py-0.5 border border-slate-700 rounded bg-slate-900/60 text-xs text-slate-300 hover:text-sky-300"><span class="font-mono">${escapeHtml(x.id)}</span> ${escapeHtml(x.name || '')}</a>`).join('');
+    const from = mit.from_parent ? ` <span class="text-slate-500 text-xs">(ของ technique หลัก ${escapeHtml(mit.technique || '')})</span>` : '';
+    return row('MITRE Mitigation (วิธีป้องกันตาม ATT&CK)', chips + from, 3, 'plain');
+}
+
+// log ที่ MITRE แนะนำให้ดูเพื่อตรวจจับ technique นี้ เทียบกับชนิด Log Source ของ Ticket (mitre_detections จาก GET /incidents/{id} ไม่ใช้ AI)
+// status: match / no_match / unknown_source / no_data (no_data = ไม่แสดงแถว); แก้ Log Source แล้วผลเปลี่ยนเมื่อเปิด Ticket ใหม่
+function mitreDetectionRowHtml(item, row) {
+    const det = item.mitre_detections;
+    const items = det && Array.isArray(det.items) ? det.items.filter(x => x && x.log) : [];
+    if (!items.length || det.status === 'no_data') return '';
+    const type = escapeHtml(det.source_type || '');
+    const statusHtml = det.status === 'match'
+        ? `<span class="text-emerald-400 font-bold">✓ ตรง</span> <span class="text-slate-300">Log Source ของ Ticket นี้ (${type}) อยู่ในชนิด log ที่ MITRE แนะนำ</span>`
+        : det.status === 'no_match'
+            ? `<span class="text-amber-400 font-bold">ไม่ตรง</span> <span class="text-slate-300">Log Source ของ Ticket นี้ (${type}) ไม่อยู่ในรายการที่ MITRE แนะนำ ควรค้นหลักฐานเพิ่มใน SIEM จาก log ด้านล่าง</span>`
+            : '<span class="text-slate-500">ไม่ทราบชนิด Log Source ของ Ticket นี้ (ไม่อยู่ในตารางชนิด Log Source) จึงเทียบไม่ได้</span>';
+    const line = x => `<li><span class="text-slate-500">${escapeHtml(x.platform || '—')} ·</span> <span class="font-mono${x.match ? ' text-emerald-400' : ''}">${escapeHtml(x.log)}</span>${x.channel ? ` <span class="text-slate-400">· ${escapeHtml(x.channel)}</span>` : ''}</li>`;
+    const matched = items.filter(x => x.match);
+    const matchedHtml = matched.length ? `<ul class="mt-1 space-y-0.5 text-xs">${matched.map(line).join('')}</ul>` : '';
+    const allHtml = `<details class="mt-1"><summary class="cursor-pointer text-xs text-slate-400 hover:text-sky-300">ดู log ที่ MITRE แนะนำทั้งหมด (${items.length} รายการ)</summary><ul class="mt-1 space-y-0.5 text-xs">${items.map(line).join('')}</ul></details>`;
+    const from = det.from_parent ? ` <span class="text-slate-500 text-xs">(ของ technique หลัก ${escapeHtml(det.technique || '')})</span>` : '';
+    return row('MITRE Detection (log ที่ควรดู)', `<div class="text-xs">${statusHtml}${from}</div>${matchedHtml}${allHtml}`, 3, 'plain');
 }
 
 function vendorNotifyHtml(item, row) {

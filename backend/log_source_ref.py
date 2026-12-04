@@ -39,3 +39,24 @@ def log_source_type(log_source: str):
         if n.startswith(key):
             return _NORMALIZED[key]
     return None
+
+
+# ชื่อ log ของ MITRE ATT&CK (ช่อง detections ใน mitre_attack.json) ที่นับว่า "ตรง" กับชนิด Log Source ของเรา
+# เทียบแบบขึ้นต้นด้วยคำนี้ ไม่สนตัวพิมพ์ (เจ้าของอนุมัติ 4 ธ.ค. 2026) เพิ่มชนิดใหม่ใน LOG_SOURCE_TYPES แล้วควรเติมที่นี่ด้วย
+MITRE_LOG_MATCH = {
+    "Microsoft Windows": ["wineventlog:", "etw"],
+    "Firewall": ["nsm:firewall", "networkdevice:firewall", "firewall audit logs", "nsm:flow", "nsm:connections",
+                 "netflow", "network traffic", "iptables", "netfilter", "pf:logs"],
+    "Unix / Linux / AIX": ["auditd:", "linux:", "linuxsyslog", "journald:", "ebpf:", "systemd:"],
+    "Cloud Application Audit": ["m365:", "azure:", "saas:", "microsoft entra", "microsoft graph"],
+    "Cloud Email / Email Security": ["m365:messagetrace", "m365:exchange", "m365:defender", "application:mail",
+                                     "applicationlog:mailserver", "saas:email"],
+    "Antivirus / Malware / EDR": ["edr:", "m365:defender", "wineventlog:microsoft-windows-windows defender",
+                                  "wineventlog:windows defender", "etw:microsoft-antimalware-scan-interface"],
+}
+
+
+def mitre_log_matches(source_type: str, mitre_log_name: str) -> bool:
+    """ชื่อ log ของ MITRE (เช่น 'WinEventLog:Security') ตรงกับชนิด Log Source ของเรา (เช่น 'Microsoft Windows') ไหม"""
+    name = str(mitre_log_name or "").strip().lower()
+    return bool(name) and any(name.startswith(p) for p in MITRE_LOG_MATCH.get(source_type, []))

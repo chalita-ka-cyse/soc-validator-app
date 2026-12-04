@@ -722,6 +722,23 @@ def raw_evidence_tests(client, db, loop):
     check("Raw Log: จดลง Audit Log และมีชื่อไทยใน admin.js", logged >= 2 and "raw_evidence:" in admin_js, str(logged))
     check("Raw Log: หน้ารายละเอียด Ticket มีปุ่มแนบไฟล์ (.xlsx/.csv) และแสดงผลผ่าน escapeHtml",
           "pickRawEvidence()" in hc_js and "accept = '.xlsx,.csv'" in hc_js and "escapeHtml(ev.summary_text" in hc_js)
+    _mit_fn = hc_js.split("function mitigationRowHtml")[1].split("\nfunction ")[0] if "function mitigationRowHtml" in hc_js else ""
+    check("MITRE Mitigation: หน้า Ticket แสดงแถววิธีป้องกันใต้ MITRE (ผ่าน escapeHtml, ลิงก์เฉพาะรหัส M+4 หลัก ไป attack.mitre.org แท็บใหม่ noopener)",
+          "${mitigationRowHtml(item, row)}" in hc_js and "item.mitre_mitigations" in _mit_fn and r"/^M\d{4}$/" in _mit_fn
+          and "escapeHtml(x.id)" in _mit_fn and "escapeHtml(x.name" in _mit_fn and 'rel="noopener noreferrer"' in _mit_fn
+          and "https://attack.mitre.org/mitigations/" in _mit_fn and "onclick" not in _mit_fn)
+    _main_src = open(os.path.join(BASE, "main.py"), encoding="utf-8").read()
+    _with_fn = _main_src.split("def _with_mitre_ref")[1].split("\n@app.")[0] if "def _with_mitre_ref" in _main_src else ""
+    check("MITRE: GET Ticket / แนบ Raw Log / แก้รายละเอียด ส่ง mitre_mitigations + mitre_detections (ผ่าน _with_mitre_ref) ผลตามรหัส/Log Source ล่าสุด",
+          "mitre_ref.mitigations_for" in _with_fn and "mitre_ref.detections_for" in _with_fn and 'row.get("log_source")' in _with_fn
+          and "saved = _with_mitre_ref(saved)" in _main_src and _main_src.count("return _with_mitre_ref(row)") >= 2)
+    _det_fn = hc_js.split("function mitreDetectionRowHtml")[1].split("\nfunction ")[0] if "function mitreDetectionRowHtml" in hc_js else ""
+    check("MITRE Detection: หน้า Ticket แสดงแถว log ที่ควรดูใต้ Mitigation (สถานะ ตรง/ไม่ตรง/ไม่ทราบชนิด, ข้อความผ่าน escapeHtml, ไม่มี onclick)",
+          "${mitreDetectionRowHtml(item, row)}" in hc_js and "item.mitre_detections" in _det_fn
+          and all(s in _det_fn for s in ("'match'", "'no_match'", "'no_data'", "escapeHtml(x.log)", "escapeHtml(x.channel)",
+                                         "escapeHtml(x.platform", "escapeHtml(det.source_type", "<details"))
+          and "onclick" not in _det_fn
+          and hc_js.index("${mitigationRowHtml(item, row)}") < hc_js.index("${mitreDetectionRowHtml(item, row)}"))
 
 
 def main():
@@ -1014,6 +1031,13 @@ def main():
     one = client.get(f"/api/v1/incidents/{ids_all[0]}")
     check("GET /incidents/{id} คืนข้อมูลเต็มของเคสเดียว และ 404 ถ้าไม่พบ",
           one.status_code == 200 and "risk_analysis" in one.json() and client.get("/api/v1/incidents/NOPE-1").status_code == 404)
+    _one_mit = one.json().get("mitre_mitigations") if one.status_code == 200 else None
+    check("GET /incidents/{id} ส่ง mitre_mitigations (คำนวณสดจากรหัส MITRE ไม่เก็บใน DB) รูปแบบ {technique, from_parent, items}",
+          isinstance(_one_mit, dict) and isinstance(_one_mit.get("items"), list) and "from_parent" in _one_mit, str(_one_mit)[:200])
+    _one_det = one.json().get("mitre_detections") if one.status_code == 200 else None
+    check("GET /incidents/{id} ส่ง mitre_detections รูปแบบ {technique, from_parent, source_type, status, items}",
+          isinstance(_one_det, dict) and isinstance(_one_det.get("items"), list)
+          and _one_det.get("status") in ("match", "no_match", "unknown_source", "no_data") and "source_type" in _one_det, str(_one_det)[:200])
     check("GET /incidents?limit=0 ถูกปฏิเสธ (422)", client.get("/api/v1/incidents?limit=0").status_code == 422)
     fe_dir = os.path.join(BASE, "frontend", "js")
     check("หน้าเว็บ History/Dashboard/Executive ดึงรายการแบบ compact และหน้ารายละเอียดเคสดึงข้อมูลเต็มทีละเคส",
@@ -1658,6 +1682,59 @@ def main():
         _lpm.OPENROUTER_API_KEY = _saved_ai_key
         httpx.AsyncClient.post, asyncio.sleep = _post_before, _sleep_before
     check("Log Source: ชื่อและชนิดถูกใส่ใน prompt ที่ส่งให้ AI", bool(_sent_prompts) and "DTGO_Huawei_FW" in _sent_prompts[0] and "Firewall" in _sent_prompts[0])
+
+    # --- วิธีป้องกันตาม MITRE (Mitigation): ฟังก์ชันอ้างอิง + ส่งเข้า prompt เมื่อรู้รหัสก่อนเรียก AI ---
+    from backend.mitre_ref import mitigations_for as _mitf
+    _m_sub, _m_fb, _m_na = _mitf("T1110.003 - Password Spraying"), _mitf("T1027.001 - Binary Padding"), _mitf("N/A")
+    check("MITRE Mitigation: sub-technique ที่มีของตัวเองใช้ของตัวเอง / ที่ไม่มีใช้ของ technique หลัก (from_parent) / N/A = ว่าง / ไม่เกิน MITIGATIONS_MAX",
+          _m_sub["technique"] == "T1110.003" and not _m_sub["from_parent"] and any(x["id"] == "M1032" for x in _m_sub["items"])
+          and _m_fb["technique"] == "T1027" and _m_fb["from_parent"] and _m_fb["items"]
+          and _m_na == {"technique": "", "from_parent": False, "items": []} and _mitf("T9999 - X")["items"] == []
+          and all(len(_mitf(t)["items"]) <= 10 for t in ("T1078", "T1059", "T1190", "T1566")),
+          f"{_m_sub} / {_m_fb}")
+    # --- log ที่ MITRE แนะนำ (Detection) เทียบกับชนิด Log Source ของเรา ---
+    from backend.mitre_ref import detections_for as _detf
+    from backend.log_source_ref import mitre_log_matches as _mlm, MITRE_LOG_MATCH as _MLM, LOG_SOURCE_TYPES as _LST
+    check("MITRE Detection: ตารางจับคู่ครอบคลุมทุกชนิดใน LOG_SOURCE_TYPES และจับคู่ถูก (WinEventLog->Windows, NSM:Flow->Firewall, auditd->Linux, m365->Cloud, EDR->EDR) ไม่จับข้ามชนิด",
+          set(_LST.values()) <= set(_MLM)
+          and _mlm("Microsoft Windows", "WinEventLog:Security") and _mlm("Firewall", "NSM:Flow") and _mlm("Unix / Linux / AIX", "auditd:SYSCALL")
+          and _mlm("Cloud Application Audit", "m365:unified") and _mlm("Cloud Email / Email Security", "m365:messagetrace")
+          and _mlm("Antivirus / Malware / EDR", "EDR:detection")
+          and not _mlm("Firewall", "WinEventLog:Security") and not _mlm("Microsoft Windows", "auditd:SYSCALL") and not _mlm("", "WinEventLog:Security")
+          and not _mlm("Microsoft Windows", ""))
+    _d_win, _d_fw, _d_unk = _detf("T1110 - Brute Force", "DTGO_Microsoft_AD"), _detf("T1110 - Brute Force", "Huawei_FW"), _detf("T1110 - Brute Force", "DTGO_Unknown_Thing")
+    _d_na, _d_fb = _detf("N/A", "WINDOWS"), _detf("T1583.002 - DNS Server", "WINDOWS")
+    check("MITRE Detection: สถานะ match (Windows + T1110 รายการที่ตรงขึ้นก่อน) / no_match (Firewall) / unknown_source / no_data (N/A) / ใช้ของ technique หลักเมื่อ sub-technique ไม่มี",
+          _d_win["status"] == "match" and _d_win["source_type"] == "Microsoft Windows" and _d_win["items"][0]["match"]
+          and _d_win["items"][0]["log"].startswith("WinEventLog") and not _d_win["from_parent"]
+          and _d_fw["status"] == "no_match" and not any(x["match"] for x in _d_fw["items"]) and _d_fw["items"]
+          and _d_unk["status"] == "unknown_source" and _d_unk["source_type"] == "" and not any(x["match"] for x in _d_unk["items"])
+          and _d_na["status"] == "no_data" and _d_na["items"] == []
+          and _d_fb["technique"] == "T1583" and _d_fb["from_parent"] and _d_fb["status"] in ("match", "no_match")
+          and _detf("T1590 - X", "WINDOWS")["status"] == "no_data",
+          f"{_d_win['status']} / {_d_fw['status']} / {_d_unk['status']} / {_d_fb['technique']}")
+
+    _user_prompts = []
+    async def _capture_user(self, url, **kw):
+        _user_prompts.append(next((m.get("content", "") for m in kw.get("json", {}).get("messages", []) if m.get("role") == "user"), ""))
+        raise httpx.ConnectError("test")
+    try:
+        _lpm.OPENROUTER_API_KEY = "test-key"
+        asyncio.sleep = _no_sleep
+        httpx.AsyncClient.post = _capture_user
+        loop.run_until_complete(_lpm.generate_ai_analysis(dict(_ai_payload, fixed_mitre=("Credential Access", "T1110.003 - Password Spraying"))))
+        _n_with = len(_user_prompts)
+        loop.run_until_complete(_lpm.generate_ai_analysis(dict(_ai_payload)))
+    finally:
+        _lpm.OPENROUTER_API_KEY = _saved_ai_key
+        httpx.AsyncClient.post, asyncio.sleep = _post_before, _sleep_before
+    _up_with = _user_prompts[0] if _user_prompts else ""
+    _up_without = _user_prompts[_n_with] if len(_user_prompts) > _n_with else "?"
+    check("MITRE Mitigation: รู้รหัสก่อนเรียก AI = มีบล็อก <mitre_reference> (รหัส M + ชื่อ) อยู่นอก/หลัง </log_data>; รหัส N/A = ไม่มีบล็อกนี้",
+          "<mitre_reference>" in _up_with and "M1032 Multi-factor Authentication" in _up_with
+          and _up_with.index("</log_data>") < _up_with.index("<mitre_reference>") and "<mitre_reference>" not in _up_without
+          and "<mitre_reference>" in open(os.path.join(BASE, "backend", "log_parser.py"), encoding="utf-8").read().split("ตอบกลับเป็น JSON")[0],
+          _up_with[-300:])
 
     # --- ตารางพอร์ต: ดึงพอร์ตจาก log, บอกความหมายใน prompt, เติมวงเล็บในคำตอบ AI ที่ลืมบอก ---
     from backend.port_ref import extract_ports as _xp, annotate_ports as _ap, describe_port as _dp, TEXT_SOURCE as _TSRC, TEXT_UNKNOWN as _TUNK

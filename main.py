@@ -24,6 +24,7 @@ from backend.ocr_service import extract_text_from_file, FileRejectedError, PdfPa
 from backend.log_parser import process_log_analysis, analyze_raw_evidence
 from backend import excel_evidence
 from backend import vendor_sla_import
+from backend import mitre_ref
 from backend import vendor_sla
 from backend import bulk_import
 from starlette.concurrency import run_in_threadpool  # อ่านไฟล์ Excel ใน thread แยก ไม่ให้คำขออื่นค้าง
@@ -285,6 +286,15 @@ async def bulk_import_status(job_id: str, user: dict = Depends(auth.require("ana
     return _bulk_call(bulk_import.get_job, job_id)
 
 
+# เติมข้อมูลอ้างอิง MITRE ที่คำนวณสดจากรหัส technique + Log Source ที่บันทึกไว้ (ไม่เก็บใน DB จึงใช้ได้กับ Ticket เก่าด้วย)
+# mitre_mitigations = วิธีป้องกัน, mitre_detections = log ที่ MITRE แนะนำเทียบกับชนิด Log Source ของ Ticket
+def _with_mitre_ref(row):
+    if isinstance(row, dict):
+        row["mitre_mitigations"] = mitre_ref.mitigations_for(row.get("mitre_technique") or "")
+        row["mitre_detections"] = mitre_ref.detections_for(row.get("mitre_technique") or "", row.get("log_source") or "")
+    return row
+
+
 # แนบ Raw Log ที่ vendor ส่งมาภายหลัง (.xlsx / .csv) ให้ Ticket ที่มีอยู่แล้ว: สรุปไฟล์ ตรวจ IP แล้วให้ AI วิเคราะห์ร่วมกับข้อมูล Ticket
 # ไม่เปลี่ยน Verdict / Severity / ชื่อ Policy (ใช้เมื่อค้น raw log ใน SIEM ไม่เจอแล้ว vendor หาให้เป็นไฟล์)
 @app.post("/api/v1/incidents/{incident_id}/raw-evidence")
@@ -324,6 +334,7 @@ async def upload_raw_evidence(incident_id: str, file: UploadFile = File(...), us
     if saved is None:
         raise HTTPException(status_code=404, detail=f"ไม่พบ Ticket {incident_id[:60]}")
     auth.audit(user, "raw_evidence", incident_id, f"{evidence['event_count']} เหตุการณ์; AI={ai.get('ai_status')}")
+    saved = _with_mitre_ref(saved)   # AI อาจเลือกรหัส MITRE ใหม่ (Ticket ที่เดิมเป็น N/A) ให้หน้า Ticket แสดงตามรหัสล่าสุด
     return {"incident": saved, "event_count": evidence["event_count"], "ai_status": ai.get("ai_status"),
             "review_reasons": result["review_reasons"]}
 
@@ -573,7 +584,7 @@ async def update_incident_details(incident_id: str, payload: IncidentDetailsPayl
     edited = [k for k, v in changes.items() if v is not None]
     auth.audit(user, "edit_details", incident_id,
                "แก้ฟิลด์: " + (", ".join(edited) or "-") + ("; ปลดธงรอตรวจสอบ" if payload.mark_reviewed else ""))
-    return row
+    return _with_mitre_ref(row)
 
 # รูปแบบข้อมูลที่รับเมื่อตั้งสถานะหลาย Ticket พร้อมกัน
 class BulkCaseStatusPayload(BaseModel):
@@ -640,7 +651,7 @@ async def get_incident(incident_id: str, user: dict = Depends(auth.require("view
     row = db_manager.get_incident_by_id(incident_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
-    return row
+    return _with_mitre_ref(row)
 
 # รูปแบบข้อมูลข้อความ "ผลเดือน" ของ Executive Report
 class ExecNotesPayload(BaseModel):

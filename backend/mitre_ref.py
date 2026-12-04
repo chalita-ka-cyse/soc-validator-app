@@ -13,18 +13,23 @@ _TACTIC_ALIASES = {"Stealth": "Defense Evasion", "Defense Impairment": "Defense 
 
 _techniques = None   # {"T1558": {"name": ..., "tactics": [...]}, ...}
 _by_name = None      # {"steal or forge kerberos tickets": "T1558", ...}
+_mitigation_names = None   # {"M1032": "Multi-factor Authentication", ...} (ตารางรุ่นก่อน 4 ธ.ค. 2026 ไม่มี = ว่าง)
+MITIGATIONS_MAX = 10   # วิธีป้องกันสูงสุดต่อ technique ที่ส่งให้ AI/แสดงในหน้า Ticket
 
 
 # โหลดตาราง MITRE จากไฟล์ JSON ครั้งแรกที่ใช้ (ไม่มีไฟล์ก็ปิดฟีเจอร์เงียบ ๆ)
 def _load():
-    global _techniques, _by_name
+    global _techniques, _by_name, _mitigation_names
     if _techniques is not None:
         return
     try:
         with open(_TABLE_PATH, encoding="utf-8") as f:
-            _techniques = json.load(f).get("techniques", {})
+            table = json.load(f)
+        _techniques = table.get("techniques", {})
+        _mitigation_names = table.get("mitigations", {}) or {}
     except Exception:
         _techniques = {}   # ไม่มีไฟล์ = ฟีเจอร์นี้ปิดเงียบ ๆ ระบบเดิมยังทำงานได้
+        _mitigation_names = {}
     _by_name = {}
     # technique หลักมาก่อน sub-technique เพื่อให้ชื่อซ้ำจับคู่กับรหัสหลัก
     for tid in sorted(_techniques, key=lambda t: ("." in t, t)):
@@ -80,3 +85,53 @@ def vendor_mitre(log_text: str):
     if tactic not in tactics:
         tactic = tactics[0] if tactics else "Initial Access"
     return tactic, format_technique(tid)
+
+
+def mitigations_for(technique_text: str) -> dict:
+    """วิธีป้องกันตาม MITRE ATT&CK ของรหัส technique ที่ขึ้นต้นข้อความ เช่น 'T1110.003 - Password Spraying'
+    คืน {"technique": รหัสที่ใช้จริง, "from_parent": True ถ้าใช้ของ technique หลักเพราะ sub-technique ไม่มีของตัวเอง,
+         "items": [{"id": "M1032", "name": "Multi-factor Authentication"}, ...]} (ไม่เกิน MITIGATIONS_MAX; ไม่มีข้อมูล = items ว่าง)"""
+    _load()
+    empty = {"technique": "", "from_parent": False, "items": []}
+    m = re.match(r"\s*(T\d{4}(?:\.\d{3})?)\b", technique_text or "", re.IGNORECASE)
+    if not m:
+        return empty
+    tid = m.group(1).upper()
+    candidates = [tid] + ([tid.split(".")[0]] if "." in tid else [])
+    for i, cand in enumerate(candidates):
+        ids = (_techniques.get(cand) or {}).get("mitigations") or []
+        items = [{"id": mid, "name": _mitigation_names[mid]} for mid in ids if mid in _mitigation_names][:MITIGATIONS_MAX]
+        if items:
+            return {"technique": cand, "from_parent": i > 0, "items": items}
+    return empty
+
+
+DETECTIONS_MAX = 40   # log ที่ MITRE แนะนำสูงสุดต่อ technique ที่ส่งให้หน้า Ticket (ตอนนี้มากสุดราว 21)
+
+
+def detections_for(technique_text: str, log_source: str = "") -> dict:
+    """log ที่ MITRE ATT&CK แนะนำให้ดูเพื่อตรวจจับ technique นี้ เทียบกับ Log Source ของ Ticket (ไม่ใช้ AI)
+    คืน {"technique", "from_parent", "source_type": ชนิด Log Source ของเรา ("" = ไม่รู้),
+         "status": "match" / "no_match" / "unknown_source" / "no_data",
+         "items": [{"platform", "log", "channel", "match": bool}, ...] รายการที่ตรงขึ้นก่อน}"""
+    from backend.log_source_ref import log_source_type, mitre_log_matches   # import ในฟังก์ชัน กัน import วนกัน
+    _load()
+    st = log_source_type(log_source or "")
+    source_type = st[1] if st else ""
+    result = {"technique": "", "from_parent": False, "source_type": source_type, "status": "no_data", "items": []}
+    m = re.match(r"\s*(T\d{4}(?:\.\d{3})?)\b", technique_text or "", re.IGNORECASE)
+    if not m:
+        return result
+    tid = m.group(1).upper()
+    candidates = [tid] + ([tid.split(".")[0]] if "." in tid else [])
+    for i, cand in enumerate(candidates):
+        dets = [d for d in ((_techniques.get(cand) or {}).get("detections") or []) if isinstance(d, list) and len(d) == 3 and d[1]]
+        if not dets:
+            continue
+        items = [{"platform": d[0], "log": d[1], "channel": d[2], "match": bool(source_type) and mitre_log_matches(source_type, d[1])}
+                 for d in dets]
+        items.sort(key=lambda x: not x["match"])   # ตรงก่อน (sort แบบคงลำดับเดิมในกลุ่มเดียวกัน)
+        status = "unknown_source" if not source_type else ("match" if any(x["match"] for x in items) else "no_match")
+        result.update(technique=cand, from_parent=i > 0, status=status, items=items[:DETECTIONS_MAX])
+        return result
+    return result
