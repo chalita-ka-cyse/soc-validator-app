@@ -921,6 +921,11 @@ def main():
           _cj.status_code == 200 and _cj.headers.get("cache-control") == "no-cache"
           and _ci.headers.get("cache-control") == "no-cache" and _ca.headers.get("cache-control") == "no-store",
           f"{_cj.status_code} {_cj.headers.get('cache-control')} / {_ci.headers.get('cache-control')} / {_ca.headers.get('cache-control')}")
+    _refs = re.findall(r'(?:src|href)="((?:js|css)/[^"]+)"', _ci.text)
+    _hv = client.get(next((r for r in _refs if r.startswith("js/history.js")), "js/history.js"))
+    check("แคช: หน้า / ต่อ ?v=เวลาแก้ไฟล์ ท้ายทุก js/*.js และ css/*.css (กัน proxy/เบราว์เซอร์ใช้ไฟล์เก่า) และ URL ที่มี ?v= โหลดไฟล์ได้",
+          len(_refs) >= 20 and all(re.search(r"\?v=\d+$", r) for r in _refs) and _hv.status_code == 200
+          and "openVendorSlaImport" in _hv.text, f"{len(_refs)} {[r for r in _refs if '?v=' not in r][:3]} {_hv.status_code}")
     raw_evidence_tests(client, db, loop)
 
     # --- อัปโหลดไฟล์: error ต้องเป็น JSON ที่หน้าเว็บอ่านได้เสมอ (เดิม 500 เป็นข้อความธรรมดา หน้าเว็บขึ้น "Unexpected token") ---

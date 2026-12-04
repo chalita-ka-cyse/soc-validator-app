@@ -10,7 +10,7 @@ from urllib.parse import urlparse  # แยกส่วนประกอบข�
 
 from fastapi import FastAPI, HTTPException, File, UploadFile, Form, Response, Query, Request, Depends  # เฟรมเวิร์กสร้าง API
 from fastapi.staticfiles import StaticFiles  # เสิร์ฟไฟล์หน้าเว็บ (static)
-from fastapi.responses import FileResponse, JSONResponse  # ชนิดคำตอบแบบต่าง ๆ ของ FastAPI
+from fastapi.responses import FileResponse, JSONResponse, HTMLResponse  # ชนิดคำตอบแบบต่าง ๆ ของ FastAPI
 from pydantic import BaseModel  # ตรวจรูปแบบข้อมูลที่ส่งเข้า API
 
 from backend import auth
@@ -105,12 +105,27 @@ if os.path.exists(os.path.join(frontend_path, "js")):
 if os.path.exists(os.path.join(frontend_path, "css")):
     app.mount("/css", StaticFiles(directory=os.path.join(frontend_path, "css")), name="css")
 
+# ต่อ ?v=เวลาแก้ไฟล์ ท้าย js/*.js และ css/*.css ใน index.html ตอนส่ง (ไฟล์ index.html บนดิสก์ไม่เปลี่ยน)
+# กันเบราว์เซอร์หรืออุปกรณ์ HTTPS/proxy ของ IT ใช้ไฟล์ JS เก่าหลังอัปเดตโค้ด (เคยทำให้ปุ่มใหม่กดไม่ได้ 4 ธ.ค. 2026)
+_ASSET_REF_RE = re.compile(r'((?:src|href)=")((?:js|css)/[\w.\-]+\.(?:js|css))(")')
+
+def _versioned_index(html: str) -> str:
+    def repl(m):
+        path = os.path.join(frontend_path, *m.group(2).split("/"))
+        try:
+            ver = int(os.path.getmtime(path))
+        except OSError:
+            return m.group(0)
+        return f"{m.group(1)}{m.group(2)}?v={ver}{m.group(3)}"
+    return _ASSET_REF_RE.sub(repl, html)
+
 # ส่งหน้า index.html ให้เบราว์เซอร์
 @app.get("/")
 async def read_root():
     index_file = os.path.join(frontend_path, "index.html")
     if os.path.exists(index_file):
-        return FileResponse(index_file)
+        with open(index_file, encoding="utf-8") as f:
+            return HTMLResponse(_versioned_index(f.read()))
     raise HTTPException(status_code=404, detail="index.html not found in frontend directory")
 
 # -----------------------------------------------
