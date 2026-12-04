@@ -722,6 +722,39 @@ def update_incident_details(incident_id: str, changes: dict, mark_reviewed: bool
     finally:
         conn.close()
 
+def get_vendor_notify_minutes(incident_ids) -> dict:
+    """{incident_id: vendor_notify_minutes} เฉพาะ Ticket ที่มีใน DB (ไม่มีค่า = None) ใช้ตอนนำเข้าเวลาแจ้งของ vendor"""
+    ids = list(dict.fromkeys(incident_ids or []))
+    out = {}
+    conn = get_connection()
+    try:
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            for r in conn.execute(
+                    f"SELECT incident_id, vendor_notify_minutes FROM vendor_incidents WHERE incident_id IN ({','.join('?' * len(chunk))});",
+                    chunk):
+                out[r["incident_id"]] = r["vendor_notify_minutes"]
+        return out
+    finally:
+        conn.close()
+
+def set_vendor_notify_bulk(updates: dict) -> int:
+    """บันทึกเวลาแจ้งของ vendor หลาย Ticket ในครั้งเดียว (ทั้งหมดหรือไม่เลย) คืนจำนวนแถวที่แก้
+    ไม่จดเป็น edited_fields (ค่ามาจากไฟล์ของ vendor ไม่ใช่ Analyst แก้เอง) ใครนำเข้าดูได้จาก audit_log"""
+    conn = get_connection()
+    try:
+        n = 0
+        for iid, minutes in (updates or {}).items():
+            n += conn.execute("UPDATE vendor_incidents SET vendor_notify_minutes = ? WHERE incident_id = ?;",
+                              (int(minutes), iid)).rowcount
+        conn.commit()
+        return n
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 def get_policy_descriptions() -> dict:
     """คำอธิบายเหตุการณ์ที่ Analyst แก้เอง: policy_key -> {policy_name, description, updated_at}"""
     conn = get_connection()

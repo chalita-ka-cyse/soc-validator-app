@@ -23,6 +23,7 @@ from backend import system_status
 from backend.ocr_service import extract_text_from_file, FileRejectedError, PdfPasswordError
 from backend.log_parser import process_log_analysis, analyze_raw_evidence
 from backend import excel_evidence
+from backend import vendor_sla_import
 from backend import vendor_sla
 from backend import bulk_import
 from starlette.concurrency import run_in_threadpool  # อ่านไฟล์ Excel ใน thread แยก ไม่ให้คำขออื่นค้าง
@@ -307,6 +308,34 @@ async def upload_raw_evidence(incident_id: str, file: UploadFile = File(...), us
     auth.audit(user, "raw_evidence", incident_id, f"{evidence['event_count']} เหตุการณ์; AI={ai.get('ai_status')}")
     return {"incident": saved, "event_count": evidence["event_count"], "ai_status": ai.get("ai_status"),
             "review_reasons": result["review_reasons"]}
+
+# นำเข้าเวลาแจ้งของ vendor (vendor_notify_minutes) จากไฟล์ Excel/CSV ของ vendor (ปุ่มในแท็บ History)
+# apply=0 แสดงตัวอย่างอย่างเดียว ไม่บันทึก / apply=1 บันทึก; overwrite=1 ทับค่าเดิมที่ต่างจากไฟล์ (0 = ข้าม)
+@app.post("/api/v1/vendor-sla/import")
+async def import_vendor_sla(file: UploadFile = File(...), apply: bool = Form(False), overwrite: bool = Form(False),
+                            user: dict = Depends(auth.require("edit_cases"))):
+    fname = os.path.basename((file.filename or "").replace("\\", "/")).strip()[:200]
+    contents = await file.read()
+    try:
+        parsed = await run_in_threadpool(vendor_sla_import.read_file, contents, fname)
+    except excel_evidence.EvidenceFileError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise _server_error("อ่านไฟล์ไม่สำเร็จ")
+    try:
+        current = db_manager.get_vendor_notify_minutes([r[1] for r in parsed["rows"]])
+        plan = vendor_sla_import.build_plan(parsed, current, overwrite)
+        saved = db_manager.set_vendor_notify_bulk(plan["updates"]) if apply else 0
+    except Exception:
+        raise _server_error("ทำรายการไม่สำเร็จ")
+    if apply:
+        c = plan["counts"]
+        auth.audit(user, "vendor_sla_import", f"{saved} Ticket",
+                   f"ใหม่ {c['new']}; ทับ {c['changed']}; ข้าม {c['skipped']}; เท่าเดิม {c['same']}; "
+                   f"ไม่มีในระบบ {c['missing']}; อ่านไม่ออก {c['errors']}")
+    return {"applied": bool(apply), "saved": saved, "counts": plan["counts"], "items": plan["items"],
+            "errors": parsed["errors"][:500], "columns": parsed["columns"], "sheet": parsed["sheet"],
+            "truncated": parsed["truncated"]}
 
 # Analyst ยืนยัน/เปลี่ยน Verdict และผลกระทบต่อบริการ แล้วคำนวณ Internal Severity ใหม่
 @app.put("/api/v1/override-verdict")

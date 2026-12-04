@@ -160,6 +160,101 @@ async function exportTriageExcel() {
     }
 }
 
+// นำเข้าเวลาแจ้งของ vendor (vendor_notify_minutes) จาก Excel/CSV: ตรวจไฟล์ (ไม่บันทึก) -> ยืนยันนำเข้า
+// ไฟล์ถูกส่งไปทั้งสองครั้ง เซิร์ฟเวอร์ไม่เก็บไฟล์ไว้ (POST /vendor-sla/import)
+const VENDOR_SLA_STATUS_TH = {
+    new: 'เพิ่มใหม่', changed: 'ทับค่าเดิม', skipped: 'ข้าม (มีค่าเดิม)', same: 'เท่าเดิม', missing: 'ไม่มีในระบบ'
+};
+
+function openVendorSlaImport() {
+    document.getElementById('vendorSlaFile').value = '';
+    document.getElementById('vendorSlaOverwrite').checked = false;
+    vendorSlaReset();
+    document.getElementById('vendorSlaModal').classList.remove('hidden');
+}
+
+function closeVendorSlaImport() {
+    document.getElementById('vendorSlaModal').classList.add('hidden');
+}
+
+// เปลี่ยนไฟล์/ตัวเลือก = ต้องตรวจไฟล์ใหม่ก่อนยืนยัน
+function vendorSlaReset() {
+    document.getElementById('vendorSlaMsg').textContent = '';
+    document.getElementById('vendorSlaPreview').innerHTML = '';
+    document.getElementById('vendorSlaApplyBtn').disabled = true;
+}
+
+async function vendorSlaRun(apply) {
+    const file = document.getElementById('vendorSlaFile').files[0];
+    const msg = document.getElementById('vendorSlaMsg');
+    const checkBtn = document.getElementById('vendorSlaCheckBtn');
+    const applyBtn = document.getElementById('vendorSlaApplyBtn');
+    if (!file) { msg.textContent = 'กรุณาเลือกไฟล์ .xlsx หรือ .csv'; return; }
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('apply', apply ? 'true' : 'false');
+    fd.append('overwrite', document.getElementById('vendorSlaOverwrite').checked ? 'true' : 'false');
+    checkBtn.disabled = true;
+    applyBtn.disabled = true;
+    msg.textContent = apply ? 'กำลังบันทึก...' : 'กำลังตรวจไฟล์...';
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/vendor-sla/import`, { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        vendorSlaRenderPreview(data);
+        const toSave = data.counts.new + data.counts.changed;
+        if (apply) {
+            msg.textContent = `บันทึกแล้ว ${data.saved} Ticket`;
+            if (typeof loadHistoryTable === 'function') loadHistoryTable();
+        } else {
+            msg.textContent = toSave ? `พร้อมนำเข้า ${toSave} Ticket ตรวจรายการด้านล่างแล้วกด "ยืนยันนำเข้า"`
+                                     : 'ไม่มี Ticket ที่ต้องบันทึก';
+            applyBtn.disabled = !toSave;
+            applyBtn.textContent = toSave ? `ยืนยันนำเข้า ${toSave} Ticket` : 'ยืนยันนำเข้า';
+        }
+    } catch (e) {
+        msg.textContent = `ไม่สำเร็จ: ${e.message}`;
+    } finally {
+        checkBtn.disabled = false;
+    }
+}
+
+function vendorSlaRenderPreview(data) {
+    const c = data.counts;
+    const fmt = m => (m === null || m === undefined) ? '—'
+        : (typeof vendorMinutesText === 'function' ? vendorMinutesText(m) : `${m} นาที`);
+    const summary = `
+        <div class="text-slate-400 mb-2">ชีต ${escapeHtml(data.sheet)} | คอลัมน์ ${escapeHtml(data.columns[0])} + ${escapeHtml(data.columns[1])}${data.truncated ? ' | ไฟล์ยาวเกิน อ่านแค่ 20,000 แถวแรก' : ''}</div>
+        <div class="flex flex-wrap gap-3 mb-3 text-slate-200">
+            <span>เพิ่มใหม่ <b class="text-emerald-400">${c.new}</b></span>
+            <span>ทับค่าเดิม <b class="text-amber-400">${c.changed}</b></span>
+            <span>ข้าม (มีค่าเดิม) <b>${c.skipped}</b></span>
+            <span>เท่าเดิม <b>${c.same}</b></span>
+            <span>ไม่มีในระบบ <b>${c.missing}</b></span>
+            <span>อ่านไม่ออก <b class="text-red-400">${c.errors}</b></span>
+            <span>รหัสซ้ำในไฟล์ <b>${c.duplicates}</b></span>
+        </div>`;
+    // แสดงเฉพาะรายการที่ต้องดู (ไม่แสดงแถวที่เท่าเดิม) ไม่เกิน 300 แถว
+    const order = { changed: 0, skipped: 1, new: 2, missing: 3 };
+    const rows = data.items.filter(x => x.status !== 'same')
+        .sort((a, b) => order[a.status] - order[b.status]).slice(0, 300);
+    const itemRows = rows.map(x => `<tr class="border-t border-slate-800">
+        <td class="py-1 pr-3">${escapeHtml(x.incident_id)}${x.duplicate ? ' <span class="text-slate-500">(ซ้ำ)</span>' : ''}</td>
+        <td class="py-1 pr-3">${escapeHtml(VENDOR_SLA_STATUS_TH[x.status] || x.status)}</td>
+        <td class="py-1 pr-3">${escapeHtml(fmt(x.current))}</td>
+        <td class="py-1">${escapeHtml(fmt(x.minutes))}</td></tr>`).join('');
+    const errRows = (data.errors || []).slice(0, 100).map(e => `<tr class="border-t border-slate-800 text-red-400">
+        <td class="py-1 pr-3">แถว ${e.row}: ${escapeHtml(e.incident_id || '—')}</td>
+        <td class="py-1 pr-3">${escapeHtml(e.reason)}</td>
+        <td class="py-1" colspan="2">${escapeHtml(e.value)}</td></tr>`).join('');
+    const table = (itemRows || errRows) ? `
+        <table class="w-full text-left">
+            <thead class="text-slate-400"><tr><th class="pr-3">Ticket</th><th class="pr-3">ผล</th><th class="pr-3">ค่าเดิม</th><th>ค่าในไฟล์</th></tr></thead>
+            <tbody class="text-slate-200">${errRows}${itemRows}</tbody>
+        </table>` : '';
+    document.getElementById('vendorSlaPreview').innerHTML = summary + table;
+}
+
 // 🏷️ ตัวกรองชื่อเหตุการณ์ (แสดงเป็นป้ายใต้แถวตัวกรอง กด ✕ เพื่อล้าง)
 function renderPolicyChip() {
     const chip = document.getElementById('policyFilterChip');

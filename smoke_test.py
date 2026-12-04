@@ -865,6 +865,55 @@ def main():
     check("เวลาแจ้ง vendor: หน้าเว็บมีช่อง customVendorNotify ใน Tab 1 ส่งทั้งไฟล์และข้อความ ล้างด้วยปุ่ม Clear และมีช่องแก้ในหน้ารายละเอียด Ticket",
           'id="customVendorNotify"' in _ix_vn and "formData.append('vendor_notify'" in _app_vn and "vendor_notify: vendorNotify" in _app_vn
           and "customVendorNotify" in _ui_vn and "key: 'vendor_notify_minutes'" in _hc_vn)
+
+    # --- นำเข้าเวลาแจ้งของ vendor จาก Excel/CSV (ปุ่ม "นำเข้า Vendor SLA" ใน History, POST /vendor-sla/import) ---
+    import openpyxl as _oxl
+    _wb = _oxl.Workbook()
+    _ws = _wb.active
+    for _r in (["Incident ID", "SLA / Sent DateTime"], ["DTGO-INC-900093", "12 วัน 10 ชม. 7 นาที"], ["DTGO-INC-900093", 5],
+               ["DTGO-INC-900010", "30 นาที"], ["DTGO-INC-999999", "3 นาที"], ["abc", "1 นาที"], ["DTGO-INC-900093", "เร็วมาก"]):
+        _ws.append(_r)
+    import io as _io
+    _buf = _io.BytesIO()
+    _wb.save(_buf)
+    _sla_x = _buf.getvalue()
+    _conn = db.get_connection()
+    _conn.execute("UPDATE vendor_incidents SET vendor_notify_minutes = 99 WHERE incident_id = 'DTGO-INC-900010';")
+    _conn.execute("UPDATE vendor_incidents SET vendor_notify_minutes = NULL WHERE incident_id = 'DTGO-INC-900093';")
+    _conn.commit()
+    _conn.close()
+    _vn = lambda i: (db.get_incident_by_id(i) or {}).get("vendor_notify_minutes")
+    _sp = client.post("/api/v1/vendor-sla/import", data={"apply": "false"}, files={"file": ("sla.xlsx", _sla_x)})
+    _spj = _sp.json() if _sp.status_code == 200 else {}
+    _st = {x["incident_id"]: x for x in _spj.get("items", [])}
+    check("นำเข้า Vendor SLA: ตรวจไฟล์ (apply=0) ไม่บันทึก, รหัสซ้ำใช้ค่าน้อยสุด, มีค่าเดิม = ข้าม, ไม่มีในระบบ/อ่านไม่ออก แจ้งแยก",
+          _sp.status_code == 200 and _st.get("DTGO-INC-900093", {}).get("minutes") == 5 and _st["DTGO-INC-900093"]["duplicate"]
+          and _st["DTGO-INC-900093"]["status"] == "new" and _st.get("DTGO-INC-900010", {}).get("status") == "skipped"
+          and _st.get("DTGO-INC-999999", {}).get("status") == "missing" and _spj["counts"]["errors"] == 2
+          and _spj["saved"] == 0 and _vn("DTGO-INC-900093") is None and _vn("DTGO-INC-900010") == 99,
+          f"{_sp.status_code} {json.dumps(_spj, ensure_ascii=False)[:300]}")
+    _sa = client.post("/api/v1/vendor-sla/import", data={"apply": "true"}, files={"file": ("sla.xlsx", _sla_x)})
+    _ok_noow = _sa.status_code == 200 and _sa.json().get("saved") == 1 and _vn("DTGO-INC-900093") == 5 and _vn("DTGO-INC-900010") == 99
+    _sb = client.post("/api/v1/vendor-sla/import", data={"apply": "true", "overwrite": "true"}, files={"file": ("sla.xlsx", _sla_x)})
+    _conn = db.get_connection()
+    _sla_audit = _conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'vendor_sla_import';").fetchone()[0]
+    _conn.close()
+    check("นำเข้า Vendor SLA: บันทึก (apply=1) ไม่ทับค่าเดิมถ้าไม่ติ๊ก, ติ๊กทับ = ใช้ค่าในไฟล์, ไม่จดเป็นฟิลด์ที่ Analyst แก้, จด Audit ทุกครั้งที่บันทึก",
+          _ok_noow and _sb.status_code == 200 and _sb.json().get("saved") == 1 and _vn("DTGO-INC-900010") == 30
+          and "vendor_notify_minutes" not in ((db.get_incident_by_id("DTGO-INC-900010") or {}).get("edited_fields") or "")
+          and _sla_audit == 2, f"{_sa.text[:120]} / {_sb.text[:120]} / audit={_sla_audit}")
+    _sc = client.post("/api/v1/vendor-sla/import", data={"apply": "false"},
+                      files={"file": ("s.csv", "Incident ID,SLA\nDTGO-INC-900093,5 นาที\n".encode("utf-8"))})
+    _s_nohead = client.post("/api/v1/vendor-sla/import", files={"file": ("s.csv", b"a,b\n1,2\n")})
+    _s_ext = client.post("/api/v1/vendor-sla/import", files={"file": ("s.pdf", b"%PDF-1.4")})
+    _his = open(os.path.join(BASE, "frontend", "js", "history.js"), encoding="utf-8").read()
+    _adm = open(os.path.join(BASE, "frontend", "js", "admin.js"), encoding="utf-8").read()
+    check("นำเข้า Vendor SLA: อ่าน .csv ได้ (ค่าเท่าเดิม = same), ไม่มีหัวตาราง/นามสกุลอื่น = 400 ข้อความไทย, หน้าเว็บมีปุ่ม+หน้าต่าง และชื่อ Audit ภาษาไทย",
+          _sc.status_code == 200 and _sc.json()["counts"]["same"] == 1
+          and _s_nohead.status_code == 400 and "หัวตาราง" in _s_nohead.json().get("detail", "")
+          and _s_ext.status_code == 400 and 'id="vendorSlaModal"' in _ix_vn and 'onclick="openVendorSlaImport()"' in _ix_vn
+          and "/vendor-sla/import`" in _his and "escapeHtml(e.value)" in _his and "vendor_sla_import:" in _adm,
+          f"{_sc.status_code} {_s_nohead.text[:100]} {_s_ext.status_code}")
     raw_evidence_tests(client, db, loop)
 
     # --- อัปโหลดไฟล์: error ต้องเป็น JSON ที่หน้าเว็บอ่านได้เสมอ (เดิม 500 เป็นข้อความธรรมดา หน้าเว็บขึ้น "Unexpected token") ---

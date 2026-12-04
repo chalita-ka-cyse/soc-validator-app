@@ -796,6 +796,11 @@
                         class="px-3 py-1 bg-sky-900/60 hover:bg-sky-900 disabled:opacity-50 text-sky-200 rounded border border-sky-700 text-xs transition-colors">
                         <i class="ic ic-download"></i> Export Triage (Recheck)
                     </button>
+                    <button id="btnVendorSlaImport" onclick="openVendorSlaImport()"
+                        title="นำเข้าเวลาแจ้งของ vendor (ตั้งแต่พบเคส - ส่งเมล) จากไฟล์ Excel/CSV ที่ vendor ส่งมา"
+                        class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-600 text-xs transition-colors">
+                        <i class="ic ic-folder"></i> นำเข้า Vendor SLA
+                    </button>
                 </div>
                 </div>
 
@@ -1198,6 +1203,39 @@
                             class="hidden px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">นำเข้าชุดใหม่</button>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL นำเข้าเวลาแจ้งของ vendor จาก Excel/CSV (history.js openVendorSlaImport) -->
+    <div id="vendorSlaModal"
+        class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-folder"></i> นำเข้า Vendor SLA จาก Excel / CSV</h3>
+                <button onclick="closeVendorSlaImport()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
+            </div>
+            <div class="text-xs font-mono text-slate-400">
+                ไฟล์ต้องมีคอลัมน์ "Incident ID" และคอลัมน์เวลาที่หัวตารางมีคำว่า SLA หรือ ส่งเมล (เช่น "12 วัน 10 ชม. 7 นาที" หรือตัวเลขนาที)
+                รหัสซ้ำในไฟล์ใช้ค่าน้อยสุด Ticket ที่ยังไม่มีในระบบจะถูกข้าม
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <input type="file" id="vendorSlaFile" accept=".xlsx,.csv" onchange="vendorSlaReset()"
+                    class="text-xs font-mono text-slate-300">
+                <label class="text-xs font-mono text-slate-300 flex items-center gap-2">
+                    <input type="checkbox" id="vendorSlaOverwrite" onchange="vendorSlaReset()">
+                    ทับค่าเดิมที่ต่างจากไฟล์
+                </label>
+            </div>
+            <div id="vendorSlaMsg" class="text-xs font-mono text-slate-300"></div>
+            <div id="vendorSlaPreview" class="text-xs font-mono"></div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeVendorSlaImport()"
+                    class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ปิด</button>
+                <button id="vendorSlaCheckBtn" onclick="vendorSlaRun(false)"
+                    class="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 rounded-lg text-xs font-mono border border-slate-600">ตรวจไฟล์ (ยังไม่บันทึก)</button>
+                <button id="vendorSlaApplyBtn" onclick="vendorSlaRun(true)" disabled
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-lg text-xs font-mono font-bold">ยืนยันนำเข้า</button>
             </div>
         </div>
     </div>
