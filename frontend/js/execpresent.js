@@ -10,7 +10,8 @@ const EXEC_SLIDES = [
     { n: 1, name: 'Monthly Overview' },
     { n: 2, name: 'Trends & Handling' },
     { n: 3, name: 'Top 5 Overview' },
-    { n: 4, name: 'Key Events' }
+    { n: 4, name: 'Attack Techniques' },   // MITRE ATT&CK Heatmap (execMitrePanel ใน execcharts.js)
+    { n: 5, name: 'Key Events' }
 ];
 
 let execPresentOn = false;
@@ -46,11 +47,11 @@ function execPresentRenderBar() {
         </div>`;
 }
 
-// หน้า 4: ตาราง Top 5 เหตุการณ์ของเดือน (รวมทุกระดับ) พร้อมคำอธิบายไทย + รายการ Ticket ระดับ Medium ขึ้นไป (ตาม Vendor Severity)
+// หน้า 5: ตาราง Top 5 เหตุการณ์ของเดือน (รวมทุกระดับ) พร้อมคำอธิบายไทย + รายการ Ticket ระดับ Medium ขึ้นไป (ตาม Vendor Severity)
 // ไม่แสดงป้าย "คาดการณ์" / "แก้ไขโดย Analyst" ในโหมดนี้ (ยังเห็นในหน้า Executive ปกติ) ชื่อเหตุการณ์มาจาก log ต้อง escapeHtml และไม่ฝังลงใน onclick (ใช้ execEventNames)
 const EXEC_PRESENT_MAX_SEVERE_ROWS = 6;
 
-// คำอธิบายไทยของเหตุการณ์สำหรับตารางสไลด์ 4
+// คำอธิบายไทยของเหตุการณ์สำหรับตารางสไลด์ 5
 function execPresentDescOf(name) {
     const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(name)] : null;
     return item ? escapeHtml(item.description) : '<span class="text-slate-500">—</span>';
@@ -85,7 +86,7 @@ function execPresentTable(rowsHtml, leadTitle) {
         </div>`;
 }
 
-// เติมเนื้อหาสไลด์ 4 (Key Events) จากข้อมูลเดือนที่เลือก
+// เติมเนื้อหาสไลด์ 5 (Key Events) จากข้อมูลเดือนที่เลือก
 function execPresentFillEvents() {
     const box = document.getElementById('execPresentEvents');
     const st = execChartState;

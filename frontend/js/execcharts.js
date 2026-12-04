@@ -564,6 +564,85 @@ function execChartPanel(span, title, tag, sub, canvasId, hasData, fill) {
         </section>`;
 }
 
+// ---------- MITRE ATT&CK Heatmap (4 ธ.ค. 2026) ----------
+// นับ Ticket ทุกระดับของเดือนตามรหัส technique ที่บันทึกไว้ (mitre_technique) จัดคอลัมน์ตาม tactic ของ Ticket (mitre_tactic, 1 Ticket อยู่ช่องเดียว)
+// แสดงเฉพาะ technique ที่พบ เรียงคอลัมน์ตามขั้นของการโจมตี tactic ที่ไม่พบแสดงเป็นรายชื่อจาง ๆ ใต้ตาราง; N/A = ไม่นับ (แจ้งจำนวนไว้)
+// ชื่อ policy มาจาก log: ใส่ใน title ผ่าน escapeHtml (escape เครื่องหมายคำพูดด้วย) ไม่ใส่ใน onclick
+const EXEC_MITRE_TACTICS = ['Reconnaissance', 'Resource Development', 'Initial Access', 'Execution', 'Persistence', 'Privilege Escalation',
+    'Defense Evasion', 'Credential Access', 'Discovery', 'Lateral Movement', 'Collection', 'Command and Control', 'Exfiltration', 'Impact'];
+
+// แยกรหัสและชื่อจาก 'T1110.003 - Password Spraying' (ไม่มีรหัส / N/A = null)
+function execMitreCode(it) {
+    const m = String(it.mitre_technique || '').trim().match(/^(T\d{4}(?:\.\d{3})?)\b\s*(?:-\s*(.*))?$/i);
+    return m ? { code: m[1].toUpperCase(), name: (m[2] || '').trim() } : null;
+}
+
+// สรุปจำนวนต่อ tactic/technique ของ Ticket ชุดหนึ่ง (ใช้ทั้งหน้าเว็บและรายงาน PDF)
+function execMitreStats(items) {
+    const byTactic = {};
+    let unknown = 0;
+    items.forEach(it => {
+        const t = execMitreCode(it);
+        if (!t) { unknown++; return; }
+        const tactic = String(it.mitre_tactic || '').trim() || 'Unknown Tactic';
+        const group = (byTactic[tactic] = byTactic[tactic] || {});
+        const e = (group[t.code] = group[t.code] || { code: t.code, name: t.name, count: 0, tp: 0, policies: {} });
+        e.count++;
+        if ((it.override_verdict || it.verdict) === 'True Positive') e.tp++;
+        const p = String(it.policy_name || '').trim();
+        if (p) e.policies[p] = (e.policies[p] || 0) + 1;
+    });
+    const order = [...EXEC_MITRE_TACTICS, ...Object.keys(byTactic).filter(k => !EXEC_MITRE_TACTICS.includes(k)).sort()];
+    const columns = order.map(tactic => ({
+        tactic,
+        techniques: Object.values(byTactic[tactic] || {}).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
+    }));
+    const max = Math.max(0, ...columns.flatMap(c => c.techniques.map(x => x.count)));
+    return { columns, max, unknown, total: items.length, mapped: items.length - unknown };
+}
+
+// ระดับความเข้มของสี 1-4 แบบลอการิทึม (technique ที่มีเป็นพันไม่ทำให้ช่องอื่นจางจนมองไม่เห็น)
+function execMitreLevel(count, max) {
+    if (!count || !max) return 0;
+    if (max <= 1) return 4;
+    return Math.max(1, Math.min(4, Math.ceil(4 * Math.log(count + 1) / Math.log(max + 1))));
+}
+
+// กล่อง Heatmap ในหน้า Executive (สไลด์ 4 ของโหมดพรีเซนต์)
+function execMitrePanel(m, monthText) {
+    const found = m.columns.filter(c => c.techniques.length);
+    const missing = m.columns.filter(c => !c.techniques.length && EXEC_MITRE_TACTICS.includes(c.tactic)).map(c => c.tactic);
+    const tile = x => {
+        const pol = Object.entries(x.policies).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, c]) => `${n} (${c})`).join(' / ');
+        const tip = `${x.code} ${x.name}\n${fmtNum(x.count)} Ticket${x.tp ? ` · True Positive ${fmtNum(x.tp)}` : ''}${pol ? `\nเหตุการณ์: ${pol}` : ''}`;
+        return `<div class="mitre-tile mitre-heat-${execMitreLevel(x.count, m.max)}" title="${escapeHtml(tip)}">
+            <div class="font-mono text-xs text-slate-200 font-bold">${escapeHtml(x.code)}</div>
+            <div class="text-xs text-slate-300 leading-snug">${escapeHtml(x.name)}</div>
+            <div class="text-xs font-mono text-slate-200 mt-1">${fmtNum(x.count)}${x.tp ? ` · <span class="text-red-400 font-bold">TP ${fmtNum(x.tp)}</span>` : ''}</div></div>`;
+    };
+    const cols = found.map(c => `
+        <div class="min-w-0">
+            <div class="text-xs font-bold text-sky-400 mb-2 flex justify-between gap-2"><span>${escapeHtml(c.tactic)}</span><span class="font-mono text-slate-400">${fmtNum(c.techniques.reduce((a, x) => a + x.count, 0))}</span></div>
+            <div class="space-y-2">${c.techniques.map(tile).join('')}</div>
+        </div>`).join('');
+    const legend = [1, 2, 3, 4].map(l => `<span class="mitre-tile mitre-heat-${l} inline-block w-5 h-3 p-0 align-middle"></span>`).join(' ');
+    const body = found.length
+        ? `<div class="mitre-grid">${cols}</div>`
+        : '<div class="h-[120px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มี Ticket ที่มีรหัส MITRE ในเดือนนี้</div>';
+    const notes = [
+        missing.length ? `ไม่พบเหตุการณ์ในขั้น: ${missing.map(escapeHtml).join(', ')}` : '',
+        m.unknown ? `ไม่ทราบรหัส (N/A) ${fmtNum(m.unknown)} Ticket ไม่นับในตาราง` : '',
+        'รหัสมาจากช่อง MITRE ของ vendor หรือตารางชื่อ policy ของระบบ (เลื่อนเมาส์บนกล่องเพื่อดูเหตุการณ์ที่อยู่เบื้องหลัง)'
+    ].filter(Boolean);
+    return `
+        <section data-slide="4" class="lg:col-span-12 cyber-panel p-5 rounded-xl border border-slate-700">
+            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-target"></i> MITRE ATT&amp;CK Heatmap</span><span class="text-[10px] text-slate-500 font-normal normal-case">Techniques by Tactic</span></h4>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${escapeHtml(monthText)} · เทคนิคการโจมตีที่พบ เรียงตามขั้นของการโจมตี ตัวเลข = จำนวน Ticket (TP = ภัยคุกคามจริง) · สีเข้ม = พบมาก <span class="whitespace-nowrap ml-2">น้อย ${legend} มาก</span></p>
+            ${body}
+            <div class="mt-3 text-xs text-slate-500 font-mono space-y-0.5">${notes.map(n => `<div>${n}</div>`).join('')}</div>
+        </section>`;
+}
+
 // วาดมุมมองภาพรวมผู้บริหารทั้งหมด (การ์ดตัวเลข + กราฟ)
 async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) {
     const content = document.getElementById('execContent');
@@ -603,7 +682,8 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
         ym, items, buckets,
         events: execGroupBySeverity(buckets, it => String(it.policy_name || 'Unknown Policy').trim() || 'Unknown Policy'),
         systems: execGroupBySeverity(buckets, it => String(it.log_source || '').trim()),
-        history: history.slice(startAt)
+        history: history.slice(startAt),
+        mitre: execMitreStats(items)   // MITRE ATT&CK Heatmap (ใช้ซ้ำในรายงาน PDF)
     };
     const st = execChartState;
 
@@ -709,13 +789,14 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
                 ${execAssetPanel('lg:col-span-6', `<i class="ic ic-user"></i> Top ${EXEC_TOP_N} Targeted Users`, 'By Account', execGroupBySeverity(buckets, it => execAssetName(it.account_name || it.username)), 'text-sky-400', 'ไม่มีข้อมูล User')}
                 ${execAssetPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Targeted Hosts`, 'By Hostname', execGroupBySeverity(buckets, it => execAssetName(it.hostname)), 'text-sky-400', 'ไม่มีข้อมูล Host')}
                 </div>
+                ${execMitrePanel(st.mitre, execMonthLabel(ym))}
                 <div data-slide="2" class="contents">
                 ${execChartPanel('lg:col-span-6', '<i class="ic ic-chart"></i> Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
                 ${execChartPanel('lg:col-span-6', '<i class="ic ic-checkc"></i> Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
                 ${execVendorSlaPanel(sla)}
                 </div>
             </div>
-            <div id="execPresentEvents" data-slide="4" class="exec-present-only space-y-6"></div>
+            <div id="execPresentEvents" data-slide="5" class="exec-present-only space-y-6"></div>
         </div>
         ${detailHtml || ''}`;
     execDrawAllCharts();

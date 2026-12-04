@@ -2526,13 +2526,33 @@ def main():
         _used = {int(n) for n in re.findall(r'data-slide="(\d+)"', exe + open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read())}
         _style = open(os.path.join(fe, "css", "style.css"), encoding="utf-8").read()
         check("Tab 4: โหมดพรีเซนต์ ทุกสไลด์มีส่วนที่ติด data-slide, เลขสไลด์ที่ใช้มีในรายการ, มีปุ่ม/แถบสไลด์/กฎ CSS, และเรียก execPresentApply หลังวาดหน้า",
-              _slide_nums == {1, 2, 3, 4} and _used == _slide_nums and "function execPresentFillEvents" in xp
+              _slide_nums == {1, 2, 3, 4, 5} and _used == _slide_nums and "function execPresentFillEvents" in xp
               and ".exec-present-only" in _style and 'id="execPresentEvents"' in open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read()
               and 'id="execPresentBtn"' in html and 'id="execPresentBar"' in html and "execPresentToggle()" in html
               and ".exec-present [data-slide]:not(.slide-on)" in _style
               and "document.documentElement" in xp and "execPresentLeave" not in xp
               and "execPresentApply" in open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read(),
               f"สไลด์: {sorted(_slide_nums)} / ใช้จริง: {sorted(_used)}")
+        # MITRE ATT&CK Heatmap (สไลด์ 4) + รายงาน PDF + สีทั้งสองธีม
+        _ec_m = open(os.path.join(fe, "js", "execcharts.js"), encoding="utf-8").read()
+        _rp_m = open(os.path.join(fe, "js", "reportpdf.js"), encoding="utf-8").read()
+        _th_m = open(os.path.join(fe, "css", "theme.css"), encoding="utf-8").read()
+        _mp_fn = _ec_m.split("function execMitrePanel")[1].split("\nfunction ")[0].split("\nasync function ")[0] if "function execMitrePanel" in _ec_m else ""
+        _tac_js = re.findall(r"'([^']+)'", _ec_m.split("const EXEC_MITRE_TACTICS = [")[1].split("];")[0]) if "const EXEC_MITRE_TACTICS = [" in _ec_m else []
+        import backend.log_parser as _lp_tac
+        check("Executive MITRE Heatmap: สไลด์ 4 'Attack Techniques' + Key Events เลื่อนเป็นสไลด์ 5, tactic ครบ 14 ตัวตรงกับ log_parser.MITRE_TACTICS, "
+              "ข้อความผ่าน escapeHtml (รวม title) ไม่มี onclick, ข้อมูลเก็บใน execChartState.mitre",
+              re.search(r"\{ n: 4, name: 'Attack Techniques' \}", xp) and re.search(r"\{ n: 5, name: 'Key Events' \}", xp)
+              and 'id="execPresentEvents" data-slide="5"' in _ec_m and 'data-slide="4"' in _mp_fn
+              and "${execMitrePanel(st.mitre, execMonthLabel(ym))}" in _ec_m and "mitre: execMitreStats(items)" in _ec_m
+              and len(_tac_js) == 14 and set(_tac_js) == set(_lp_tac.MITRE_TACTICS)
+              and all(s in _mp_fn for s in ('title="${escapeHtml(tip)}"', "escapeHtml(x.code)", "escapeHtml(x.name)", "escapeHtml(c.tactic)"))
+              and "onclick" not in _mp_fn, f"tactics={len(_tac_js)}")
+        check("Executive MITRE Heatmap: รายงาน PDF มีหัวข้อย่อยในหัวข้อ 4 (rpMitreSection) และยังคง 7 หัวข้อ; theme.css มีสี mitre-heat-1..4 ทั้ง Dark และ Light",
+              "function rpMitreSection" in _rp_m and "rpMitreSection(st.mitre || execMitreStats(items))" in _rp_m
+              and len(re.findall(r"rpSection\(\d", _rp_m.split("function rpBuildExecutive")[1])) == 7
+              and all(f".mitre-heat-{i} " in _th_m and f"html.light .mitre-heat-{i} " in _th_m for i in range(1, 5))
+              and ".mitre-grid" in _th_m and ".mitre-tile" in _th_m)
         check("Tab 4: มีมุมมองกราฟ (execcharts.js โหลดหลัง executive.js + ปุ่มส่งออก PDF + executive.js รวมกราฟและรายละเอียดเป็นหน้าเดียว ไม่มีปุ่มสลับมุมมอง)",
               "js/execcharts.js" in html and html.index("js/executive.js") < html.index("js/execcharts.js")
               and 'id="execPdfBtn"' in html and "execViewBtnCharts" not in html

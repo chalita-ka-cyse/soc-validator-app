@@ -531,6 +531,23 @@ function rpEventStatus(g) {
 }
 
 // ประกอบเนื้อหารายงาน Executive ของเดือนที่แสดงอยู่ (นับตาม Vendor Severity เหมือนหน้าเว็บ)
+// หัวข้อย่อยในหัวข้อ 4 ของรายงาน Executive: เทคนิคการโจมตีที่พบ (MITRE ATT&CK) เป็นตาราง (พิมพ์ภาษาไทยชัด ไม่ต้องแปลงเป็นรูป)
+// m = execMitreStats (execcharts.js) แถวเรียงตามขั้นของการโจมตี ชื่อ tactic แสดงเฉพาะแถวแรกของกลุ่ม
+function rpMitreSection(m) {
+    const cols = [{ th: 'ขั้นของการโจมตี (Tactic)', w: '26%' }, { th: 'เทคนิค (Technique)', w: '48%' },
+        { th: 'จำนวน', w: '13%', num: true }, { th: 'TP', w: '13%', num: true, tone: RP_SEV_TONE.critical }];
+    const rows = [];
+    m.columns.filter(c => c.techniques.length).forEach(c => c.techniques.forEach((x, i) =>
+        rows.push([i === 0 ? c.tactic : '', `${x.code} ${x.name}`.trim(), fmtNum(x.count), x.tp ? fmtNum(x.tp) : '—'])));
+    const missing = m.columns.filter(c => !c.techniques.length && EXEC_MITRE_TACTICS.includes(c.tactic)).map(c => c.tactic);
+    const notes = [missing.length ? `ไม่พบเหตุการณ์ในขั้น: ${missing.join(', ')}` : '',
+        m.unknown ? `ไม่ทราบรหัส (N/A) ${fmtNum(m.unknown)} Ticket ไม่นับในตาราง` : '',
+        'รหัสมาจากช่อง MITRE ของ vendor หรือตารางชื่อ policy ของระบบ · TP = True Positive (ภัยคุกคามจริง)'].filter(Boolean);
+    return `<div class="rp-sub">เทคนิคการโจมตีที่พบ (MITRE ATT&amp;CK)</div>`
+        + rpTable(cols, rows, 'ไม่มี Ticket ที่มีรหัส MITRE ในเดือนนี้')
+        + `<div class="rp-muted" style="margin-top:1.5mm">${notes.map(escapeHtml).join('<br>')}</div>`;
+}
+
 function rpBuildExecutive() {
     const st = execChartState;
     if (!st || !document.getElementById('execChartsView')) return { error: 'ยังไม่มีข้อมูลของเดือนที่เลือก จึงยังสร้างรายงานไม่ได้' };
@@ -628,7 +645,8 @@ function rpBuildExecutive() {
     const topHtml = rpFigure(rpChartImage(execChartInstances.execChartEvents), `ภาพที่ 5 Top ${EXEC_TOP_N} เหตุการณ์ที่พบบ่อย แยกตามระดับ`)
         + rpFigure(rpChartImage(execChartInstances.execChartSystems), `ภาพที่ 6 Top ${EXEC_TOP_N} ระบบต้นทาง (Log Source)${st.systems.missing ? ` · ไม่ระบุระบบ ${st.systems.missing} Ticket` : ''}`)
         + `<div class="rp-avoid"><div class="rp-sub">บัญชีผู้ใช้ที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Users)</div>${rpTable(sevCols, sevGroupRows(users), 'ไม่มีข้อมูล User')}</div>`
-        + `<div class="rp-avoid"><div class="rp-sub">เครื่องที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Hosts)</div>${rpTable(sevCols, sevGroupRows(hosts), 'ไม่มีข้อมูล Host')}</div>`;
+        + `<div class="rp-avoid"><div class="rp-sub">เครื่องที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Hosts)</div>${rpTable(sevCols, sevGroupRows(hosts), 'ไม่มีข้อมูล Host')}</div>`
+        + rpMitreSection(st.mitre || execMitreStats(items));
 
     // 5. รายละเอียดเหตุการณ์ตามระดับ (ตารางเดียวกับส่วนรายละเอียดในหน้าเว็บ)
     const evCols = [{ th: 'เหตุการณ์', w: '30%' }, { th: 'จำนวน', w: '10%', num: true }, { th: 'ระบบ', w: '15%' },

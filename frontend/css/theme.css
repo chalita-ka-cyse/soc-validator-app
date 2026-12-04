@@ -489,3 +489,14 @@ html body select.hist-filter.is-active:not([type="checkbox"]):not([type="radio"]
 .hist-chip button:hover { opacity: 1; }
 .hist-chip-clear { color: var(--t400); text-decoration: underline; }
 .hist-chip-clear:hover { color: var(--t200); }
+/* MITRE ATT&CK Heatmap ของ Tab Executive (execMitrePanel ใน execcharts.js): ช่อง technique + ความเข้ม 4 ระดับ (ฟ้า = ความถี่ ไม่ใช่ความรุนแรง) */
+.mitre-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.9rem; align-items: start; }
+.mitre-tile { border: 1px solid var(--glass-line); border-radius: 8px; padding: 0.4rem 0.55rem; }
+.mitre-heat-1 { background: rgba(56, 189, 248, 0.08); }
+.mitre-heat-2 { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.35); }
+.mitre-heat-3 { background: rgba(56, 189, 248, 0.32); border-color: rgba(56, 189, 248, 0.55); }
+.mitre-heat-4 { background: rgba(56, 189, 248, 0.50); border-color: rgba(56, 189, 248, 0.85); }
+html.light .mitre-heat-1 { background: rgba(2, 132, 199, 0.06); }
+html.light .mitre-heat-2 { background: rgba(2, 132, 199, 0.14); border-color: rgba(2, 132, 199, 0.30); }
+html.light .mitre-heat-3 { background: rgba(2, 132, 199, 0.26); border-color: rgba(2, 132, 199, 0.50); }
+html.light .mitre-heat-4 { background: rgba(2, 132, 199, 0.42); border-color: rgba(2, 132, 199, 0.80); }
