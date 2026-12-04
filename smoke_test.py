@@ -1692,6 +1692,27 @@ def main():
           and _m_na == {"technique": "", "from_parent": False, "items": []} and _mitf("T9999 - X")["items"] == []
           and all(len(_mitf(t)["items"]) <= 10 for t in ("T1078", "T1059", "T1190", "T1566")),
           f"{_m_sub} / {_m_fb}")
+    # --- ตารางชื่อ policy -> รหัส MITRE (แทนกฎคำค้นเดิม) ---
+    import backend.mitre_ref as _mref
+    _mref._load()
+    _bad_rules = [(tid, tac) for _kw, tid, tac in _mref.POLICY_MITRE_RULES
+                  if tid not in _mref._techniques or tac not in _mref._tactics_of(tid) or tac not in _lpm.MITRE_TACTICS]
+    check("MITRE ตาราง policy: ทุกแถวเป็นรหัสที่มีจริงใน ATT&CK และ tactic เป็นของ technique นั้น (และอยู่ในรายชื่อ tactic ที่ระบบรับ)",
+          bool(_mref.POLICY_MITRE_RULES) and not _bad_rules, str(_bad_rules))
+    _pm = _mref.policy_mitre
+    check("MITRE ตาราง policy: จับคู่ถูก (Password Reset -> T1098, Account Disabled -> T1531, spraying -> T1110.003 ไม่ใช่ T1110, Expired -> T1078, RDP -> T1021.001) "
+          "และ ESET Inspect / Cobalt Strike / ชื่อว่าง = None (ให้ vendor/AI เลือก)",
+          _pm("Password Reset Attempted - Microsoft Windows")[1].startswith("T1098 ") and _pm("User Account Disabled - Microsoft Windows")[1].startswith("T1531")
+          and _pm("Password spraying attempts from an IP - Unix- Linux-AIX")[1].startswith("T1110.003")
+          and _pm("Failed Login Using Expired User Account")[1].startswith("T1078 ") and _pm("RDP Successful Logons - Microsoft Windows")[1].startswith("T1021.001")
+          and _pm("Large Frequency of Failed SSH Authentication Attempts From an IP") == ("Credential Access", "T1110 - Brute Force")
+          and _pm("ESET Inspect Alert with Severity Score") is None and _pm("Possible suspicious process associated with Cobalt strike") is None
+          and _pm("") is None and _pm(None) is None)
+    _lp_src = open(os.path.join(BASE, "backend", "log_parser.py"), encoding="utf-8").read()
+    check("MITRE ตาราง policy: log_parser ใช้ลำดับ vendor -> policy_mitre -> AI และไม่มีกฎคำค้นเดิม (eset/disable -> T1218, password reset -> T1110)",
+          "or policy_mitre(payload.get('policy_name', ''))" in _lp_src and "Brute Force / Credential Stuffing\"" not in _lp_src
+          and '"eset", "defense evasion"' not in _lp_src)
+
     # --- log ที่ MITRE แนะนำ (Detection) เทียบกับชนิด Log Source ของเรา ---
     from backend.mitre_ref import detections_for as _detf
     from backend.log_source_ref import mitre_log_matches as _mlm, MITRE_LOG_MATCH as _MLM, LOG_SOURCE_TYPES as _LST

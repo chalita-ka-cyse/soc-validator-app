@@ -135,3 +135,46 @@ def detections_for(technique_text: str, log_source: str = "") -> dict:
         result.update(technique=cand, from_parent=i > 0, status=status, items=items[:DETECTIONS_MAX])
         return result
     return result
+
+
+# ชื่อ policy -> รหัส MITRE ตายตัว (เจ้าของอนุมัติ 4 ธ.ค. 2026) ใช้เมื่อ vendor ไม่ใส่ช่อง MITRE: policy เดียวกันได้รหัสเดียวกันเสมอ
+# แทนกฎคำค้นเดิม 3 ข้อที่หยาบ ("eset"/"disable" -> T1218, "password reset" -> T1110) และแทนการให้ AI เลือกเอง (ตอบไม่คงที่)
+# เทียบแบบ "มีคำนี้อยู่ในชื่อ policy" ไม่สนตัวพิมพ์ ใช้แถวแรกที่ตรง (ลำดับสำคัญ) tactic ต้องเป็น tactic ของ technique นั้นจริง (smoke test เช็ก)
+# ไม่ใส่โดยตั้งใจ (กว้างเกินจะชี้รหัสเดียว ให้ vendor/AI เลือก): ESET Inspect Alert, ESET Threat Detected and Not Remediated, Cobalt Strike, Activity towards a rare hostname
+POLICY_MITRE_RULES = [
+    (("password spraying",), "T1110.003", "Credential Access"),
+    (("expired user account",), "T1078", "Initial Access"),
+    (("failed ssh", "failed sshd", "multiple logon failures", "lockout", "locked out"), "T1110", "Credential Access"),
+    (("successful ssh login", "distinct destination hosts accessed over ssh"), "T1021.004", "Lateral Movement"),
+    (("linux login using privileged account",), "T1078.003", "Initial Access"),
+    (("rdp successful logon", "remote interactive logon to domain controller"), "T1021.001", "Lateral Movement"),
+    (("security group", "global group", "local group", "removed from administrators group"), "T1098.007", "Persistence"),
+    (("password reset", "password change"), "T1098", "Persistence"),
+    (("user account enabled",), "T1098", "Persistence"),
+    (("user account created",), "T1136", "Persistence"),
+    (("account deleted", "account was deleted", "account disabled"), "T1531", "Impact"),
+    (("asymmetric pre-authentication",), "T1558", "Credential Access"),
+    (("unpac-the-hash", "hash passing", "mimikatz"), "T1550.002", "Lateral Movement"),
+    (("petitpotam",), "T1187", "Credential Access"),
+    (("nofilter",), "T1134", "Privilege Escalation"),
+    (("privilege enumeration",), "T1069.001", "Discovery"),
+    (("log clearing",), "T1685.005", "Defense Evasion"),
+    (("scheduled task with password",), "T1053.005", "Execution"),
+    (("unified messaging",), "T1190", "Initial Access"),
+    (("lolbin", "browser spawned suspicious child"), "T1218", "Defense Evasion"),
+    (("cryptocurrency mining",), "T1496.001", "Impact"),
+    (("repeated access to same blocked url",), "T1071.001", "Command and Control"),
+]
+
+
+def policy_mitre(policy_name: str):
+    """(tactic, 'T1098 - Account Manipulation') จากตาราง POLICY_MITRE_RULES หรือ None ถ้าชื่อ policy ไม่ตรงแถวไหน
+    (รหัสที่ไม่มีในตาราง ATT&CK ในเครื่อง = None กันรหัสผิดหลุดไป)"""
+    name = str(policy_name or "").lower()
+    if not name.strip():
+        return None
+    for keywords, tid, tactic in POLICY_MITRE_RULES:
+        if any(k in name for k in keywords):
+            canon = format_technique(tid)
+            return (tactic, canon) if canon else None
+    return None

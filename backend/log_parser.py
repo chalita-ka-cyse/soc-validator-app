@@ -10,7 +10,7 @@ from typing import Dict, Any, Optional  # ชนิดข้อมูลสำ�
 from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip, extract_urls, check_virustotal_url, URL_MAX_CHECK, strip_vendor_portal_urls
 from backend.threat_intel import extract_hashes, check_virustotal_hash, HASH_MAX_CHECK
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
-from backend.mitre_ref import vendor_mitre, technique_exists, format_technique, mitigations_for
+from backend.mitre_ref import vendor_mitre, technique_exists, format_technique, mitigations_for, policy_mitre
 from backend.log_source_ref import log_source_type
 from backend.port_ref import extract_ports, ports_prompt_line, annotate_ports
 from backend.vendor_sla import parse_vendor_notify, strip_notify_lines   # เวลาส่งเมล/TTI->TTN ในเนื้อเมลแจ้งเตือนของ vendor
@@ -215,25 +215,14 @@ def sanitize_ai_result(parsed, mapped_tactic: str, mapped_technique: str) -> dic
 async def generate_ai_analysis(payload: dict) -> dict:
     policy_info = SEVERITY_POLICY.get(payload['internal_severity'], SEVERITY_POLICY['Low'])
 
-    # ค้นเฉพาะชื่อ policy (เดิมค้นทั้ง log ทำให้บรรทัด "MITRE Tactic credential-access" ของ vendor ดันทุกเคสเป็น T1110)
-    policy_text = str(payload['policy_name']).lower()
-
     mapped_tactic = "Initial Access"
     mapped_technique = "N/A"
 
-    # ช่อง MITRE ที่ vendor ใส่ในรายงานเชื่อถือกว่ากฎคำค้น (แปลงชื่อ technique เป็นรหัสด้วยตาราง ATT&CK ในเครื่อง)
-    vendor_map = payload.get('fixed_mitre') or vendor_mitre(payload.get('raw_log', ''))
+    # ลำดับ (4 ธ.ค. 2026): ช่อง MITRE ของ vendor (แปลงชื่อเป็นรหัสด้วยตาราง ATT&CK ในเครื่อง) -> ตารางชื่อ policy (POLICY_MITRE_RULES ใน mitre_ref.py)
+    # -> ไม่ตรงทั้งคู่ = N/A ให้ AI เลือกรหัส (ตรวจว่ามีจริงใน sanitize_ai_result) ค้นเฉพาะชื่อ policy ไม่ค้นทั้ง log
+    vendor_map = payload.get('fixed_mitre') or vendor_mitre(payload.get('raw_log', '')) or policy_mitre(payload.get('policy_name', ''))
     if vendor_map:
         mapped_tactic, mapped_technique = vendor_map
-    elif any(k in policy_text for k in ["credential", "dumper", "lsass", "mimikatz", "brute force", "password reset", "login attempt", "failed ssh"]):
-        mapped_tactic = "Credential Access"
-        mapped_technique = "T1110 - Brute Force / Credential Stuffing"
-    elif any(k in policy_text for k in ["powershell", "cmd", "script", "execution", "process create"]):
-        mapped_tactic = "Execution"
-        mapped_technique = "T1059 - Command and Scripting Interpreter"
-    elif any(k in policy_text for k in ["eset", "defense evasion", "disable", "bypass", "vssadmin", "tamper"]):
-        mapped_tactic = "Defense Evasion"
-        mapped_technique = "T1218 - System Binary Proxy Execution"
 
     # คำสั่งทั้งหมดอยู่ใน system message เท่านั้น ส่วนข้อความจาก log/vendor ใส่ในบล็อก <log_data> ของ user message ในฐานะ "ข้อมูล"
     system_prompt = f"""คุณคือ SOC Lead / Senior Security Analyst จงวิเคราะห์ Incident สรุปเนื้อหาและผลกระทบให้ชัดเจนสำหรับ SOC Report
