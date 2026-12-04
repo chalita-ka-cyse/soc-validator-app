@@ -501,18 +501,20 @@
             <!-- 📈 3. MITRE TACTICS & ROI TIME SAVED ROW -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-                <!-- 🎯 ฝั่งซ้าย: Top MITRE ATT&CK Tactics (กว้าง 8/12 ช่อง) -->
+                <!-- 🎯 ฝั่งซ้าย: Top MITRE ATT&CK Techniques (กว้าง 8/12 ช่อง) -->
                 <div
                     class="lg:col-span-8 cyber-panel p-5 rounded-xl space-y-3 flex flex-col justify-between min-h-[360px] lg:h-[540px]">
                     <h3
                         class="text-sm font-bold mitre-title uppercase tracking-wider flex items-center justify-between">
-                        <span class="flex items-center gap-1.5"><i class="ic ic-target"></i> Top MITRE ATT&CK Tactics</span>
+                        <span class="flex items-center gap-1.5"><i class="ic ic-target"></i> Top MITRE ATT&CK Techniques</span>
                         <span class="text-[10px] text-slate-500 font-normal">Threat Vectors</span>
                     </h3>
                     <!-- กราฟยืดเต็มพื้นที่ที่เหลือของกรอบ (กรอบสูง 540px เท่ากับแถวบน และเท่ากรอบ ROI ด้านขวา) -->
                     <div id="mitreChartWrap" class="flex-1 min-h-[240px] w-full relative pt-1">
                         <canvas id="chartTopPolicies"></canvas>
                     </div>
+                    <!-- จำนวน Ticket ที่ไม่ทราบรหัส MITRE (N/A) ไม่นับในกราฟ (charts.js) -->
+                    <div id="mitreChartNote" class="text-xs font-mono text-slate-500"></div>
                 </div>
 
                 <!-- ⚡ ฝั่งขวา: Big ROI Time Saved Box (กว้าง 4/12 ช่อง ความสูงเท่ากราฟ Mitre เป๊ะ) -->

@@ -424,29 +424,26 @@ function renderTopTargetedAssets(items) {
         if (topUsersList) topUsersList.innerHTML = `<div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล User</div>`;
         if (topHostsList) topHostsList.innerHTML = `<div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล Host</div>`;
         if (topPoliciesChartInstance) topPoliciesChartInstance.destroy();
+        const emptyNote = document.getElementById('mitreChartNote');
+        if (emptyNote) emptyNote.textContent = '';
         return;
     }
 
-    // --- 1. Top MITRE ATT&CK Tactics & Techniques (Bar Chart) ---
+    // --- 1. Top MITRE ATT&CK Techniques (Bar Chart) ---
+    // ชื่อแท่ง = "T1110 Brute Force (Credential Access)" ให้ตรงกับ heatmap ของ Executive และหน้า Ticket (4 ธ.ค. 2026)
+    // Ticket ที่ไม่มีรหัส (N/A) ไม่นับ (เดิมถูกนับเป็น "Initial Access" ทำให้ดูเหมือนถูกเจาะระบบ) แจ้งจำนวนไว้ใต้กราฟ + รายงาน PDF
     const tacticCounts = {};
+    let mitreUnknown = 0;
     items.forEach(x => {
-        const tactic = x.mitre_tactic || 'Initial Access';
-        
-        // 🎯 สกัดล้างรหัส Txxxx หรือ Txxxx.xxx และเครื่องหมายกั้นออกตอนแสดงผลบนกราฟ
-        let technique = (x.mitre_technique || '')
-            .replace(/^T\d+(?:\.\d+)?\s*[-–:]\s*/i, '') // ตัด T1110 - ออก
-            .trim();
-
-        // ประกอบร่างเป็น "Tactic: Technique" (ถ้าไม่มี Technique หรือเป็น N/A ให้แสดงแค่ Tactic)
-        let labelName = tactic;
-        if (technique && technique !== 'N/A' && technique !== 'Unknown') {
-            labelName = `${tactic}: ${technique}`;
-        }
-
-        if (labelName && labelName !== 'N/A' && labelName !== 'Unknown') {
-            tacticCounts[labelName] = (tacticCounts[labelName] || 0) + 1;
-        }
+        const m = String(x.mitre_technique || '').trim().match(/^(T\d{4}(?:\.\d{3})?)\b\s*(?:[-–:]\s*(.*))?$/i);
+        if (!m) { mitreUnknown++; return; }
+        const tactic = String(x.mitre_tactic || '').trim();
+        const labelName = `${m[1].toUpperCase()} ${(m[2] || '').trim()}`.trim() + (tactic ? ` (${tactic})` : '');
+        tacticCounts[labelName] = (tacticCounts[labelName] || 0) + 1;
     });
+    const mitreNote = document.getElementById('mitreChartNote');
+    if (mitreNote) mitreNote.textContent = mitreUnknown ? `ไม่ทราบรหัส MITRE (N/A) ${fmtNum(mitreUnknown)} Ticket ไม่นับในกราฟ` : '';
+    if (dashReportData) dashReportData.mitreUnknown = mitreUnknown;
 
     const sortedTactics = Object.entries(tacticCounts)
         .sort((a, b) => b[1] - a[1])
@@ -491,7 +488,7 @@ function renderTopTargetedAssets(items) {
                             callback: function (value) {
                                 const label = this.getLabelForValue(value);
                                 // ตัดทอนความยาวข้อความบนแกน Y ไม่ให้ล้นกรอบ
-                                return label.length > 34 ? label.substr(0, 34) + '…' : label;
+                                return label.length > 40 ? label.substr(0, 40) + '…' : label;
                             }
                         }
                     }

@@ -465,7 +465,8 @@ function rpBuildInternal(snap) {
     const viewText = viewSel && viewSel.selectedIndex >= 0 ? viewSel.options[viewSel.selectedIndex].text : '';
     const charts = rpFigure(rpChartImage(trendChartInstance, 'v'), `ภาพที่ 1 แนวโน้มภัยคุกคามจริงเทียบกับการแจ้งเตือนผิดพลาด${viewText ? ` (มุมมอง ${viewText})` : ''}`)
         + rpFigure(rpChartImage(severityChartInstance, 'donut'), 'ภาพที่ 2 สัดส่วน Ticket ตามระดับความรุนแรงภายใน', true);
-    const mitre = rpFigure(rpChartImage(topPoliciesChartInstance, 'h'), 'ภาพที่ 3 MITRE ATT&CK Tactic / Technique ที่พบบ่อย (สูงสุด 10 อันดับ)');
+    const mitre = rpFigure(rpChartImage(topPoliciesChartInstance, 'h'), 'ภาพที่ 3 MITRE ATT&CK Technique ที่พบบ่อย (สูงสุด 10 อันดับ) ในวงเล็บคือ Tactic'
+        + (d.mitreUnknown ? ` · ไม่ทราบรหัส (N/A) ${fmtNum(d.mitreUnknown)} Ticket ไม่นับในกราฟ` : ''));
 
     // 5. เป้าหมายที่ถูกโจมตีบ่อย
     const assetCols = [{ th: 'ลำดับ', w: '16%', num: true }, { th: 'ชื่อ', w: '60%' }, { th: 'Ticket', w: '24%', num: true }];
