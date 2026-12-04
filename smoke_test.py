@@ -914,6 +914,13 @@ def main():
           and _s_ext.status_code == 400 and 'id="vendorSlaModal"' in _ix_vn and 'onclick="openVendorSlaImport()"' in _ix_vn
           and "/vendor-sla/import`" in _his and "escapeHtml(e.value)" in _his and "vendor_sla_import:" in _adm,
           f"{_sc.status_code} {_s_nohead.text[:100]} {_s_ext.status_code}")
+    _cj = client.get("/js/history.js")
+    _ci = client.get("/")
+    _ca = client.get("/api/v1/auth/status")
+    check("แคช: หน้าเว็บ/JS ส่ง Cache-Control: no-cache (หลังอัปเดตโค้ด เบราว์เซอร์ไม่ใช้ JS เก่า) ส่วน /api ยังเป็น no-store",
+          _cj.status_code == 200 and _cj.headers.get("cache-control") == "no-cache"
+          and _ci.headers.get("cache-control") == "no-cache" and _ca.headers.get("cache-control") == "no-store",
+          f"{_cj.status_code} {_cj.headers.get('cache-control')} / {_ci.headers.get('cache-control')} / {_ca.headers.get('cache-control')}")
     raw_evidence_tests(client, db, loop)
 
     # --- อัปโหลดไฟล์: error ต้องเป็น JSON ที่หน้าเว็บอ่านได้เสมอ (เดิม 500 เป็นข้อความธรรมดา หน้าเว็บขึ้น "Unexpected token") ---

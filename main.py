@@ -89,6 +89,9 @@ async def security_middleware(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"   # ข้อมูลเคส/บัญชีห้ามถูกแคชไว้ในเบราว์เซอร์
+    elif "cache-control" not in response.headers:
+        # หน้าเว็บ/JS/CSS: ให้เบราว์เซอร์ถามเซิร์ฟเวอร์ทุกครั้ง (ไฟล์ไม่เปลี่ยน = 304 ใช้ของเดิม) กันใช้ JS เก่าหลังอัปเดตโค้ด
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 app.include_router(auth_api.router)
