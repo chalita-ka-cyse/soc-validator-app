@@ -702,7 +702,7 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     const kpis = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
             ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700 acc-white', fmtNum(items.length), 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
-            ${card("execGoToHistory('Critical')", 'ดู Ticket Critical ของเดือนนี้ใน Tab 3 (Ticket High ดูได้จากกราฟ)', 'border-slate-700 acc-orange', fmtNum(severeNow), 'text-orange-400', 'Critical + High',
+            ${card("execGoToHistory(['Critical', 'High'])", 'ดู Ticket Critical และ High ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-orange', fmtNum(severeNow), 'text-orange-400', 'Critical + High',
                 `<div class="text-xs text-slate-400 mt-1">Critical ${fmtNum(cur.critical)} · High ${fmtNum(cur.high)}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
             ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'border-slate-700 acc-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
                 `<div class="text-xs text-slate-400 mt-1">${fmtNum(closedNow.closed)} จาก ${fmtNum(closedNow.counted)} Ticket</div>${pctExtra}`)}

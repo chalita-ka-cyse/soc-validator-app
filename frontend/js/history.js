@@ -78,8 +78,9 @@ function describeHistoryFilters() {
     const parts = [];
     const val = id => document.getElementById(id)?.value || '';
     const view = getSeverityView();
-    if (val('severitySelectFilter') && val('severitySelectFilter') !== 'ALL') {
-        parts.push(`Severity (${view === 'vendor' ? 'Vendor' : view === 'compare' ? 'เปรียบเทียบ' : 'Internal'}) = ${val('severitySelectFilter')}`);
+    const sevPicked = histMultiValues('severitySelectFilter');
+    if (sevPicked.length) {
+        parts.push(`Severity (${view === 'vendor' ? 'Vendor' : view === 'compare' ? 'เปรียบเทียบ' : 'Internal'}) = ${sevPicked.join(' / ')}`);
     }
     if (view === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked) parts.push('เฉพาะที่ Vendor กับ Internal ไม่ตรงกัน');
     if (val('verdictSelectFilter') && val('verdictSelectFilter') !== 'ALL') parts.push(`Verdict = ${val('verdictSelectFilter')}`);
@@ -458,12 +459,12 @@ function histActiveFilterList() {
     if (getSeverityView() === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked)
         list.push({ key: 'mismatch', label: 'เฉพาะที่ไม่ตรงกัน' });
     // ตัวกรองแบบเลือกได้หลายค่า: ป้ายแสดงทุกค่าที่เลือก
-    [['statusSelectFilter', 'Status'], ['intelSelectFilter', 'IP / URL / Hash Intel']].forEach(([id, name]) => {
+    [['severitySelectFilter', 'Severity'], ['statusSelectFilter', 'Status'], ['intelSelectFilter', 'IP / URL / Hash Intel']].forEach(([id, name]) => {
         const sel = document.getElementById(id);
         const picked = sel ? [...sel.options].filter(o => o.selected && o.value !== 'ALL').map(o => o.textContent) : [];
         if (picked.length) list.push({ key: id, label: `${name}: ${picked.join(', ')}` });
     });
-    [['severitySelectFilter', 'Severity'], ['verdictSelectFilter', 'Verdict'], ['vendorSlaSelectFilter', 'Vendor SLA'],
+    [['verdictSelectFilter', 'Verdict'], ['vendorSlaSelectFilter', 'Vendor SLA'],
      ['teamSelectFilter', 'Team'], ['reviewSelectFilter', 'Review']].forEach(([id, name]) => {
         if (val(id) && val(id) !== 'ALL') list.push({ key: id, label: `${name}: ${text(id)}` });
     });
@@ -548,7 +549,7 @@ function filterHistoryTable() {
     syncHistFilterUi();
     const startDateVal = document.getElementById('startDateFilter')?.value;
     const endDateVal = document.getElementById('endDateFilter')?.value;
-    const severityVal = document.getElementById('severitySelectFilter')?.value || 'ALL';
+    const severityVals = histMultiValues('severitySelectFilter').map(s => s.toLowerCase());   // [] = ทุกระดับ
     const verdictVal = document.getElementById('verdictSelectFilter')?.value || 'ALL';
     const vendorSlaVal = document.getElementById('vendorSlaSelectFilter')?.value || 'ALL';
     const statusVals = histMultiValues('statusSelectFilter');   // [] = ทุกสถานะ
@@ -571,11 +572,11 @@ function filterHistoryTable() {
 
         // Severity: ตามมุมมองที่เลือก (Internal / Vendor / เปรียบเทียบ = ตรงถ้าฝั่งใดฝั่งหนึ่งเป็นค่านั้น)
         const vSev = vendorSevOf(item), iSev = internalSevOf(item);
-        if (severityVal !== 'ALL') {
-            const want = severityVal.toLowerCase();
-            const ok = sevView === 'vendor' ? vSev === want
-                : sevView === 'compare' ? (vSev === want || iSev === want)
-                : iSev === want;
+        // เลือกหลายระดับ = ตรงระดับใดระดับหนึ่ง
+        if (severityVals.length) {
+            const ok = sevView === 'vendor' ? severityVals.includes(vSev)
+                : sevView === 'compare' ? (severityVals.includes(vSev) || severityVals.includes(iSev))
+                : severityVals.includes(iSev);
             if (!ok) return false;
         }
         if (mismatchOnly && vSev === iSev) return false;

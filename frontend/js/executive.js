@@ -79,7 +79,10 @@ function execGoToHistory(sevLabel, policyName, status) {
     if (policyName) setPolicyFilter(policyName);
     if (status) document.getElementById('statusSelectFilter').value = status;   // pending / in_progress / closed
     document.getElementById('severityViewSelect').value = 'vendor';
-    document.getElementById('severitySelectFilter').value = sevLabel || 'ALL';
+    // sevLabel เป็น array ได้ (เช่น ['Critical', 'High'] ของการ์ด Critical + High) = เลือกหลายระดับ
+    const sevSel = document.getElementById('severitySelectFilter');
+    const sevWant = (Array.isArray(sevLabel) ? sevLabel : [sevLabel]).filter(Boolean);
+    [...sevSel.options].forEach(o => { o.selected = sevWant.length ? sevWant.includes(o.value) : o.value === 'ALL'; });
     document.getElementById('startDateFilter').value = `${ym}-01`;
     document.getElementById('endDateFilter').value = `${ym}-${String(lastDay).padStart(2, '0')}`;
     onSeverityViewChange();  // อัปเดตหัวคอลัมน์ + กรองข้อมูลที่มีอยู่
