@@ -2552,7 +2552,7 @@ def main():
               "function rpMitreSection" in _rp_m and "rpMitreSection(st.mitre || execMitreStats(items))" in _rp_m
               and len(re.findall(r"rpSection\(\d", _rp_m.split("function rpBuildExecutive")[1])) == 7
               and all(f".mitre-heat-{i} " in _th_m and f"html.light .mitre-heat-{i} " in _th_m for i in range(1, 5))
-              and ".mitre-grid" in _th_m and ".mitre-tile" in _th_m)
+              and ".mitre-grid" in _th_m and ".mitre-tile" in _th_m and ".mitre-tp {" in _th_m and "class=\"mitre-tp\"" in _ec_m)
         check("Tab 4: มีมุมมองกราฟ (execcharts.js โหลดหลัง executive.js + ปุ่มส่งออก PDF + executive.js รวมกราฟและรายละเอียดเป็นหน้าเดียว ไม่มีปุ่มสลับมุมมอง)",
               "js/execcharts.js" in html and html.index("js/executive.js") < html.index("js/execcharts.js")
               and 'id="execPdfBtn"' in html and "execViewBtnCharts" not in html

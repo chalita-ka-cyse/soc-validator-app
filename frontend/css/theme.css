@@ -489,14 +489,17 @@ html body select.hist-filter.is-active:not([type="checkbox"]):not([type="radio"]
 .hist-chip button:hover { opacity: 1; }
 .hist-chip-clear { color: var(--t400); text-decoration: underline; }
 .hist-chip-clear:hover { color: var(--t200); }
-/* MITRE ATT&CK Heatmap ของ Tab Executive (execMitrePanel ใน execcharts.js): ช่อง technique + ความเข้ม 4 ระดับ (ฟ้า = ความถี่ ไม่ใช่ความรุนแรง) */
+/* MITRE ATT&CK Heatmap ของ Tab Executive (execMitrePanel ใน execcharts.js): ช่อง technique + ความเข้ม 4 ระดับ (ฟ้า = ความถี่ ไม่ใช่ความรุนแรง)
+   สีทึบ (ไม่โปร่งใส) + แถบซ้ายเข้มขึ้นตามระดับ ให้แยกระดับได้ชัด (ปรับ 4 ธ.ค. 2026 เจ้าของบอกบางกล่องมองยาก) ตัวหนังสือบนทุกระดับ >= 4.5:1
+   ป้าย TP (.mitre-tp) พื้นแดงตัวขาว อ่านได้บนทุกระดับสี (ตัวแดงบนพื้นฟ้าเข้มอ่านไม่ออก) */
 .mitre-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.9rem; align-items: start; }
-.mitre-tile { border: 1px solid var(--glass-line); border-radius: 8px; padding: 0.4rem 0.55rem; }
-.mitre-heat-1 { background: rgba(56, 189, 248, 0.08); }
-.mitre-heat-2 { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.35); }
-.mitre-heat-3 { background: rgba(56, 189, 248, 0.32); border-color: rgba(56, 189, 248, 0.55); }
-.mitre-heat-4 { background: rgba(56, 189, 248, 0.50); border-color: rgba(56, 189, 248, 0.85); }
-html.light .mitre-heat-1 { background: rgba(2, 132, 199, 0.06); }
-html.light .mitre-heat-2 { background: rgba(2, 132, 199, 0.14); border-color: rgba(2, 132, 199, 0.30); }
-html.light .mitre-heat-3 { background: rgba(2, 132, 199, 0.26); border-color: rgba(2, 132, 199, 0.50); }
-html.light .mitre-heat-4 { background: rgba(2, 132, 199, 0.42); border-color: rgba(2, 132, 199, 0.80); }
+.mitre-tile { border: 1px solid var(--glass-line); border-left-width: 4px; border-radius: 8px; padding: 0.4rem 0.55rem; }
+.mitre-heat-1 { background: #1a3b5c; border-color: #2b5a85; }
+.mitre-heat-2 { background: #174a73; border-color: #2f73a8; }
+.mitre-heat-3 { background: #14598b; border-color: #38a0d8; }
+.mitre-heat-4 { background: #106ca8; border-color: #7dd3fc; }
+html.light .mitre-heat-1 { background: #e1f0f8; border-color: #9fd0ea; }
+html.light .mitre-heat-2 { background: #b3daee; border-color: #5fb1dc; }
+html.light .mitre-heat-3 { background: #80c2e3; border-color: #1f8fca; }
+html.light .mitre-heat-4 { background: #49a6d7; border-color: #075985; }
+.mitre-tp { display: inline-block; padding: 0 0.35rem; border-radius: 4px; background: #b91c1c; color: #ffffff; font-weight: 700; }

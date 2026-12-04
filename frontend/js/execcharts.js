@@ -618,7 +618,7 @@ function execMitrePanel(m, monthText) {
         return `<div class="mitre-tile mitre-heat-${execMitreLevel(x.count, m.max)}" title="${escapeHtml(tip)}">
             <div class="font-mono text-xs text-slate-200 font-bold">${escapeHtml(x.code)}</div>
             <div class="text-xs text-slate-300 leading-snug">${escapeHtml(x.name)}</div>
-            <div class="text-xs font-mono text-slate-200 mt-1">${fmtNum(x.count)}${x.tp ? ` · <span class="text-red-400 font-bold">TP ${fmtNum(x.tp)}</span>` : ''}</div></div>`;
+            <div class="text-xs font-mono text-slate-200 mt-1">${fmtNum(x.count)}${x.tp ? ` · <span class="mitre-tp">TP ${fmtNum(x.tp)}</span>` : ''}</div></div>`;
     };
     const cols = found.map(c => `
         <div class="min-w-0">
