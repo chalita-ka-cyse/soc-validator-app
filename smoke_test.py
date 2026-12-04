@@ -1730,6 +1730,29 @@ def main():
     _upd = open(os.path.join(BASE, "update_mitre_table.py"), encoding="utf-8").read()
     check("MITRE: update_mitre_table.py รันเฉพาะตอนสั่งตรง (__main__) ไม่ฝัง key และไม่เขียนทับไฟล์ถ้าข้อมูลผิดปกติ",
           'if __name__ == "__main__"' in _upd and "API_KEY" not in _upd.upper() and "SystemExit" in _upd)
+    _mtechs = _mitre.get("techniques", {})
+    _mnames = _mitre.get("mitigations", {})
+    check("MITRE: ตารางมี Mitigation (>= 30 แบบ) และทุกรหัส M ที่ technique อ้างถึงมีชื่ออยู่ในรายการ",
+          len(_mnames) >= 30 and all(isinstance(v.get("mitigations"), list) and all(m in _mnames for m in v["mitigations"])
+                                     for v in _mtechs.values()))
+    check("MITRE: Detection ทุกรายการเป็น [ระบบ, ชื่อ log, ช่อง/Event ID] และมี technique ที่มี Detection >= 300 ตัว",
+          sum(1 for v in _mtechs.values() if v.get("detections")) >= 300
+          and all(isinstance(v.get("detections"), list) and all(isinstance(d, list) and len(d) == 3 and d[1] for d in v["detections"])
+                  for v in _mtechs.values()))
+    check("MITRE: update_mitre_table.py มีด่านกันพลาดของ Mitigation/Detection และดึงจากความสัมพันธ์ mitigates/detects",
+          all(s in _upd for s in ("MIN_MITIGATIONS", "MIN_DETECTION_TECHNIQUES", '"mitigates"', '"detects"', "x_mitre_log_source_references")))
+    try:
+        import update_mitre_table as _umt
+        _mini = {"objects": [{"type": "attack-pattern", "id": "ap--1", "name": "X",
+                              "external_references": [{"source_name": "mitre-attack", "external_id": "T9999"}]}]}
+        try:
+            _umt.build_table(_mini)
+            _guard_ok = False
+        except SystemExit:
+            _guard_ok = True
+    except Exception as _e:
+        _guard_ok = False
+    check("MITRE: build_table ข้อมูลผิดปกติ (technique น้อยเกิน) หยุดด้วย SystemExit ไม่เขียนทับไฟล์", _guard_ok)
 
     import backend.log_parser as _lp
     _orig_abuse, _orig_vt = _lp.check_abuseipdb, _lp.check_virustotal
