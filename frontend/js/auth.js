@@ -223,7 +223,8 @@ function onAuthenticated(user) {
 async function initAuth() {
     const ssoError = takeSsoError();
     try {   // ดึงตั้งแต่แรก: ใช้ทั้งหน้าล็อกอินตอนนี้ และตอน session หมดอายุภายหลัง
-        const s = await fetch(authUrl('/auth/status'));
+        // ต่อเวลาท้าย URL + no-store: อุปกรณ์ HTTPS ตัวกลางของ IT เคยส่งคำตอบเก่า (ไม่มี sso_enabled) ทำให้ปุ่ม Microsoft ไม่ขึ้น
+        const s = await fetch(authUrl(`/auth/status?_=${Date.now()}`), { cache: 'no-store' });
         if (s.ok) window.AUTH_OPTIONS = await s.json();
     } catch (e) { /* ใช้ค่าเริ่มต้น (แบบรหัสผ่านเดิม) */ }
     try {
