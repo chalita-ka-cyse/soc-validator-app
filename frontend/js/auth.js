@@ -55,6 +55,8 @@ function showLoginOverlay(message) {
     card.classList.remove('hidden');
     const err = document.getElementById('loginError');
     if (err && message) err.textContent = message;
+    // ปรับปุ่ม Microsoft / ช่องรหัสผ่านทุกครั้ง: คำขออื่นที่ได้ 401 อาจเปิดหน้านี้ก่อน initAuth รู้ว่าเปิด SSO (เคยทำให้ปุ่มไม่ขึ้น)
+    loginApplyOptions();
     if (alreadyShown) return;   // กำลังพิมพ์อยู่ ไม่ล้างช่อง ไม่แย่งโฟกัส
     loginShowStep(1);
     if (err && message) err.textContent = message;   // loginShowStep ล้างข้อความไปแล้ว ใส่กลับ
@@ -76,6 +78,7 @@ function loginApplyOptions() {
     document.getElementById('loginSsoBox')?.classList.toggle('hidden', !ssoOn);
     document.getElementById('loginSsoDivider')?.classList.toggle('hidden', !(ssoOn && pwOn));
     document.getElementById('loginPwHint')?.classList.toggle('hidden', !pwOn);
+    if (!pwOn) document.getElementById('loginStep1')?.classList.add('hidden');
 }
 
 // ไปหน้าล็อกอินของ Microsoft (เซิร์ฟเวอร์จะส่งกลับมาหน้าแรกเมื่อเสร็จ)
