@@ -57,6 +57,10 @@ os.environ["SOC_DB_PATH"] = os.path.join(_TMP, "smoke.db")
 # กุญแจเข้ารหัส secret ของ 2FA สำหรับเทสเท่านั้น (ตั้งก่อน load_dotenv ค่าใน .env จริงจึงไม่ถูกใช้)
 from cryptography.fernet import Fernet as _Fernet  # noqa: E402
 os.environ["SOC_SECRET_KEY"] = _Fernet.generate_key().decode()
+# SSO: เทสเริ่มแบบไม่ได้ตั้งค่า (ค่าว่างตั้งก่อน load_dotenv ค่าใน .env จริงจึงไม่ถูกใช้) sso_tests() ใส่ค่าทดสอบเองชั่วคราว
+for _k in ("SOC_SSO_TENANT_ID", "SOC_SSO_CLIENT_ID", "SOC_SSO_CLIENT_SECRET", "SOC_SSO_REDIRECT_URI"):
+    os.environ[_k] = ""
+os.environ["SOC_LOCAL_LOGIN"] = "0"
 
 # 2) กันโหลด EasyOCR
 _fake_ocr = types.ModuleType("backend.ocr_service")
@@ -150,7 +154,8 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
     check("ล็อกอิน: ยังไม่ล็อกอิน -> ทุก endpoint ข้อมูล/แก้ไข/จัดการบัญชีตอบ 401", not not401, "; ".join(not401))
     # รายการ probes ข้างบนเขียนมือ เพิ่ม endpoint ใหม่แล้วลืมใส่ได้ จึงไล่จากเส้นทางจริงของแอปซ้ำอีกรอบ
     # (เส้นทางที่เป็นสาธารณะโดยตั้งใจมีแค่ชุดนี้ ที่เหลือใต้ /api/v1 ต้องตอบ 401 ถ้ายังไม่ล็อกอิน)
-    public_ok = {("POST", "/auth/login"), ("POST", "/auth/login/2fa"), ("POST", "/auth/logout"), ("GET", "/auth/status")}
+    public_ok = {("POST", "/auth/login"), ("POST", "/auth/login/2fa"), ("POST", "/auth/logout"), ("GET", "/auth/status"),
+                 ("GET", "/auth/sso/start"), ("GET", "/auth/sso/callback")}   # 2 เส้นหลัง = ล็อกอิน Microsoft (ต้องเข้าได้ก่อนมี session)
     unguarded = []
     for route in app_main.app.routes:
         rpath = getattr(route, "path", "")
@@ -165,7 +170,9 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
             if code != 401:
                 unguarded.append(f"{m} {short}={code}")
     check("ล็อกอิน: ทุกเส้นทางจริงใต้ /api/v1 (ไล่จาก app.routes) นอกจากชุดสาธารณะ ตอบ 401 เมื่อไม่ล็อกอิน", not unguarded, "; ".join(unguarded))
-    check("ล็อกอิน: /auth/status เป็นสาธารณะและบอกว่ามีบัญชีแล้ว", anon.get(f"{api}/auth/status").json() == {"has_users": True})
+    _st = anon.get(f"{api}/auth/status").json()
+    check("ล็อกอิน: /auth/status เป็นสาธารณะ บอกว่ามีบัญชีแล้ว + ยังไม่ได้ตั้ง SSO = ใช้รหัสผ่านได้ (ไม่มีค่าลับในคำตอบ)",
+          _st == {"has_users": True, "sso_enabled": False, "password_login": True}, str(_st))
     # ไฟล์ในโฟลเดอร์โปรเจกต์ (CLAUDE.md บอกโครงสร้าง/จุดอ่อนของระบบ, .env, DB, โค้ด) ต้องเปิดผ่านหน้าเว็บไม่ได้
     # ทั้งตอนไม่ล็อกอินและล็อกอินแล้ว รวมลูกเล่น ../ หลุดออกจากโฟลเดอร์ js/css (พิมพ์แค่รหัสตอบกลับ ไม่พิมพ์เนื้อหา)
     secret_paths = ["/CLAUDE.md", "/claude.md", "/.env", "/vendor_incidents.db", "/main.py", "/smoke_test.py",
@@ -571,6 +578,210 @@ def twofa_tests(TestClient, app_main, db, auth_mod, client):
         set_db("UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE username = 'smoke_admin'")
 
 
+def sso_tests(TestClient, app_main, db, auth_mod, client):
+    """ล็อกอินด้วยบัญชี Microsoft (Entra ID SSO): จำลองฝั่ง Microsoft ทั้งหมด (สร้างกุญแจ RSA เอง เซ็น id_token เอง) ไม่ยิงอินเทอร์เน็ต
+    ตรวจ: เปิด/ปิดรหัสผ่าน + ทางฉุกเฉิน, state/nonce/PKCE, ตรวจลายเซ็นและ claims ทุกข้อ, จับคู่บัญชีด้วยอีเมลแล้วผูก oid"""
+    import time as _t
+    import base64 as _b64
+    from urllib.parse import urlparse, parse_qs
+    from cryptography.hazmat.primitives.asymmetric import rsa as _rsa, padding as _pad
+    from cryptography.hazmat.primitives import hashes as _hashes
+    from backend import sso as sso_mod
+    api = "/api/v1"
+    TEN = "11111111-2222-3333-4444-555555555555"
+    CID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    PW = "Sso-manager-pass-123"
+
+    def b64(raw):
+        return _b64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    key = _rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    other_key = _rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pub = key.public_key().public_numbers()
+    jwks = {"keys": [{"kty": "RSA", "kid": "k1", "n": b64(pub.n.to_bytes((pub.n.bit_length() + 7) // 8, "big")),
+                      "e": b64(pub.e.to_bytes(3, "big"))}]}
+
+    def make_token(claims, k=None, alg="RS256", kid="k1"):
+        h = b64(json.dumps({"alg": alg, "kid": kid, "typ": "JWT"}).encode())
+        p = b64(json.dumps(claims).encode())
+        sig = (k or key).sign(f"{h}.{p}".encode(), _pad.PKCS1v15(), _hashes.SHA256())
+        return f"{h}.{p}.{b64(sig)}"
+
+    def claims(nonce, **over):
+        now = int(_t.time())
+        c = {"iss": f"https://login.microsoftonline.com/{TEN}/v2.0", "aud": CID, "tid": TEN, "exp": now + 3600,
+             "nbf": now - 10, "iat": now - 10, "nonce": nonce, "oid": "oid-1",
+             "preferred_username": "SSO.Manager@dtgo.com", "name": "SSO Manager"}
+        c.update(over)
+        return {k: v for k, v in c.items() if v is not None}
+
+    holder = {"token": "", "sent": []}
+
+    def fake_post(data):
+        holder["sent"].append(dict(data))
+        return {"id_token": holder["token"]}
+
+    def flow(token_fn, c=None, state_override=None, extra=None):
+        """กดปุ่ม -> ได้ URL ของ Microsoft -> จำลองว่า Microsoft ส่งกลับมาที่ callback คืน (client, start, callback, query)"""
+        c = c or TestClient(app_main.app)
+        st = c.get(f"{api}/auth/sso/start", follow_redirects=False)
+        q = parse_qs(urlparse(st.headers.get("location", "")).query)
+        holder["token"] = token_fn(q.get("nonce", [""])[0])
+        params = {"code": "fake-code", "state": state_override or q.get("state", [""])[0]}
+        params.update(extra or {})
+        cb = c.get(f"{api}/auth/sso/callback", params=params, follow_redirects=False)
+        return c, st, cb, q
+
+    def err_of(cb):
+        return parse_qs(urlparse(cb.headers.get("location", "")).query).get("sso_error", [""])[0]
+
+    def get_db(sql, params=()):
+        conn = db.get_connection()
+        row = conn.execute(sql, params).fetchone()
+        conn.close()
+        return row
+
+    saved = (sso_mod.TENANT_ID, sso_mod.CLIENT_ID, sso_mod.CLIENT_SECRET, sso_mod.REDIRECT_URI,
+             sso_mod._post_token, sso_mod._fetch_jwks, auth_mod.LOCAL_LOGIN, auth_mod.REQUIRE_2FA)
+    try:
+        # --- ยังไม่ตั้งค่า: ปุ่ม Microsoft ส่งกลับพร้อมข้อความ, ตั้งไม่ครบ = แจ้งเตือน ---
+        nc = TestClient(app_main.app).get(f"{api}/auth/sso/start", follow_redirects=False)
+        sso_mod.TENANT_ID, sso_mod.CLIENT_ID = TEN, CID
+        partial = sso_mod.config_problem()
+        sso_mod.CLIENT_SECRET, sso_mod.REDIRECT_URI = "fake-secret", "http://soc.example/api/v1/auth/sso/callback"
+        bad_uri = sso_mod.config_problem()
+        check("SSO: ยังไม่ตั้งค่า -> ปุ่มพากลับหน้าแรก ?sso_error=not_configured, ตั้งไม่ครบ/Redirect URI ไม่ใช่ https = ไม่เปิด SSO และบอกสาเหตุ",
+              nc.status_code == 303 and nc.headers.get("location") == "/?sso_error=not_configured"
+              and partial and "CLIENT_SECRET" in partial and bad_uri and "https" in bad_uri and not sso_mod.enabled())
+
+        # --- เปิด SSO ---
+        sso_mod.REDIRECT_URI = "https://soc.example/api/v1/auth/sso/callback"
+        sso_mod._post_token = fake_post
+        sso_mod._fetch_jwks = lambda: jwks
+        sso_mod._jwks_cache.update({"keys": {}, "fetched": 0.0})
+        auth_mod.LOCAL_LOGIN = False
+        auth_mod.create_user("sso_manager", "SSO Manager", "manager", PW, must_change=False, email=" SSO.Manager@DTGO.com ")
+        auth_mod.create_user("sso_other", "Other", "analyst", PW, must_change=False, email="other@dtgo.com")
+        mgr_id = get_db("SELECT id FROM users WHERE username = 'sso_manager'")["id"]
+        anon = TestClient(app_main.app)
+        st = anon.get(f"{api}/auth/status").json()
+        pw_admin = TestClient(app_main.app).post(f"{api}/auth/login", json={"username": "smoke_admin", "password": "Smoke-admin-pass-123"})
+        check("SSO: ตั้งค่าครบ -> /auth/status บอกให้แสดงปุ่ม Microsoft และปิดรหัสผ่าน, ล็อกอินด้วยรหัสผ่าน (แม้ Admin) = 403, อีเมลเก็บตัวพิมพ์เล็ก",
+              sso_mod.enabled() and st == {"has_users": True, "sso_enabled": True, "password_login": False}
+              and pw_admin.status_code == 403 and "Microsoft" in pw_admin.json().get("detail", "")
+              and get_db("SELECT email FROM users WHERE id = ?", (mgr_id,))["email"] == "sso.manager@dtgo.com", f"{st} {pw_admin.status_code}")
+        auth_mod.LOCAL_LOGIN = True
+        bg_admin = TestClient(app_main.app).post(f"{api}/auth/login", json={"username": "smoke_admin", "password": "Smoke-admin-pass-123"})
+        bg_mgr = TestClient(app_main.app).post(f"{api}/auth/login", json={"username": "sso_manager", "password": PW})
+        st2 = anon.get(f"{api}/auth/status").json()
+        auth_mod.LOCAL_LOGIN = False
+        check("SSO: ทางฉุกเฉิน SOC_LOCAL_LOGIN=1 -> Admin ใช้รหัสผ่านได้ แต่ Manager ยังได้ 403 (ต้องเข้าผ่าน Microsoft)",
+              bg_admin.status_code == 200 and bg_mgr.status_code == 403 and st2["password_login"] is True,
+              f"{bg_admin.status_code} {bg_mgr.status_code}")
+
+        # --- เริ่มล็อกอิน: URL ของ Microsoft + cookie state ---
+        auth_mod.REQUIRE_2FA = True   # เข้าผ่าน Microsoft ต้องไม่ถูกบังคับตั้ง 2FA ของแอป
+        c, st, cb, q = flow(lambda n: make_token(claims(n)))
+        loc = st.headers.get("location", "")
+        set_ck = st.headers.get("set-cookie", "").lower()
+        check("SSO: ปุ่มส่งไปหน้า Microsoft ของ tenant บริษัท พร้อม client_id, PKCE (S256), state, nonce และ cookie state แบบ HttpOnly + SameSite=Lax",
+              st.status_code == 303 and loc.startswith(f"https://login.microsoftonline.com/{TEN}/oauth2/v2.0/authorize?")
+              and q.get("client_id") == [CID] and q.get("code_challenge_method") == ["S256"] and q.get("code_challenge")
+              and q.get("redirect_uri") == [sso_mod.REDIRECT_URI] and len(q.get("state", [""])[0]) >= 32 and q.get("nonce")
+              and "soc_sso_state=" in set_ck and "httponly" in set_ck and "samesite=lax" in set_ck and "fake-secret" not in loc, loc[:120])
+        me = c.get(f"{api}/auth/me")
+        u = me.json().get("user", {}) if me.status_code == 200 else {}
+        sent = holder["sent"][-1] if holder["sent"] else {}
+        check("SSO: กลับจาก Microsoft ด้วย token ถูกต้อง -> ได้ session (cookie) กลับหน้าแรก, เข้าผ่าน Microsoft ไม่ถูกบังคับตั้ง 2FA/เปลี่ยนรหัส และใช้ API ได้ทันที",
+              cb.status_code == 303 and cb.headers.get("location") == "/" and "soc_session=" in cb.headers.get("set-cookie", "")
+              and u.get("username") == "sso_manager" and u.get("login_method") == "sso" and u.get("must_setup_2fa") is False
+              and u.get("must_change_password") is False and c.get(f"{api}/incidents?compact=1").status_code == 200,
+              f"{cb.status_code} {cb.headers.get('location')} {u}")
+        check("SSO: แลก code ด้วย client secret + PKCE verifier + redirect_uri เดียวกัน และผูก oid กับบัญชีหลังเข้าครั้งแรก",
+              sent.get("client_secret") == "fake-secret" and len(sent.get("code_verifier", "")) >= 43 and sent.get("code") == "fake-code"
+              and sent.get("redirect_uri") == sso_mod.REDIRECT_URI and get_db("SELECT sso_oid FROM users WHERE id = ?", (mgr_id,))["sso_oid"] == "oid-1")
+        auth_mod.REQUIRE_2FA = False   # client ของ Admin ในเทส (รหัสผ่าน ไม่มี 2FA) ต้องใช้งานต่อได้
+        replay = c.get(f"{api}/auth/sso/callback", params={"code": "fake-code", "state": q["state"][0]}, follow_redirects=False)
+        _c2, _st2, foreign, _q2 = flow(lambda n: make_token(claims(n)), state_override=None)
+        stolen = TestClient(app_main.app).get(f"{api}/auth/sso/callback", params={"code": "x", "state": _q2["state"][0]}, follow_redirects=False)
+        check("SSO: state ใช้ได้ครั้งเดียว (ส่งซ้ำ = expired) และ state ที่ไม่ได้เริ่มจากเบราว์เซอร์นี้ (ไม่มี cookie) = expired ไม่ได้ session",
+              err_of(replay) == "expired" and err_of(stolen) == "expired" and "soc_session=" not in stolen.headers.get("set-cookie", ""),
+              f"{replay.headers.get('location')} {stolen.headers.get('location')}")
+
+        # --- id_token ปลอม/ผิดเงื่อนไข ทุกแบบต้องไม่ผ่าน ---
+        now = int(_t.time())
+        bad = {
+            "ลายเซ็นจากกุญแจอื่น": lambda n: make_token(claims(n), k=other_key),
+            "alg none": lambda n: make_token(claims(n), alg="none"),
+            "aud แอปอื่น": lambda n: make_token(claims(n, aud="99999999-bbbb-cccc-dddd-eeeeeeeeeeee")),
+            "iss tenant อื่น": lambda n: make_token(claims(n, iss="https://login.microsoftonline.com/common/v2.0")),
+            "tid ไม่ตรง": lambda n: make_token(claims(n, tid="22222222-2222-3333-4444-555555555555")),
+            "หมดอายุ": lambda n: make_token(claims(n, exp=now - 3600)),
+            "nonce ไม่ตรง": lambda n: make_token(claims("other-nonce")),
+            "ไม่มี oid": lambda n: make_token(claims(n, oid=None)),
+            "ไม่ใช่ JWT": lambda n: "not-a-token",
+        }
+        wrong = []
+        for name, fn in bad.items():
+            _cb = flow(fn)[2]
+            if err_of(_cb) != "failed":
+                wrong.append(f"{name}={_cb.headers.get('location')}")
+        check("SSO: id_token ปลอม/ผิดเงื่อนไขทุกแบบไม่ผ่าน (กุญแจอื่น, alg none, aud/iss/tid ผิด, หมดอายุ, nonce ผิด, ไม่มี oid, ไม่ใช่ JWT)",
+              not wrong, "; ".join(wrong))
+
+        # --- จับคู่บัญชี ---
+        no_acc = flow(lambda n: make_token(claims(n, oid="oid-x", preferred_username="nobody@dtgo.com")))[2]
+        by_oid = flow(lambda n: make_token(claims(n, preferred_username="renamed@dtgo.com")))   # oid เดิม อีเมลเปลี่ยน
+        hijack = flow(lambda n: make_token(claims(n, oid="oid-evil")))[2]   # อีเมลเดียวกับบัญชีที่ผูก oid-1 ไว้แล้ว
+        ms_err = flow(lambda n: make_token(claims(n)), extra={"error": "access_denied"})[2]
+        check("SSO: ไม่มีบัญชีในแอป = no_account, oid ที่ผูกแล้วเข้าได้แม้อีเมลเปลี่ยน, อีเมลที่ผูก oid อื่นไว้แล้ว = mismatch, Microsoft ส่ง error = ms_error",
+              err_of(no_acc) == "no_account" and by_oid[2].headers.get("location") == "/"
+              and err_of(hijack) == "mismatch" and err_of(ms_err) == "ms_error",
+              f"{no_acc.headers.get('location')} {by_oid[2].headers.get('location')} {hijack.headers.get('location')} {ms_err.headers.get('location')}")
+        client.put(f"{api}/admin/users/{mgr_id}", json={"is_active": False})
+        disabled = flow(lambda n: make_token(claims(n)))[2]
+        client.put(f"{api}/admin/users/{mgr_id}", json={"is_active": True})
+        check("SSO: บัญชีที่ Admin ปิดไว้ = disabled เข้าไม่ได้", err_of(disabled) == "disabled", disabled.headers.get("location"))
+
+        # --- Admin จัดการอีเมล ---
+        dup = client.put(f"{api}/admin/users/{mgr_id}", json={"email": "OTHER@dtgo.com"})
+        badfmt = client.put(f"{api}/admin/users/{mgr_id}", json={"email": "not-an-email"})
+        dup_create = client.post(f"{api}/admin/users", json={"username": "sso_dup", "role": "viewer", "email": "other@dtgo.com"})
+        sess_c = flow(lambda n: make_token(claims(n)))[0]   # ปิดบัญชีเมื่อกี้เตะ session เดิมไปแล้ว เข้าใหม่
+        before = sess_c.get(f"{api}/auth/me").status_code
+        chg = client.put(f"{api}/admin/users/{mgr_id}", json={"email": "new.mgr@dtgo.com"})
+        after = sess_c.get(f"{api}/auth/me").status_code
+        new_acc = client.post(f"{api}/admin/users", json={"username": "sso_new", "role": "viewer", "email": "new.viewer@dtgo.com"})
+        lst = client.get(f"{api}/admin/users").json()
+        check("SSO: อีเมลซ้ำบัญชีอื่น/ผิดรูปแบบ = 400, เปลี่ยนอีเมล = เลิกผูก oid + เตะ session เดิม, สร้างบัญชีพร้อมอีเมลตอนเปิด SSO ไม่แสดงรหัสชั่วคราว",
+              dup.status_code == 400 and "บัญชีอื่น" in dup.json().get("detail", "") and badfmt.status_code == 400
+              and dup_create.status_code == 400 and before == 200 and chg.status_code == 200 and after == 401
+              and get_db("SELECT sso_oid FROM users WHERE id = ?", (mgr_id,))["sso_oid"] is None
+              and new_acc.status_code == 200 and new_acc.json().get("temp_password") is None
+              and lst.get("sso_enabled") is True and any(x.get("email") == "new.mgr@dtgo.com" for x in lst.get("items", [])),
+              f"{dup.status_code} {badfmt.status_code} {dup_create.status_code} {before}->{after} {new_acc.text[:80]}")
+        cli_ok = auth_mod.set_email_cli("sso_new", "cli.viewer@dtgo.com")
+        cli_no = auth_mod.set_email_cli("no_such_user", "x@dtgo.com")
+        try:
+            auth_mod.set_email_cli("sso_new", "other@dtgo.com")
+            cli_dup = False
+        except ValueError:
+            cli_dup = True
+        check("SSO: create_admin --set-email ตั้งอีเมลได้ (ไม่มีบัญชี = False, ซ้ำบัญชีอื่น = ValueError)",
+              cli_ok is True and cli_no is False and cli_dup
+              and get_db("SELECT email FROM users WHERE username = 'sso_new'")["email"] == "cli.viewer@dtgo.com")
+
+        acts = {r["action"] for r in client.get(f"{api}/admin/audit-log?limit=500").json()["items"]}
+        need = {"login_sso", "login_sso_failed", "email_set_cli"}
+        check("Audit log: จดล็อกอิน Microsoft สำเร็จ/ไม่สำเร็จ และตั้งอีเมลผ่านสคริปต์", need <= acts, f"ขาด: {sorted(need - acts)}")
+        logs = " ".join(r["detail"] or "" for r in client.get(f"{api}/admin/audit-log?limit=500").json()["items"])
+        check("SSO: ไม่มี client secret / id_token ใน Audit Log", "fake-secret" not in logs and "eyJ" not in logs)
+    finally:
+        (sso_mod.TENANT_ID, sso_mod.CLIENT_ID, sso_mod.CLIENT_SECRET, sso_mod.REDIRECT_URI,
+         sso_mod._post_token, sso_mod._fetch_jwks, auth_mod.LOCAL_LOGIN, auth_mod.REQUIRE_2FA) = saved
+        sso_mod._jwks_cache.update({"keys": {}, "fetched": 0.0})
+
+
 def raw_evidence_tests(client, db, loop):
     """Raw Log ที่ vendor ส่งมาภายหลัง (.xlsx / .csv) แนบให้ Ticket เดิม: สรุปไฟล์, ไม่เปลี่ยน Verdict/Severity/Policy, AI วิเคราะห์ร่วม, ติดธงเมื่อ IP อันตราย
     ใช้ไฟล์สังเคราะห์ที่สร้างในเทสเท่านั้น (ไม่ใช้ไฟล์จริงของ vendor)"""
@@ -831,6 +1042,7 @@ def main():
           client.post("/api/v1/auth/login", json={"username": "smoke_admin", "password": admin_pw}).status_code == 200)
     auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw)
     twofa_tests(TestClient, app_main, db, auth_mod, client)
+    sso_tests(TestClient, app_main, db, auth_mod, client)
     res = client.post("/api/v1/parse-and-validate", json={
         "raw_log": "Incident ID: DTGO-INC-900010\nPolicyname: Use of credential dumpers\nSeverity: High\n"
                    "Hostname: AD1.dtgsiam.local\nUsername: svc\nDetected Time: 2026-09-30 11:00:00"})
@@ -2675,6 +2887,12 @@ def main():
               and all(p in auth_js for p in ("/auth/login/2fa", "/auth/2fa/setup", "/auth/2fa/confirm", "mfa_required", "must_setup_2fa",
                                               "function submitLogin2fa", "function openTwofaSetup", "function submitTwofaConfirm", "function twofaDone"))
               and "img.src = data.qr" in auth_js and "escapeHtml(c)" in auth_js and "window.mfaToken" in auth_js)
+        check("หน้าเว็บ SSO: ปุ่มเข้าสู่ระบบด้วย Microsoft (loginSsoBtn -> /auth/sso/start), แปลง ?sso_error เป็นข้อความไทยครบทุกรหัสของ SsoDenied, ซ่อนช่องรหัสผ่านตาม password_login, Admin ใส่อีเมล Microsoft ได้",
+              all(f'id="{i}"' in html for i in ("loginSsoBox", "loginSsoBtn", "loginSsoDivider", "loginPwHint", "adminNewEmail", "userMenuChangePw"))
+              and 'onclick="startSsoLogin()"' in html and "/auth/sso/start" in auth_js and "sso_error" in auth_js
+              and all(f"{k}:" in auth_js for k in ("no_account", "disabled", "mismatch", "expired", "ms_error", "failed", "not_configured"))
+              and "password_login" in auth_js and "history.replaceState" in auth_js
+              and all(p in admin_js for p in ("adminNewEmail", "function adminEditEmail", "escapeHtml(u.email)", "login_sso:", "login_sso_failed:", "email_set_cli:")))
         check("หน้าเว็บ 2FA: ถูกบังคับตั้ง 2FA แล้วปิดหน้าต่างไม่ได้ (ไม่มีปุ่มปิด/Cancel ใน twofaModal) และ Admin มีปุ่มรีเซ็ต 2FA ต่อบัญชี + ชื่อไทยของเหตุการณ์ใน Audit",
               "closeTwofa" not in html + auth_js and "onclick=\"twofaDone()\"" in html
               and "adminReset2fa" in admin_js and "/reset-2fa" in admin_js and all(a in admin_js for a in ("twofa_enabled", "login_2fa_failed", "twofa_reset")))

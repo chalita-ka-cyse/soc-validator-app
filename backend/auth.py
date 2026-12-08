@@ -14,6 +14,11 @@ SOC_REQUIRE_2FA (ค่าเริ่มต้น 1 = ทุกบัญชี�
 - บัญชีที่ยังไม่ตั้ง 2FA (และ SOC_REQUIRE_2FA=1) ล็อกอินด้วยรหัสผ่านได้แต่ใช้ได้เฉพาะ /auth/* จนกว่าจะสแกน QR ยืนยัน (เหมือนบังคับเปลี่ยนรหัสผ่าน)
 - กันใช้รหัสซ้ำ (totp_last_step) และนับรหัสผิดรวมกับรหัสผ่านผิด (ครบ 5 ครั้งล็อกบัญชี)
 - secret เก็บในตาราง users เป็นข้อความธรรมดา (ปกป้องด้วยสิทธิ์ไฟล์ DB เหมือนข้อมูลอื่น) รหัสสำรองเก็บเป็น hash
+
+SSO ด้วยบัญชี Microsoft (เพิ่ม 8 ธ.ค. 2026, ตัวคุยกับ Microsoft อยู่ใน backend/sso.py):
+- ตั้งค่า SOC_SSO_* ใน .env ครบ = เปิดปุ่ม "เข้าสู่ระบบด้วย Microsoft" และปิดรหัสผ่าน (เว้น SOC_LOCAL_LOGIN=1 = ทางฉุกเฉินเฉพาะ Admin)
+- จับคู่บัญชีด้วยอีเมลที่ Admin ใส่ไว้ (users.email) แล้วผูกรหัสถาวรของ Microsoft (users.sso_oid) ครั้งแรก ไม่มีบัญชี = เข้าไม่ได้
+- role ยังกำหนดในแอป; session ที่เข้าผ่าน Microsoft (sessions.method='sso') ไม่ต้องเปลี่ยนรหัสผ่าน/ตั้ง 2FA ของแอป
 """
 import os  # อ่านตัวแปรสภาพแวดล้อมและจัดการ path ไฟล์
 import re  # ค้นหา/แทนที่ข้อความด้วย regex
@@ -33,6 +38,7 @@ from typing import Optional  # ชนิดข้อมูลสำหรับ 
 from fastapi import Depends, HTTPException, Request  # เฟรมเวิร์กสร้าง API
 
 from backend import db_manager
+from backend import sso
 
 SESSION_COOKIE = "soc_session"
 
@@ -57,9 +63,16 @@ TOTP_ISSUER = "SOC Log Validation"                                 # ชื่�
 BACKUP_CODE_COUNT = 8
 TOUCH_EVERY_SECONDS = 60                                           # อัปเดตเวลาใช้งานล่าสุดของ session อย่างมากนาทีละครั้ง
 
+# SSO (Microsoft Entra ID, 8 ธ.ค. 2026): เมื่อตั้งค่า SSO ใน .env ครบ ล็อกอินด้วยรหัสผ่านถูกปิด
+# เว้นตั้ง SOC_LOCAL_LOGIN=1 = ทางฉุกเฉิน (Azure ล่ม / client secret หมดอายุ) ใช้รหัสผ่าน + 2FA ได้เฉพาะบัญชี Admin
+# ไม่ได้ตั้งค่า SSO = ล็อกอินด้วยรหัสผ่านได้ทุกบัญชีเหมือนเดิม
+LOCAL_LOGIN = os.getenv("SOC_LOCAL_LOGIN", "0") == "1"
+SSO_PENDING_SECONDS = 600                                          # เวลาที่มีให้ล็อกอินที่หน้า Microsoft ให้เสร็จ
+
 MIN_PASSWORD_LEN = 12
 MAX_PASSWORD_LEN = 128
 USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,40}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 # -----------------------------------------------
 # Role และสิทธิ์ (แก้ที่นี่ที่เดียว)
@@ -162,6 +175,25 @@ def init_auth_tables():
                 ip TEXT
             )""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(id DESC)")
+        # SSO: email = อีเมล Microsoft ที่ Admin ใส่ให้ (ใช้ผูกครั้งแรก), sso_oid = รหัสถาวรของบัญชี Microsoft ที่ผูกแล้ว
+        # sessions.method = ล็อกอินด้วยวิธีไหน ('password' / 'sso') เข้าผ่าน Microsoft ไม่ต้องตั้ง 2FA ของแอปซ้ำ
+        for table, col in (("users", "email TEXT"), ("users", "sso_oid TEXT"),
+                           ("sessions", "method TEXT NOT NULL DEFAULT 'password'")):
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+            except sqlite3.OperationalError:
+                pass
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE) "
+                     "WHERE email IS NOT NULL AND email != ''")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_sso_oid ON users(sso_oid) "
+                     "WHERE sso_oid IS NOT NULL AND sso_oid != ''")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS sso_pending (
+                state_hash TEXT PRIMARY KEY,
+                nonce TEXT NOT NULL,
+                verifier TEXT NOT NULL,
+                created_epoch INTEGER NOT NULL
+            )""")
         _seal_existing_secrets(conn)
 
 
@@ -278,19 +310,42 @@ def list_audit(limit: int = 100, offset: int = 0, action: str = "", username: st
 # -----------------------------------------------
 # ผู้ใช้
 # -----------------------------------------------
-def _public_user(row) -> dict:
-    """ข้อมูลผู้ใช้ที่ส่งให้หน้าเว็บได้ (ไม่มี password_hash)"""
+def _public_user(row, method: str = "password") -> dict:
+    """ข้อมูลผู้ใช้ที่ส่งให้หน้าเว็บได้ (ไม่มี password_hash / secret)
+    method = วิธีล็อกอินของ session นี้: 'sso' = Microsoft ยืนยันตัวตนแล้ว ไม่บังคับเปลี่ยนรหัสผ่าน/ตั้ง 2FA ของแอป"""
     now = int(time.time())
+    via_sso = method == "sso"
     return {
         "id": row["id"], "username": row["username"], "display_name": row["display_name"],
         "role": row["role"], "role_label": ROLES.get(row["role"], row["role"]),
-        "is_active": bool(row["is_active"]), "must_change_password": bool(row["must_change_password"]),
+        "is_active": bool(row["is_active"]),
+        "must_change_password": bool(row["must_change_password"]) and not via_sso,
         "locked": bool(row["locked_until"] and row["locked_until"] > now),
         "last_login_at": row["last_login_at"], "created_at": row["created_at"],
         "totp_enabled": bool(row["totp_enabled"]),
-        "must_setup_2fa": REQUIRE_2FA and not bool(row["totp_enabled"]),
+        "must_setup_2fa": REQUIRE_2FA and not bool(row["totp_enabled"]) and not via_sso,
+        "email": row["email"] or "", "sso_linked": bool(row["sso_oid"]),
+        "login_method": method,
         "perms": perms_of(row["role"]),
     }
+
+
+def _clean_email(email: Optional[str]) -> str:
+    """ตรวจรูปแบบอีเมล Microsoft คืนตัวพิมพ์เล็ก ('' = ไม่ผูก) ผิดรูปแบบ -> ValueError"""
+    email = (email or "").strip().lower()
+    if email and (len(email) > 254 or not EMAIL_RE.match(email)):
+        raise ValueError("อีเมล Microsoft ไม่ถูกต้อง (เช่น name@dtgo.com)")
+    return email
+
+
+def password_login_allowed() -> bool:
+    """ล็อกอินด้วยรหัสผ่านได้ไหม: ไม่ได้เปิด SSO = ได้ / เปิด SSO = ได้เฉพาะเมื่อตั้ง SOC_LOCAL_LOGIN=1 (และเฉพาะ Admin)"""
+    return not sso.enabled() or LOCAL_LOGIN
+
+
+def login_options() -> dict:
+    """สาธารณะ: บอกหน้าล็อกอินว่าต้องแสดงปุ่ม Microsoft / ช่องรหัสผ่านหรือไม่ (ไม่มีค่าลับ)"""
+    return {"has_users": has_any_user(), "sso_enabled": sso.enabled(), "password_login": password_login_allowed()}
 
 
 # เช็กว่ามีบัญชีผู้ใช้อย่างน้อย 1 บัญชีหรือยัง
@@ -313,10 +368,13 @@ def get_user(user_id: int) -> Optional[dict]:
     return _public_user(row) if row else None
 
 
-def create_user(username: str, display_name: str, role: str, password: str, must_change: bool = True) -> dict:
-    """สร้างบัญชี คืนข้อมูลผู้ใช้ (ไม่มีรหัสผ่าน) ผิดกติกา -> ValueError ข้อความภาษาไทย"""
+def create_user(username: str, display_name: str, role: str, password: str, must_change: bool = True,
+                email: str = "") -> dict:
+    """สร้างบัญชี คืนข้อมูลผู้ใช้ (ไม่มีรหัสผ่าน) ผิดกติกา -> ValueError ข้อความภาษาไทย
+    email = อีเมล Microsoft สำหรับล็อกอินด้วย SSO (เว้นว่างได้ ใส่ทีหลังได้)"""
     username = (username or "").strip()
     display_name = (display_name or "").strip()
+    email = _clean_email(email)
     if not USERNAME_RE.match(username):
         raise ValueError("ชื่อผู้ใช้ต้องยาว 3-40 ตัว ใช้ได้เฉพาะ a-z A-Z 0-9 . _ -")
     if role not in ROLES:
@@ -330,12 +388,12 @@ def create_user(username: str, display_name: str, role: str, password: str, must
         with _db() as conn:
             cur = conn.execute(
                 "INSERT INTO users (username, display_name, password_hash, role, must_change_password, "
-                "password_changed_at, created_at) VALUES (?,?,?,?,?,?,?)",
+                "password_changed_at, created_at, email) VALUES (?,?,?,?,?,?,?,?)",
                 (username, display_name or username, hash_password(password), role,
-                 1 if must_change else 0, _now_text(), _now_text()))
+                 1 if must_change else 0, _now_text(), _now_text(), email or None))
             user_id = cur.lastrowid
-    except sqlite3.IntegrityError:
-        raise ValueError("ชื่อผู้ใช้นี้มีอยู่แล้ว")
+    except sqlite3.IntegrityError as e:
+        raise ValueError("อีเมลนี้ผูกกับบัญชีอื่นแล้ว" if "email" in str(e) else "ชื่อผู้ใช้นี้มีอยู่แล้ว")
     return get_user(user_id)
 
 
@@ -354,9 +412,12 @@ def _active_admin_count(conn, excluding_id: int = 0) -> int:
 
 
 def update_user(actor: dict, user_id: int, role: Optional[str] = None, is_active: Optional[bool] = None,
-                display_name: Optional[str] = None) -> dict:
-    """แก้ role / เปิด-ปิดบัญชี / ชื่อที่แสดง กติกา: ห้ามแก้ role หรือปิดบัญชีของตัวเอง และต้องเหลือ Admin ที่ใช้งานได้อย่างน้อย 1 คน"""
+                display_name: Optional[str] = None, email: Optional[str] = None) -> dict:
+    """แก้ role / เปิด-ปิดบัญชี / ชื่อที่แสดง / อีเมล Microsoft
+    กติกา: ห้ามแก้ role หรือปิดบัญชีของตัวเอง และต้องเหลือ Admin ที่ใช้งานได้อย่างน้อย 1 คน
+    เปลี่ยนอีเมล = ยกเลิกการผูกบัญชี Microsoft เดิม (sso_oid) และเตะ session อื่นของบัญชีนั้น ('' = เลิกผูก)"""
     changes = []
+    new_email = None if email is None else _clean_email(email)
     with _db() as conn:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
@@ -386,6 +447,13 @@ def update_user(actor: dict, user_id: int, role: Optional[str] = None, is_active
                 raise ValueError("ชื่อที่แสดงต้องยาว 1-80 ตัวอักษร")
             conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, user_id))
             changes.append("เปลี่ยนชื่อที่แสดง")
+        if new_email is not None and new_email != (row["email"] or ""):
+            try:
+                conn.execute("UPDATE users SET email = ?, sso_oid = NULL WHERE id = ?", (new_email or None, user_id))
+            except sqlite3.IntegrityError:
+                raise ValueError("อีเมลนี้ผูกกับบัญชีอื่นแล้ว")
+            _delete_sessions(conn, user_id, except_hash=actor.get("token_hash", "") if is_self else "")
+            changes.append(f"อีเมล Microsoft -> {new_email}" if new_email else "เลิกผูกอีเมล Microsoft")
         if changes:
             _audit(conn, actor, "user_update", row["username"], ", ".join(changes))
     return get_user(user_id)
@@ -436,6 +504,23 @@ def set_password_cli(username: str, password: str) -> bool:
     return True
 
 
+def set_email_cli(username: str, email: str) -> bool:
+    """ใช้กับสคริปต์ create_admin.py --set-email เท่านั้น: ใส่/เปลี่ยนอีเมล Microsoft ของบัญชี (ยกเลิกการผูกเดิม)
+    ใช้ตอนเปิด SSO แล้วไม่มีใครล็อกอินเข้าไปใส่อีเมลในหน้าเว็บได้ ผิดรูปแบบ/ซ้ำบัญชีอื่น -> ValueError"""
+    email = _clean_email(email)
+    with _db() as conn:
+        row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+        if row is None:
+            return False
+        try:
+            conn.execute("UPDATE users SET email = ?, sso_oid = NULL WHERE id = ?", (email or None, row["id"]))
+        except sqlite3.IntegrityError:
+            raise ValueError("อีเมลนี้ผูกกับบัญชีอื่นแล้ว")
+        _delete_sessions(conn, row["id"])
+        _audit(conn, None, "email_set_cli", username, f"อีเมล Microsoft -> {email or '(เลิกผูก)'}", username=username)
+    return True
+
+
 # -----------------------------------------------
 # ล็อกอิน / session
 # -----------------------------------------------
@@ -443,13 +528,13 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _new_session(conn, user_id: int, now: int) -> str:
+def _new_session(conn, user_id: int, now: int, method: str = "password") -> str:
     """ลบ session ที่หมดอายุทิ้ง แล้วสร้าง session ใหม่ คืน token (ตัวจริงมีแค่ในเบราว์เซอร์ ใน DB เก็บเฉพาะ hash)"""
     conn.execute("DELETE FROM sessions WHERE last_seen_epoch < ? OR created_epoch < ?",
                  (now - SESSION_IDLE_MINUTES * 60, now - SESSION_MAX_HOURS * 3600))
     token = secrets.token_urlsafe(32)
-    conn.execute("INSERT INTO sessions (token_hash, user_id, created_epoch, last_seen_epoch) VALUES (?,?,?,?)",
-                 (_token_hash(token), user_id, now, now))
+    conn.execute("INSERT INTO sessions (token_hash, user_id, created_epoch, last_seen_epoch, method) VALUES (?,?,?,?,?)",
+                 (_token_hash(token), user_id, now, now, method))
     return token
 
 
@@ -458,6 +543,8 @@ def login(username: str, password: str, ip: str = "") -> tuple:
     - บัญชีที่เปิด 2FA แล้ว: รหัสผ่านถูก -> (None, None, mfa_token) ยังไม่มี session ต้องส่งรหัส 2FA ที่ verify_second_factor ต่อ
     - บัญชีที่ยังไม่เปิด 2FA: (token, user, None) ได้ session ทันที (แต่ถ้าบังคับ 2FA จะใช้ได้เฉพาะ /auth/* จนกว่าจะตั้งค่า)
     ผิด -> raise HTTPException 401/429 (ข้อความผิดพลาดไม่บอกว่า username หรือรหัสผิด)"""
+    if not password_login_allowed():
+        raise HTTPException(status_code=403, detail="ระบบนี้เข้าสู่ระบบด้วยบัญชี Microsoft (กดปุ่ม \"เข้าสู่ระบบด้วย Microsoft\")")
     username = (username or "").strip()
     now = int(time.time())
     outcome = None   # (status, message)
@@ -487,6 +574,10 @@ def login(username: str, password: str, ip: str = "") -> tuple:
                 _audit(conn, None, "login_failed", username, f"รหัสผ่านไม่ถูกต้อง ({failed}/{MAX_FAILED_LOGINS})",
                        ip=ip, username=username)
             outcome = (401, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง")
+        elif sso.enabled() and row["role"] != "admin":
+            # เปิด SSO + ทางฉุกเฉิน (SOC_LOCAL_LOGIN=1): รหัสผ่านใช้ได้เฉพาะ Admin คนอื่นต้องเข้าผ่าน Microsoft
+            _audit(conn, None, "login_failed", username, "เปิด SSO อยู่: รหัสผ่านใช้ได้เฉพาะ Admin", ip=ip, username=username)
+            outcome = (403, "ระบบนี้เข้าสู่ระบบด้วยบัญชี Microsoft (รหัสผ่านใช้ได้เฉพาะ Admin ในกรณีฉุกเฉิน)")
         elif row["totp_enabled"]:
             # รหัสผ่านถูก แต่ยังไม่ใช่การล็อกอินสำเร็จ: ไม่ล้างตัวนับผิด (กันเดารหัส 6 หลักไปเรื่อย ๆ) รอยืนยัน 2FA ก่อน
             conn.execute("DELETE FROM mfa_pending WHERE created_epoch < ? OR user_id = ?", (now - MFA_PENDING_SECONDS, row["id"]))
@@ -748,6 +839,88 @@ def reset_2fa_cli(username: str) -> bool:
     return True
 
 
+# -----------------------------------------------
+# SSO (Microsoft Entra ID) ตัวคุยกับ Microsoft อยู่ใน backend/sso.py
+# -----------------------------------------------
+class SsoDenied(Exception):
+    """ล็อกอินด้วย Microsoft ไม่ผ่าน code = รหัสสั้นที่ส่งให้หน้าเว็บแปลเป็นข้อความไทย (ไม่มีรายละเอียดภายใน)"""
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def sso_begin() -> tuple:
+    """เริ่มล็อกอิน Microsoft: เก็บ nonce/verifier ฝั่งเซิร์ฟเวอร์ (คีย์ = hash ของ state) คืน (url ของ Microsoft, state)
+    state ไปเก็บใน cookie ของเบราว์เซอร์ด้วย ตอนกลับมาต้องตรงกันทั้งสองทาง (กันคนอื่นส่งลิงก์ล็อกอินของเขามาให้กด)"""
+    vals = sso.new_login_values()
+    now = int(time.time())
+    with _db() as conn:
+        conn.execute("DELETE FROM sso_pending WHERE created_epoch < ?", (now - SSO_PENDING_SECONDS,))
+        conn.execute("INSERT INTO sso_pending (state_hash, nonce, verifier, created_epoch) VALUES (?,?,?,?)",
+                     (_token_hash(vals["state"]), vals["nonce"], vals["verifier"], now))
+    return sso.authorize_url(vals["state"], vals["nonce"], vals["verifier"]), vals["state"]
+
+
+def sso_finish(state: str, cookie_state: str, code: str, ms_error: str = "", ip: str = "") -> tuple:
+    """ปิดงานล็อกอิน Microsoft: ตรวจ state -> แลก code + ตรวจ id_token -> จับคู่บัญชี -> สร้าง session
+    คืน (token, user) ไม่ผ่าน -> SsoDenied(code) (รายละเอียดพิมพ์ลงเทอร์มินัล + จด audit)"""
+    now = int(time.time())
+    pending = None
+    if state:
+        with _db() as conn:   # ใช้ได้ครั้งเดียว: ดึงแล้วลบทันที (กันส่งซ้ำ)
+            pending = conn.execute("SELECT * FROM sso_pending WHERE state_hash = ?", (_token_hash(state),)).fetchone()
+            conn.execute("DELETE FROM sso_pending WHERE state_hash = ?", (_token_hash(state),))
+    if ms_error:
+        with _db() as conn:
+            _audit(conn, None, "login_sso_failed", "", f"Microsoft ตอบ error: {ms_error[:60]}", ip=ip)
+        raise SsoDenied("ms_error")
+    if (pending is None or not cookie_state or not hmac.compare_digest(state, cookie_state)
+            or now - pending["created_epoch"] > SSO_PENDING_SECONDS):
+        raise SsoDenied("expired")
+    try:
+        info = sso.complete_login(code, pending["verifier"], pending["nonce"])
+    except sso.SsoError as e:
+        print(f"[SSO] ตรวจผลล็อกอินไม่ผ่าน: {e}")
+        with _db() as conn:
+            _audit(conn, None, "login_sso_failed", "", f"ตรวจผลจาก Microsoft ไม่ผ่าน: {str(e)[:120]}", ip=ip)
+        raise SsoDenied("failed")
+    return login_sso(info, ip)
+
+
+def login_sso(info: dict, ip: str = "") -> tuple:
+    """จับคู่ผู้ที่ Microsoft ยืนยันแล้วกับบัญชีในแอป คืน (token, user)
+    - เคยผูกแล้ว: ใช้ oid (รหัสถาวรของบัญชี Microsoft เปลี่ยนชื่อ/อีเมลก็ยังเป็นค่าเดิม)
+    - ยังไม่ผูก: ใช้อีเมลที่ Admin ใส่ไว้ แล้วผูก oid ครั้งแรก
+    ไม่มีบัญชี = เข้าไม่ได้ (ไม่สร้างบัญชีให้อัตโนมัติ) role มาจากในแอปเท่านั้น"""
+    oid, email = info.get("oid", ""), info.get("email", "")
+    now = int(time.time())
+    denied = None   # (code, เหตุผลใน audit)
+    token = user = None
+    with _db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE sso_oid = ?", (oid,)).fetchone() if oid else None
+        if row is None and email:
+            row = conn.execute("SELECT * FROM users WHERE email = ? COLLATE NOCASE", (email,)).fetchone()
+            if row is not None and row["sso_oid"] and row["sso_oid"] != oid:
+                denied = ("mismatch", "อีเมลนี้ผูกกับบัญชี Microsoft อื่นแล้ว")
+        if denied is None and row is None:
+            denied = ("no_account", "ไม่มีบัญชีในแอปที่ผูกกับอีเมลนี้")
+        elif denied is None and not row["is_active"]:
+            denied = ("disabled", "บัญชีถูกปิด")
+        if denied:
+            _audit(conn, None, "login_sso_failed", email[:60], denied[1], ip=ip, username=email[:60])
+        else:
+            if not row["sso_oid"]:
+                conn.execute("UPDATE users SET sso_oid = ? WHERE id = ?", (oid, row["id"]))
+            conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (_now_text(), row["id"]))
+            token = _new_session(conn, row["id"], now, method="sso")
+            fresh = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+            user = _public_user(fresh, "sso")
+            _audit(conn, user, "login_sso", user["username"], f"Microsoft: {email[:60]}", ip=ip)
+    if denied:
+        raise SsoDenied(denied[0])
+    return token, user
+
+
 # ลบ session ปัจจุบันและจดลง Audit Log
 def logout(token: Optional[str], ip: str = ""):
     if not token:
@@ -781,7 +954,7 @@ def user_from_token(token: Optional[str], touch: bool = True) -> Optional[dict]:
             return None
         if touch and now - s["last_seen_epoch"] >= TOUCH_EVERY_SECONDS:
             conn.execute("UPDATE sessions SET last_seen_epoch = ? WHERE token_hash = ?", (now, th))
-        user = _public_user(row)
+        user = _public_user(row, s["method"] or "password")
         user["token_hash"] = th
         return user
 

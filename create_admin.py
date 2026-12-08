@@ -4,6 +4,7 @@
     python create_admin.py                  สร้าง Admin ใหม่ (ถามชื่อผู้ใช้ ชื่อที่แสดง และรหัสผ่าน)
     python create_admin.py --reset ชื่อ      ตั้งรหัสผ่านใหม่ให้บัญชีที่มีอยู่ (ปลดล็อกและเปิดบัญชีให้ด้วย)
     python create_admin.py --reset-2fa ชื่อ  ล้าง 2FA ของบัญชี (ทำโทรศัพท์หาย/เปลี่ยนเครื่อง) ครั้งหน้าที่ล็อกอินจะต้องสแกน QR ตั้งค่าใหม่
+    python create_admin.py --set-email ชื่อ อีเมล   ใส่อีเมล Microsoft ให้บัญชี (สำหรับล็อกอินด้วย SSO) ใส่ "-" แทนอีเมล = เลิกผูก
 
 รหัสผ่านพิมพ์ในหน้าต่างนี้ (ไม่แสดงตัวอักษรที่พิมพ์) ไม่มีรหัสผ่านเริ่มต้นฝังในโค้ด
 สคริปต์นี้เขียน DB จริง (ตาม SOC_DB_PATH) รันเมื่อตั้งใจเท่านั้น
@@ -51,6 +52,20 @@ def main():
         else:
             print(f"❌ ไม่พบบัญชี {username}")
             sys.exit(1)
+        return
+
+    if len(sys.argv) >= 4 and sys.argv[1] == "--set-email":
+        username = sys.argv[2].strip()
+        email = "" if sys.argv[3].strip() == "-" else sys.argv[3].strip()
+        try:
+            found = auth.set_email_cli(username, email)
+        except ValueError as e:
+            print("❌", e)
+            sys.exit(1)
+        if not found:
+            print(f"❌ ไม่พบบัญชี {username}")
+            sys.exit(1)
+        print(f"✅ ตั้งอีเมล Microsoft ของ {username} เป็น {email or '(เลิกผูก)'} แล้ว" if email else f"✅ เลิกผูกอีเมล Microsoft ของ {username} แล้ว")
         return
 
     if len(sys.argv) > 1:

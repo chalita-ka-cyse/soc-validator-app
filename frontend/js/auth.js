@@ -5,6 +5,18 @@
 window.AUTH_USER = null;      // ผู้ใช้ที่ล็อกอินอยู่ (null = ยังไม่ล็อกอิน)
 window.cpForced = false;      // true = ถูกบังคับเปลี่ยนรหัสผ่าน (ปิดหน้าต่างไม่ได้จนกว่าจะเปลี่ยน)
 window.mfaToken = null;       // โทเคนชั่วคราวหลังรหัสผ่านถูก (เก็บในหน่วยความจำเท่านั้น) ใช้ส่งพร้อมรหัส 2FA ในขั้นที่ 2 ของล็อกอิน
+window.AUTH_OPTIONS = null;   // จาก /auth/status: { has_users, sso_enabled, password_login } (null = ยังไม่รู้ ใช้แบบรหัสผ่านเดิม)
+
+// ข้อความเมื่อล็อกอินด้วย Microsoft ไม่ผ่าน (เซิร์ฟเวอร์ส่งกลับมาเป็น ?sso_error=รหัส ตรงกับ SsoDenied ใน auth.py)
+const SSO_ERROR_TH = {
+    no_account: 'บัญชี Microsoft นี้ยังไม่มีสิทธิ์เข้าระบบ ให้ Admin เพิ่มอีเมลของคุณในหน้าจัดการบัญชีก่อน',
+    disabled: 'บัญชีนี้ถูกปิดการใช้งาน กรุณาติดต่อ Admin',
+    mismatch: 'อีเมลนี้ผูกกับบัญชี Microsoft อื่นอยู่แล้ว กรุณาติดต่อ Admin',
+    expired: 'การเข้าสู่ระบบหมดเวลาหรือไม่สมบูรณ์ กรุณากดปุ่ม "เข้าสู่ระบบด้วย Microsoft" อีกครั้ง',
+    ms_error: 'Microsoft ไม่อนุญาตให้เข้าสู่ระบบ (อาจกดยกเลิก หรือบัญชียังไม่ถูกเพิ่มในแอปบน Azure) กรุณาติดต่อ Admin',
+    failed: 'ตรวจสอบผลการเข้าสู่ระบบจาก Microsoft ไม่สำเร็จ ลองใหม่อีกครั้ง ถ้ายังไม่ได้ให้ติดต่อ Admin',
+    not_configured: 'ยังไม่ได้ตั้งค่าการเข้าสู่ระบบด้วย Microsoft'
+};
 
 // ครอบ fetch: ถ้า API ตอบ 401 (ยังไม่ล็อกอิน / session หมดอายุ) ให้เด้งหน้าล็อกอินทับ โดยไม่ล้างสิ่งที่ผู้ใช้กำลังพิมพ์อยู่
 (function () {
@@ -45,15 +57,49 @@ function showLoginOverlay(message) {
     if (err && message) err.textContent = message;
     if (alreadyShown) return;   // กำลังพิมพ์อยู่ ไม่ล้างช่อง ไม่แย่งโฟกัส
     loginShowStep(1);
+    if (err && message) err.textContent = message;   // loginShowStep ล้างข้อความไปแล้ว ใส่กลับ
     const pw = document.getElementById('loginPassword');
     if (pw) pw.value = '';
     const user = document.getElementById('loginUsername');
-    if (user) user.focus();
+    if (user && loginPasswordAllowed()) user.focus();
+}
+
+// ล็อกอินด้วยรหัสผ่านได้ไหม (เปิด SSO แล้วจะปิด เว้นตั้งทางฉุกเฉินไว้)
+function loginPasswordAllowed() {
+    return !window.AUTH_OPTIONS || window.AUTH_OPTIONS.password_login !== false;
+}
+
+// แสดง/ซ่อนปุ่ม Microsoft และช่องรหัสผ่านตามการตั้งค่าของเซิร์ฟเวอร์
+function loginApplyOptions() {
+    const ssoOn = !!(window.AUTH_OPTIONS && window.AUTH_OPTIONS.sso_enabled);
+    const pwOn = loginPasswordAllowed();
+    document.getElementById('loginSsoBox')?.classList.toggle('hidden', !ssoOn);
+    document.getElementById('loginSsoDivider')?.classList.toggle('hidden', !(ssoOn && pwOn));
+    document.getElementById('loginPwHint')?.classList.toggle('hidden', !pwOn);
+}
+
+// ไปหน้าล็อกอินของ Microsoft (เซิร์ฟเวอร์จะส่งกลับมาหน้าแรกเมื่อเสร็จ)
+function startSsoLogin() {
+    const btn = document.getElementById('loginSsoBtn');
+    if (btn) btn.disabled = true;
+    location.href = authUrl('/auth/sso/start');
+}
+
+// อ่าน ?sso_error=รหัส ที่เซิร์ฟเวอร์ส่งกลับมา แล้วลบออกจากแถบที่อยู่ (กดรีเฟรชแล้วไม่ขึ้นซ้ำ)
+function takeSsoError() {
+    const params = new URLSearchParams(location.search);
+    const code = params.get('sso_error');
+    if (!code) return '';
+    params.delete('sso_error');
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+    return SSO_ERROR_TH[code] || SSO_ERROR_TH.failed;
 }
 
 // ขั้นของล็อกอิน: 1 = ชื่อผู้ใช้ + รหัสผ่าน, 2 = รหัส 2FA จากแอป Authenticator
 function loginShowStep(step) {
-    document.getElementById('loginStep1')?.classList.toggle('hidden', step !== 1);
+    loginApplyOptions();
+    document.getElementById('loginStep1')?.classList.toggle('hidden', step !== 1 || !loginPasswordAllowed());
     document.getElementById('loginStep2')?.classList.toggle('hidden', step !== 2);
     const code = document.getElementById('loginCode');
     if (code) code.value = '';
@@ -175,6 +221,11 @@ function onAuthenticated(user) {
 
 // เริ่มต้นระบบล็อกอินตอนเปิดหน้า: เช็ก session เดิมแล้วโชว์หน้าล็อกอินหรือเข้าแอป
 async function initAuth() {
+    const ssoError = takeSsoError();
+    try {   // ดึงตั้งแต่แรก: ใช้ทั้งหน้าล็อกอินตอนนี้ และตอน session หมดอายุภายหลัง
+        const s = await fetch(authUrl('/auth/status'));
+        if (s.ok) window.AUTH_OPTIONS = await s.json();
+    } catch (e) { /* ใช้ค่าเริ่มต้น (แบบรหัสผ่านเดิม) */ }
     try {
         const res = await fetch(authUrl('/auth/me'));
         if (res.ok) {
@@ -183,12 +234,8 @@ async function initAuth() {
             return;
         }
     } catch (e) { /* เซิร์ฟเวอร์ไม่ตอบ: แสดงหน้าล็อกอินพร้อมข้อความ */ }
-    let hasUsers = true;
-    try {
-        const s = await fetch(authUrl('/auth/status'));
-        hasUsers = !!(await s.json()).has_users;
-    } catch (e) { /* ใช้ค่าเริ่มต้น */ }
-    showLoginOverlay(hasUsers ? '' : 'ยังไม่มีบัญชีผู้ใช้ในระบบ ให้รัน python create_admin.py บนเครื่องที่รันแอปเพื่อสร้าง Admin คนแรก');
+    const hasUsers = !window.AUTH_OPTIONS || window.AUTH_OPTIONS.has_users !== false;
+    showLoginOverlay(ssoError || (hasUsers ? '' : 'ยังไม่มีบัญชีผู้ใช้ในระบบ ให้รัน python create_admin.py บนเครื่องที่รันแอปเพื่อสร้าง Admin คนแรก'));
 }
 
 // ---------- เมนูผู้ใช้ (มุมขวาบน) ----------
@@ -201,9 +248,12 @@ function renderUserMenu() {
     if (label) label.textContent = u.display_name || u.username;
     const info = document.getElementById('userMenuInfo');
     if (info) info.innerHTML = `<div class="text-sm text-slate-100 font-semibold">${escapeHtml(u.display_name || u.username)}</div>`
-        + `<div class="text-xs font-mono text-slate-400">${escapeHtml(u.username)} · ${escapeHtml(u.role_label || u.role)}</div>`;
+        + `<div class="text-xs font-mono text-slate-400">${escapeHtml(u.username)} · ${escapeHtml(u.role_label || u.role)}`
+        + `${u.login_method === 'sso' ? ' · Microsoft' : ''}</div>`;
     const admin = document.getElementById('userMenuAdmin');
     if (admin) admin.classList.toggle('hidden', !hasPerm('manage_users'));
+    // เข้าผ่าน Microsoft: รหัสผ่านของแอปไม่ได้ใช้ ซ่อนปุ่มเปลี่ยนรหัสผ่าน
+    document.getElementById('userMenuChangePw')?.classList.toggle('hidden', u.login_method === 'sso');
 }
 
 // เปิด/ปิดเมนูผู้ใช้มุมขวาบน

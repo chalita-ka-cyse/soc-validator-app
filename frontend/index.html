@@ -108,7 +108,7 @@
                     <div id="userMenuPanel"
                         class="hidden absolute right-0 top-full mt-2 w-64 bg-[#0b0f19] border border-slate-700 rounded-xl shadow-2xl z-50 p-2 space-y-1">
                         <div id="userMenuInfo" class="px-3 py-2 border-b border-slate-800"></div>
-                        <button onclick="openChangePassword(false)"
+                        <button id="userMenuChangePw" onclick="openChangePassword(false)"
                             class="w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg">เปลี่ยนรหัสผ่าน</button>
                         <button id="userMenuAdmin" onclick="openAdminModal()"
                             class="hidden w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg">จัดการบัญชี &amp; Audit Log</button>
@@ -1336,10 +1336,12 @@
 
                     <div class="border-t border-slate-800 pt-4 space-y-3">
                         <div class="text-sm font-bold text-slate-100"><i class="ic ic-plus"></i> เพิ่มบัญชีใหม่</div>
-                        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                        <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
                             <input type="text" id="adminNewUsername" placeholder="ชื่อผู้ใช้ (a-z 0-9 . _ -)" autocomplete="off"
                                 class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                             <input type="text" id="adminNewDisplay" placeholder="ชื่อที่แสดง" autocomplete="off"
+                                class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
+                            <input type="email" id="adminNewEmail" placeholder="อีเมล Microsoft (เช่น name@dtgo.com)" autocomplete="off"
                                 class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                             <select id="adminNewRole"
                                 class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
@@ -1354,7 +1356,8 @@
                         <div class="text-[11px] font-mono text-slate-400 leading-relaxed">
                             Admin = ทุกอย่าง + จัดการบัญชี/Audit Log · Manager = ทุกอย่างของ Analyst + แก้ข้อความ Dashboard/Executive/คำอธิบายเหตุการณ์ ·
                             Analyst = วิเคราะห์ Log, ตั้งสถานะ/แก้ Ticket, Override, IP Check, Export · Viewer = ดูอย่างเดียว.
-                            ระบบสุ่มรหัสผ่านชั่วคราวให้ (แสดงครั้งเดียว) และบังคับให้เจ้าของบัญชีตั้งรหัสใหม่ตอนเข้าครั้งแรก
+                            ระบบสุ่มรหัสผ่านชั่วคราวให้ (แสดงครั้งเดียว) และบังคับให้เจ้าของบัญชีตั้งรหัสใหม่ตอนเข้าครั้งแรก.
+                            อีเมล Microsoft = ใช้ล็อกอินด้วยบัญชี Microsoft (SSO) ของบริษัท เมื่อเปิด SSO แล้วบัญชีที่ไม่มีอีเมลจะเข้าระบบไม่ได้ (ยกเว้น Admin ทางฉุกเฉิน)
                         </div>
                     </div>
                 </div>
@@ -1451,6 +1454,12 @@
                 <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-user"></i> เข้าสู่ระบบ</h3>
                 <p class="text-xs font-mono text-slate-400 mt-1">Log Validation &amp; Summary (SOC ภายใน)</p>
             </div>
+            <!-- ล็อกอินด้วยบัญชี Microsoft (แสดงเมื่อตั้งค่า SSO ใน .env แล้ว) -->
+            <div id="loginSsoBox" class="hidden space-y-3">
+                <button id="loginSsoBtn" onclick="startSsoLogin()"
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">เข้าสู่ระบบด้วย Microsoft</button>
+                <div id="loginSsoDivider" class="hidden text-center text-xs font-mono text-slate-400">หรือใช้รหัสผ่าน (ทางฉุกเฉิน เฉพาะ Admin)</div>
+            </div>
             <div id="loginStep1" class="space-y-4">
             <div>
                 <label class="block text-xs font-mono text-slate-300 mb-1">ชื่อผู้ใช้:</label>
@@ -1480,7 +1489,7 @@
                     class="w-full px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">กลับ / ใช้บัญชีอื่น</button>
             </div>
             <div id="loginError" class="text-xs font-mono text-red-400 leading-relaxed"></div>
-            <div class="text-[11px] font-mono text-slate-500">ลืมรหัสผ่านให้ติดต่อ Admin เพื่อรีเซ็ตให้</div>
+            <div id="loginPwHint" class="text-[11px] font-mono text-slate-500">ลืมรหัสผ่านให้ติดต่อ Admin เพื่อรีเซ็ตให้</div>
         </div>
     </div>
 

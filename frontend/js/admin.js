@@ -6,6 +6,8 @@ const ADMIN_AUDIT_PAGE = 50;
 let adminAuditOffset = 0;
 let adminAuditTotal = 0;
 let adminTempText = '';
+let adminUsersCache = [];     // รายชื่อบัญชีล่าสุด (ใช้ดึงอีเมลเดิมตอนกดแก้อีเมล ไม่ฝังข้อความลงใน onclick)
+let adminSsoEnabled = false;  // เซิร์ฟเวอร์เปิดล็อกอินด้วย Microsoft อยู่ไหม
 
 // ชื่อเรียกการกระทำใน Audit Log (ถ้าไม่มีในรายการจะแสดงรหัสเดิม)
 const AUDIT_ACTION_TH = {
@@ -14,6 +16,7 @@ const AUDIT_ACTION_TH = {
     user_create: 'สร้างบัญชี', user_update: 'แก้บัญชี', user_unlock: 'ปลดล็อกบัญชี',
     login_password_ok: 'รหัสผ่านถูก (รอยืนยัน 2FA)', login_2fa_failed: 'รหัส 2FA ไม่ถูกต้อง', login_backup_code: 'ใช้รหัสสำรองเข้าระบบ',
     twofa_enabled: 'เปิดใช้ 2FA', twofa_reset: 'Admin รีเซ็ต 2FA', twofa_reset_cli: 'รีเซ็ต 2FA ผ่านสคริปต์',
+    login_sso: 'ล็อกอินด้วย Microsoft', login_sso_failed: 'ล็อกอิน Microsoft ไม่สำเร็จ', email_set_cli: 'ตั้งอีเมล Microsoft ผ่านสคริปต์',
     analyze: 'วิเคราะห์ Log', raw_evidence: 'แนบ Raw Log ภายหลัง', vendor_sla_import: 'นำเข้า Vendor SLA',override_verdict: 'เปลี่ยน Verdict', case_status: 'ตั้งสถานะ Ticket', case_status_bulk: 'ตั้งสถานะหลาย Ticket', review_clear_bulk: 'ปลดธงรอตรวจสอบหลาย Ticket',
     edit_details: 'แก้รายละเอียด Ticket', export: 'Export Excel', ip_check: 'IP Check', bulk_import: 'นำเข้า PDF หลายไฟล์',
     dashboard_notes: 'แก้ข้อความ Dashboard', executive_notes: 'แก้ข้อความ Executive', policy_description: 'แก้คำอธิบายเหตุการณ์'
@@ -79,7 +82,9 @@ async function adminLoadUsers() {
     body.innerHTML = '<tr><td colspan="6" class="py-4 text-center text-slate-400">กำลังโหลด...</td></tr>';
     try {
         const data = await adminRequest('/admin/users');
-        adminRenderUsers(data.items || [], data.roles || {});
+        adminSsoEnabled = !!data.sso_enabled;
+        adminUsersCache = data.items || [];
+        adminRenderUsers(adminUsersCache, data.roles || {});
     } catch (e) {
         body.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-red-400">โหลดไม่สำเร็จ: ${escapeHtml(e.message)}</td></tr>`;
     }
@@ -100,16 +105,24 @@ function adminRenderUsers(items, roles) {
             : `<select onchange="adminChangeRole(${id}, this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none">${roleOpts}</select>`;
         let status = u.is_active ? '<span class="text-emerald-400">ใช้งาน</span>' : '<span class="text-red-400">ปิดบัญชี</span>';
         if (u.locked) status += ' <span class="text-amber-300">· ถูกล็อก</span>';
-        if (u.must_change_password) status += ' <span class="text-slate-400">· รอเปลี่ยนรหัส</span>';
-        status += u.totp_enabled ? ' <span class="text-emerald-400">· 2FA เปิด</span>' : ' <span class="text-amber-300">· ยังไม่ตั้ง 2FA</span>';
-        const actions = isSelf ? '<span class="text-slate-400">-</span>' : [
+        if (adminSsoEnabled) {
+            // เปิด SSO: สิ่งที่สำคัญคือมีอีเมล Microsoft ไหม (รหัสผ่าน/2FA ของแอปใช้เฉพาะ Admin ทางฉุกเฉิน)
+            if (!u.email) status += ' <span class="text-amber-300">· ยังไม่ใส่อีเมล Microsoft (เข้าระบบไม่ได้)</span>';
+            else if (!u.sso_linked) status += ' <span class="text-slate-400">· ยังไม่เคยเข้าผ่าน Microsoft</span>';
+        } else {
+            if (u.must_change_password) status += ' <span class="text-slate-400">· รอเปลี่ยนรหัส</span>';
+            status += u.totp_enabled ? ' <span class="text-emerald-400">· 2FA เปิด</span>' : ' <span class="text-amber-300">· ยังไม่ตั้ง 2FA</span>';
+        }
+        const emailBtn = `<button onclick="adminEditEmail(${id})" class="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">อีเมล</button>`;
+        const actions = isSelf ? emailBtn : [
+            emailBtn,
             `<button onclick="adminResetPassword(${id})" class="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">รีเซ็ตรหัส</button>`,
             u.totp_enabled ? `<button onclick="adminReset2fa(${id})" class="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">รีเซ็ต 2FA</button>` : '',
             u.locked ? `<button onclick="adminUnlock(${id})" class="px-2 py-1 bg-slate-800 text-amber-300 rounded-lg text-xs font-mono">ปลดล็อก</button>` : '',
             `<button onclick="adminToggleActive(${id}, ${u.is_active ? 'false' : 'true'})" class="px-2 py-1 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">${u.is_active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>`
         ].join(' ');
         return `<tr class="border-b border-slate-800">
-            <td class="py-2 pr-2 text-slate-100">${escapeHtml(u.username)}</td>
+            <td class="py-2 pr-2 text-slate-100">${escapeHtml(u.username)}${u.email ? `<div class="text-slate-400 break-all">${escapeHtml(u.email)}</div>` : ''}</td>
             <td class="py-2 pr-2 text-slate-200">${escapeHtml(u.display_name)}</td>
             <td class="py-2 pr-2">${roleCell}</td>
             <td class="py-2 pr-2">${status}</td>
@@ -123,14 +136,18 @@ function adminRenderUsers(items, roles) {
 async function adminCreateUser() {
     const username = document.getElementById('adminNewUsername')?.value.trim() || '';
     const display = document.getElementById('adminNewDisplay')?.value.trim() || '';
+    const email = document.getElementById('adminNewEmail')?.value.trim() || '';
     const role = document.getElementById('adminNewRole')?.value || 'viewer';
     adminSetMsg('');
     if (!username) { adminSetMsg('กรุณากรอกชื่อผู้ใช้', true); return; }
     try {
-        const data = await adminRequest('/admin/users', 'POST', { username, display_name: display, role });
+        const data = await adminRequest('/admin/users', 'POST', { username, display_name: display, role, email });
         document.getElementById('adminNewUsername').value = '';
         document.getElementById('adminNewDisplay').value = '';
-        adminShowTemp(`สร้างบัญชี ${data.user.username} แล้ว`, data.user.username, data.temp_password);
+        const emailEl = document.getElementById('adminNewEmail');
+        if (emailEl) emailEl.value = '';
+        if (data.temp_password) adminShowTemp(`สร้างบัญชี ${data.user.username} แล้ว`, data.user.username, data.temp_password);
+        else adminSetMsg(`สร้างบัญชี ${data.user.username} แล้ว ให้เจ้าของบัญชีกด "เข้าสู่ระบบด้วย Microsoft" ด้วยอีเมล ${data.user.email}`);
         adminLoadUsers();
     } catch (e) {
         adminSetMsg(e.message, true);
@@ -143,6 +160,22 @@ async function adminChangeRole(id, role) {
     try {
         await adminRequest(`/admin/users/${id}`, 'PUT', { role });
         adminSetMsg('เปลี่ยน role แล้ว มีผลทันที');
+    } catch (e) {
+        adminSetMsg(e.message, true);
+    }
+    adminLoadUsers();
+}
+
+// ใส่/เปลี่ยน/ลบอีเมล Microsoft ของบัญชี (เว้นว่าง = เลิกผูก) เปลี่ยนแล้วต้องเข้าผ่าน Microsoft ใหม่
+async function adminEditEmail(id) {
+    adminSetMsg('');
+    const u = adminUsersCache.find((x) => Number(x.id) === Number(id));
+    if (!u) return;
+    const next = prompt(`อีเมล Microsoft ของ ${u.username} (เว้นว่าง = เลิกผูก)`, u.email || '');
+    if (next === null || next.trim().toLowerCase() === (u.email || '')) return;
+    try {
+        await adminRequest(`/admin/users/${Number(id)}`, 'PUT', { email: next.trim() });
+        adminSetMsg(next.trim() ? 'บันทึกอีเมลแล้ว (ถ้าเปลี่ยนอีเมล ผู้ใช้ถูกออกจากระบบและต้องเข้าผ่าน Microsoft ใหม่)' : 'เลิกผูกอีเมลแล้ว');
     } catch (e) {
         adminSetMsg(e.message, true);
     }

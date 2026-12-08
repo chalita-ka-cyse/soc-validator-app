@@ -2,9 +2,10 @@
 from typing import Optional  # ชนิดข้อมูลสำหรับ type hint
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query  # เฟรมเวิร์กสร้าง API
+from fastapi.responses import RedirectResponse  # ส่งเบราว์เซอร์ไป/กลับจากหน้าล็อกอิน Microsoft
 from pydantic import BaseModel  # ตรวจรูปแบบข้อมูลที่ส่งเข้า API
 
-from backend import auth
+from backend import auth, sso
 
 router = APIRouter(prefix="/api/v1")
 
@@ -37,6 +38,7 @@ class CreateUserPayload(BaseModel):
     username: str
     display_name: str = ""
     role: str
+    email: str = ""
 
 
 # รูปแบบข้อมูลที่ Admin ใช้แก้ role/เปิด-ปิดบัญชี
@@ -44,6 +46,7 @@ class UpdateUserPayload(BaseModel):
     role: Optional[str] = None
     is_active: Optional[bool] = None
     display_name: Optional[str] = None
+    email: Optional[str] = None
 
 
 # ตัดข้อมูลลับออก เหลือเฉพาะที่ส่งให้หน้าเว็บได้
@@ -54,8 +57,8 @@ def _public(user: dict) -> dict:
 # ---------- ล็อกอิน / ออกจากระบบ / ข้อมูลตัวเอง ----------
 @router.get("/auth/status")
 def auth_status():
-    """สาธารณะ: ใช้บอกหน้า Login ว่ายังไม่มีบัญชีเลย (ต้องรัน create_admin.py ก่อน)"""
-    return {"has_users": auth.has_any_user()}
+    """สาธารณะ: บอกหน้า Login ว่ายังไม่มีบัญชีเลย (ต้องรัน create_admin.py ก่อน) และต้องแสดงปุ่ม Microsoft / ช่องรหัสผ่านไหม"""
+    return auth.login_options()
 
 
 # ตั้ง cookie session แบบ HttpOnly + SameSite=Strict
@@ -80,6 +83,42 @@ def login_2fa(payload: Login2faPayload, request: Request, response: Response):
     token, user = auth.verify_second_factor(payload.mfa_token, payload.code, auth.client_ip(request))
     _set_session_cookie(response, token)
     return {"user": _public(user)}
+
+
+# ---------- ล็อกอินด้วยบัญชี Microsoft (SSO) ----------
+# cookie เก็บ state ระหว่างไปหน้า Microsoft: ต้อง SameSite=Lax เพราะ Microsoft ส่งกลับมาแบบเปลี่ยนหน้าข้ามเว็บ (Strict จะไม่ถูกส่งมา)
+SSO_STATE_COOKIE = "soc_sso_state"
+SSO_COOKIE_PATH = "/api/v1/auth/sso"
+
+
+@router.get("/auth/sso/start")
+def sso_start():
+    """สาธารณะ: ส่งเบราว์เซอร์ไปหน้าล็อกอินของ Microsoft"""
+    if not sso.enabled():
+        return RedirectResponse("/?sso_error=not_configured", status_code=303)
+    url, state = auth.sso_begin()
+    resp = RedirectResponse(url, status_code=303)
+    resp.set_cookie(SSO_STATE_COOKIE, state, max_age=auth.SSO_PENDING_SECONDS, httponly=True, samesite="lax",
+                    secure=auth.COOKIE_SECURE, path=SSO_COOKIE_PATH)
+    return resp
+
+
+@router.get("/auth/sso/callback")
+def sso_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    """สาธารณะ: Microsoft ส่งกลับมาที่นี่ ผ่าน = ได้ cookie session แล้วกลับหน้าแรก / ไม่ผ่าน = กลับหน้าแรกพร้อม ?sso_error=รหัส"""
+    token = None
+    err = "not_configured"
+    if sso.enabled():
+        try:
+            token, _user = auth.sso_finish(state[:200], request.cookies.get(SSO_STATE_COOKIE, ""), code[:4000],
+                                           error[:100], auth.client_ip(request))
+        except auth.SsoDenied as e:
+            err = e.code
+    resp = RedirectResponse("/" if token else f"/?sso_error={err}", status_code=303)
+    resp.delete_cookie(SSO_STATE_COOKIE, path=SSO_COOKIE_PATH)
+    if token:
+        _set_session_cookie(resp, token)
+    return resp
 
 
 # ออกจากระบบและลบ cookie
@@ -135,7 +174,7 @@ def twofa_confirm(payload: Confirm2faPayload, user: dict = Depends(auth.current_
 # ---------- จัดการบัญชี (เฉพาะ Admin) ----------
 @router.get("/admin/users")
 def admin_list_users(user: dict = Depends(auth.require("manage_users"))):
-    return {"items": auth.list_users(), "roles": auth.ROLES}
+    return {"items": auth.list_users(), "roles": auth.ROLES, "sso_enabled": sso.enabled()}
 
 
 @router.post("/admin/users")
@@ -143,10 +182,15 @@ def admin_create_user(payload: CreateUserPayload, user: dict = Depends(auth.requ
     """สร้างบัญชีด้วยรหัสผ่านชั่วคราวที่ระบบสุ่มให้ (แสดงครั้งเดียวในคำตอบนี้) ผู้ใช้ต้องเปลี่ยนตอนเข้าครั้งแรก"""
     temp = auth.generate_temp_password()
     try:
-        created = auth.create_user(payload.username, payload.display_name, payload.role, temp, must_change=True)
+        created = auth.create_user(payload.username, payload.display_name, payload.role, temp, must_change=True,
+                                   email=payload.email)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    auth.audit(user, "user_create", created["username"], f"role={created['role']}")
+    auth.audit(user, "user_create", created["username"],
+               f"role={created['role']}" + (f", Microsoft={created['email']}" if created["email"] else ""))
+    # เปิด SSO แล้วและผูกอีเมลไว้: เจ้าของบัญชีเข้าผ่าน Microsoft ไม่ต้องใช้รหัสผ่านชั่วคราว จึงไม่แสดง
+    if sso.enabled() and created["email"]:
+        temp = None
     return {"user": created, "temp_password": temp}
 
 
@@ -154,7 +198,8 @@ def admin_create_user(payload: CreateUserPayload, user: dict = Depends(auth.requ
 @router.put("/admin/users/{user_id}")
 def admin_update_user(user_id: int, payload: UpdateUserPayload, user: dict = Depends(auth.require("manage_users"))):
     try:
-        return {"user": auth.update_user(user, user_id, payload.role, payload.is_active, payload.display_name)}
+        return {"user": auth.update_user(user, user_id, payload.role, payload.is_active, payload.display_name,
+                                          payload.email)}
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
