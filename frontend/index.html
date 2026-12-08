@@ -1213,7 +1213,7 @@
     <div id="vendorSlaModal"
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
-            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+            <div class="sticky top-0 z-10 -mx-6 -mt-6 px-6 pt-6 bg-[#0b0f19] flex justify-between items-center border-b border-slate-800 pb-3">
                 <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-folder"></i> นำเข้า Vendor SLA จาก Excel / CSV</h3>
                 <button onclick="closeVendorSlaImport()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
@@ -1231,7 +1231,7 @@
             </div>
             <div id="vendorSlaMsg" class="text-xs font-mono text-slate-300"></div>
             <div id="vendorSlaPreview" class="text-xs font-mono"></div>
-            <div class="flex justify-end gap-2 pt-2">
+            <div class="sticky bottom-0 z-10 -mx-6 -mb-6 px-6 py-3 bg-[#0b0f19] border-t border-slate-800 flex justify-end gap-2">
                 <button onclick="closeVendorSlaImport()"
                     class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ปิด</button>
                 <button id="vendorSlaCheckBtn" onclick="vendorSlaRun(false)"
