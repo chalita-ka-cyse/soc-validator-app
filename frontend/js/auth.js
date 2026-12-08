@@ -28,7 +28,8 @@ const SSO_ERROR_TH = {
             const api = CONFIG.API_BASE_URL;
             const isAuthProbe = url.startsWith(api + '/auth/');
             if (res.status === 401 && url.startsWith(api) && !isAuthProbe) {
-                showLoginOverlay('เซสชันหมดอายุหรือยังไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง');
+                // ข้อความขึ้นเฉพาะเมื่อเคยล็อกอินอยู่แล้ว session หมดอายุ (เปิดหน้าเว็บครั้งแรก ส่วนอื่นของหน้าก็ได้ 401 เป็นปกติ ไม่ต้องเตือน)
+                showLoginOverlay(window.AUTH_USER ? 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง' : '');
             }
         } catch (e) { /* ไม่ให้การตรวจนี้ทำให้คำขอเดิมพัง */ }
         return res;
