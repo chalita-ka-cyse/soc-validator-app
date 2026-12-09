@@ -14,9 +14,10 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=chalita_ka
-WorkingDirectory=/home/chalita_ka/soc-validator-app
+WorkingDirectory=/project/soc-validator/app
 # แอปอ่านค่าจาก .env ในโฟลเดอร์นี้เอง (SOC_DB_PATH, SOC_HOST, SOC_PORT, SOC_COOKIE_SECURE ฯลฯ)
-ExecStart=/home/chalita_ka/soc-validator-app/.venv/bin/python main.py
+# DB อยู่ที่ /project/soc-validator/data (ตั้งใน SOC_DB_PATH)
+ExecStart=/project/soc-validator/app/.venv/bin/python main.py
 Restart=on-failure
 RestartSec=5
 # ไฟล์ที่แอปสร้าง (DB, ไฟล์สำรอง) อ่านได้เฉพาะเจ้าของ
@@ -24,6 +25,7 @@ UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
+# ห้ามเปิด ProtectHome: Python ของ .venv (ติดตั้งด้วย uv) ยังอยู่ใน /home/chalita_ka/.local/share/uv
 
 [Install]
 WantedBy=multi-user.target
