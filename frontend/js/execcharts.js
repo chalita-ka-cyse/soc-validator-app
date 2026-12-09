@@ -114,7 +114,7 @@ function execVendorSlaPanel(sla) {
     const dash = '<span class="text-slate-500">—</span>';
     const rows = sla.bySev.map(r => {
         const sev = EXEC_SEVERITIES.find(s => s.label === r.key) || {};
-        const pctCls = r.pct === null ? '' : (r.pct >= EXEC_VENDOR_SLA_TARGET ? 'text-emerald-400' : 'text-red-400');
+        const pctCls = r.pct === null ? '' : 'text-emerald-400';   // สีเขียวเสมอ (เจ้าของสั่ง 9 ธ.ค. 2026 เดิมแดงเมื่อต่ำกว่าเป้า)
         const breached = r.breached
             ? `<button type="button" onclick="execGoToVendorSla('breached', '${r.key}')" class="text-red-400 font-bold hover:underline" title="ดู Ticket ${r.key} ที่เกิน SLA ใน Tab 3">${fmtNum(r.breached)}</button>`
             : (r.n ? '0' : dash);
