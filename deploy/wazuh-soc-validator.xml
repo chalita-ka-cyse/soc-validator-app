@@ -66,10 +66,10 @@
     <description>SOC Validator: account locked $(target)</description>
   </rule>
 
-  <!-- จัดการบัญชี / รีเซ็ตรหัสผ่าน / รีเซ็ต 2FA / เปลี่ยนอีเมล Microsoft -->
+  <!-- จัดการบัญชี / รีเซ็ตรหัสผ่าน / รีเซ็ต 2FA / เปลี่ยนอีเมล Microsoft / ผูกบัญชี Microsoft ครั้งแรก -->
   <rule id="100804" level="8">
     <if_sid>100800</if_sid>
-    <field name="audit_action">^user_create$|^user_update$|^user_unlock$|^password_reset$|^password_reset_cli$|^twofa_reset$|^twofa_reset_cli$|^email_set_cli$</field>
+    <field name="audit_action">^user_create$|^user_update$|^user_unlock$|^password_reset$|^password_reset_cli$|^twofa_reset$|^twofa_reset_cli$|^email_set_cli$|^sso_bind$</field>
     <description>SOC Validator: account administration $(audit_action) by $(user) target=$(target)</description>
   </rule>
 

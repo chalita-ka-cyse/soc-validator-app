@@ -805,6 +805,30 @@ def sso_tests(TestClient, app_main, db, auth_mod, client):
         client.put(f"{api}/admin/users/{mgr_id}", json={"is_active": True})
         check("SSO: บัญชีที่ Admin ปิดไว้ = disabled เข้าไม่ได้", err_of(disabled) == "disabled", disabled.headers.get("location"))
 
+        # --- ผูกบัญชีครั้งแรก (จับคู่ด้วยอีเมล) ตรวจเข้มกว่า: guest/องค์กรภายนอก + โดเมนที่อนุญาต ---
+        auth_mod.create_user("sso_partner", "Partner", "viewer", PW, must_change=False, email="partner@partner.example")
+        _other_idp = "https://sts.windows.net/99999999-9999-9999-9999-999999999999/"
+        guest = flow(lambda n: make_token(claims(n, oid="oid-p", preferred_username="partner@partner.example", idp=_other_idp)))[2]
+        _saved_dom = sso_mod.ALLOWED_DOMAINS
+        try:
+            sso_mod.ALLOWED_DOMAINS = {"dtgo.com"}
+            wrong_dom = flow(lambda n: make_token(claims(n, oid="oid-p", preferred_username="partner@partner.example")))[2]
+            bound_ok = flow(lambda n: make_token(claims(n, idp=_other_idp)))[2]   # sso_manager ผูก oid-1 แล้ว = ไม่ตรวจซ้ำ
+        finally:
+            sso_mod.ALLOWED_DOMAINS = _saved_dom
+        _pid = get_db("SELECT id FROM users WHERE username = 'sso_partner'")["id"]
+        unbound_after = get_db("SELECT sso_oid FROM users WHERE id = ?", (_pid,))["sso_oid"]
+        member = flow(lambda n: make_token(claims(n, oid="oid-p", preferred_username="partner@partner.example")))[2]
+        check("SSO: ผูกครั้งแรกด้วยบัญชี guest/องค์กรภายนอก (idp อื่น) = external, โดเมนไม่อยู่ใน SOC_SSO_ALLOWED_DOMAINS = domain (ไม่ผูก oid), "
+              "บัญชีที่ผูกแล้วไม่ตรวจซ้ำ, ไม่ตั้งโดเมน = ผูกได้",
+              err_of(guest) == "external" and err_of(wrong_dom) == "domain" and unbound_after is None
+              and bound_ok.headers.get("location") == "/" and member.headers.get("location") == "/"
+              and get_db("SELECT sso_oid FROM users WHERE id = ?", (_pid,))["sso_oid"] == "oid-p",
+              f"{guest.headers.get('location')} {wrong_dom.headers.get('location')} {bound_ok.headers.get('location')} {member.headers.get('location')}")
+        check("SSO: idp เป็น tenant ของบริษัทเอง / ไม่มี idp = ไม่ใช่บัญชีภายนอก",
+              not sso_mod.is_external_identity({"idp": f"https://sts.windows.net/{TEN}/"})
+              and not sso_mod.is_external_identity({}) and sso_mod.is_external_identity({"idp": "live.com"}))
+
         # --- Admin จัดการอีเมล ---
         dup = client.put(f"{api}/admin/users/{mgr_id}", json={"email": "OTHER@dtgo.com"})
         badfmt = client.put(f"{api}/admin/users/{mgr_id}", json={"email": "not-an-email"})
@@ -834,8 +858,8 @@ def sso_tests(TestClient, app_main, db, auth_mod, client):
               and get_db("SELECT email FROM users WHERE username = 'sso_new'")["email"] == "cli.viewer@dtgo.com")
 
         acts = {r["action"] for r in client.get(f"{api}/admin/audit-log?limit=500").json()["items"]}
-        need = {"login_sso", "login_sso_failed", "email_set_cli"}
-        check("Audit log: จดล็อกอิน Microsoft สำเร็จ/ไม่สำเร็จ และตั้งอีเมลผ่านสคริปต์", need <= acts, f"ขาด: {sorted(need - acts)}")
+        need = {"login_sso", "login_sso_failed", "email_set_cli", "sso_bind"}
+        check("Audit log: จดล็อกอิน Microsoft สำเร็จ/ไม่สำเร็จ, ผูกบัญชีครั้งแรก และตั้งอีเมลผ่านสคริปต์", need <= acts, f"ขาด: {sorted(need - acts)}")
         logs = " ".join(r["detail"] or "" for r in client.get(f"{api}/admin/audit-log?limit=500").json()["items"])
         check("SSO: ไม่มี client secret / id_token ใน Audit Log", "fake-secret" not in logs and "eyJ" not in logs)
     finally:
@@ -3068,9 +3092,9 @@ def main():
         check("หน้าเว็บ SSO: ปุ่มเข้าสู่ระบบด้วย Microsoft (loginSsoBtn -> /auth/sso/start), แปลง ?sso_error เป็นข้อความไทยครบทุกรหัสของ SsoDenied, ซ่อนช่องรหัสผ่านตาม password_login, Admin ใส่อีเมล Microsoft ได้",
               all(f'id="{i}"' in html for i in ("loginSsoBox", "loginSsoBtn", "loginSsoDivider", "loginPwHint", "adminNewEmail", "userMenuChangePw"))
               and 'onclick="startSsoLogin()"' in html and "/auth/sso/start" in auth_js and "sso_error" in auth_js
-              and all(f"{k}:" in auth_js for k in ("no_account", "disabled", "mismatch", "expired", "ms_error", "failed", "not_configured"))
+              and all(f"{k}:" in auth_js for k in ("no_account", "disabled", "mismatch", "external", "domain", "expired", "ms_error", "failed", "not_configured"))
               and "password_login" in auth_js and "history.replaceState" in auth_js
-              and all(p in admin_js for p in ("adminNewEmail", "function adminEditEmail", "escapeHtml(u.email)", "login_sso:", "login_sso_failed:", "email_set_cli:")))
+              and all(p in admin_js for p in ("adminNewEmail", "function adminEditEmail", "escapeHtml(u.email)", "login_sso:", "login_sso_failed:", "email_set_cli:", "sso_bind:")))
         check("หน้าเว็บ 2FA: ถูกบังคับตั้ง 2FA แล้วปิดหน้าต่างไม่ได้ (ไม่มีปุ่มปิด/Cancel ใน twofaModal) และ Admin มีปุ่มรีเซ็ต 2FA ต่อบัญชี + ชื่อไทยของเหตุการณ์ใน Audit",
               "closeTwofa" not in html + auth_js and "onclick=\"twofaDone()\"" in html
               and "adminReset2fa" in admin_js and "/reset-2fa" in admin_js and all(a in admin_js for a in ("twofa_enabled", "login_2fa_failed", "twofa_reset")))

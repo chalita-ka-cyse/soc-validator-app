@@ -38,6 +38,8 @@ TENANT_ID = os.getenv("SOC_SSO_TENANT_ID", "").strip()
 CLIENT_ID = os.getenv("SOC_SSO_CLIENT_ID", "").strip()
 CLIENT_SECRET = os.getenv("SOC_SSO_CLIENT_SECRET", "").strip()
 REDIRECT_URI = os.getenv("SOC_SSO_REDIRECT_URI", "").strip()
+# โดเมนอีเมลที่ผูกบัญชีครั้งแรกได้ (คั่นด้วยจุลภาค เช่น dtgo.com) ว่าง = ไม่จำกัด (บัญชีที่ผูกแล้วเข้าด้วย oid ไม่ถูกตรวจซ้ำ)
+ALLOWED_DOMAINS = {d.strip().lower().lstrip("@") for d in os.getenv("SOC_SSO_ALLOWED_DOMAINS", "").split(",") if d.strip()}
 
 LOGIN_HOST = "https://login.microsoftonline.com"
 SCOPES = "openid profile email"
@@ -202,7 +204,18 @@ def complete_login(code: str, verifier: str, nonce: str) -> dict:
     })
     claims = validate_id_token(body.get("id_token", ""), nonce)
     email = (claims.get("email") or claims.get("preferred_username") or claims.get("upn") or "").strip().lower()
-    return {"oid": str(claims["oid"]), "email": email[:254], "name": str(claims.get("name") or "")[:80]}
+    return {"oid": str(claims["oid"]), "email": email[:254], "name": str(claims.get("name") or "")[:80],
+            "external": is_external_identity(claims)}
+
+
+def is_external_identity(claims: dict) -> bool:
+    """บัญชีผู้เยี่ยมชม (guest) / บัญชีจากองค์กรอื่นที่ถูกเชิญเข้า tenant: token มี claim idp ชี้ไปผู้ยืนยันตัวตนอื่น
+    (สมาชิกของ tenant เองปกติไม่มี idp หรือ idp เป็น tenant ของบริษัท) อีเมลของบัญชีพวกนี้มาจากภายนอก จึงไม่ใช้ผูกบัญชีครั้งแรก"""
+    idp = str(claims.get("idp") or "").strip().lower().rstrip("/")
+    if not idp:
+        return False
+    own = {_issuer().lower().rstrip("/"), f"https://sts.windows.net/{TENANT_ID.lower()}"}
+    return idp not in own
 
 
 _problem = config_problem()

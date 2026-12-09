@@ -980,11 +980,19 @@ def login_sso(info: dict, ip: str = "") -> tuple:
             denied = ("no_account", "ไม่มีบัญชีในแอปที่ผูกกับอีเมลนี้")
         elif denied is None and not row["is_active"]:
             denied = ("disabled", "บัญชีถูกปิด")
+        # ผูกครั้งแรก (จับคู่ด้วยอีเมล ซึ่งเปลี่ยนได้ ไม่ถาวรเท่า oid) ตรวจเข้มกว่า: ไม่รับบัญชี guest/องค์กรภายนอก + โดเมนที่อนุญาต
+        first_bind = denied is None and not row["sso_oid"]
+        if first_bind and info.get("external"):
+            denied = ("external", "บัญชี guest/องค์กรภายนอก ผูกบัญชีครั้งแรกไม่ได้")
+        elif first_bind and sso.ALLOWED_DOMAINS and email.rsplit("@", 1)[-1] not in sso.ALLOWED_DOMAINS:
+            denied = ("domain", "โดเมนอีเมลไม่อยู่ในรายการ SOC_SSO_ALLOWED_DOMAINS")
         if denied:
             _audit(conn, None, "login_sso_failed", email[:60], denied[1], ip=ip, username=email[:60])
         else:
-            if not row["sso_oid"]:
+            if first_bind:
                 conn.execute("UPDATE users SET sso_oid = ? WHERE id = ?", (oid, row["id"]))
+                _audit(conn, {"id": row["id"], "username": row["username"], "role": row["role"]}, "sso_bind", row["username"],
+                       f"ผูกบัญชี Microsoft ครั้งแรก: {email[:60]}", ip=ip)
             conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (_now_text(), row["id"]))
             token = _new_session(conn, row["id"], now, method="sso")
             fresh = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
