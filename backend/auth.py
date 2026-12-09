@@ -57,6 +57,11 @@ MAX_FAILED_LOGINS = _env_int("SOC_MAX_FAILED_LOGINS", 5)           # ใส่�
 LOCK_MINUTES = _env_int("SOC_LOCK_MINUTES", 15)
 COOKIE_SECURE = os.getenv("SOC_COOKIE_SECURE", "0") == "1"
 TRUST_PROXY = os.getenv("SOC_TRUST_PROXY", "0") == "1"
+# IP ของ reverse proxy / อุปกรณ์ HTTPS ที่ส่งคำขอต่อมาให้แอป (คั่นด้วยจุลภาค เช่น 192.0.2.10) เพิ่ม 9 ธ.ค. 2026
+# ตั้งแล้ว = เชื่อ X-Forwarded-For/Host เฉพาะจาก IP เหล่านี้ และเครื่องอื่นที่ต่อเข้าพอร์ตแอปตรง ๆ ได้ 403 (เครื่อง server เองยังเข้าได้)
+# ไม่ตั้ง = ทำงานแบบเดิม
+TRUSTED_PROXIES = {h.strip() for h in os.getenv("SOC_TRUSTED_PROXIES", "").split(",") if h.strip()}
+LOCAL_PEERS = {"127.0.0.1", "::1"}
 REQUIRE_2FA = os.getenv("SOC_REQUIRE_2FA", "1") != "0"                    # ทุกบัญชีต้องมี 2FA (ตั้ง 0 ใน .env เพื่อปิดบังคับ)
 MFA_PENDING_SECONDS = 300                                          # เวลาที่มีให้กรอกรหัส 2FA หลังรหัสผ่านถูก
 TOTP_ISSUER = "SOC Log Validation"                                 # ชื่อที่แสดงในแอป Authenticator
@@ -260,10 +265,30 @@ def generate_temp_password() -> str:
 # -----------------------------------------------
 # Audit
 # -----------------------------------------------
+def _peer_ip(request: Optional[Request]) -> str:
+    """IP ของเครื่องที่ต่อเข้ามาตรง ๆ (ไม่ใช่ค่าจาก header ที่ปลอมได้)"""
+    return (request.client.host if request is not None and request.client else "") or ""
+
+
+def from_trusted_proxy(request: Optional[Request]) -> bool:
+    """เชื่อ header X-Forwarded-* ของคำขอนี้ได้ไหม: ต้องเปิด SOC_TRUST_PROXY และ (ถ้าตั้ง SOC_TRUSTED_PROXIES) ต้องมาจาก IP ในรายการ"""
+    if not TRUST_PROXY or request is None:
+        return False
+    return not TRUSTED_PROXIES or _peer_ip(request) in TRUSTED_PROXIES
+
+
+def direct_access_blocked(request: Optional[Request]) -> bool:
+    """ตั้ง SOC_TRUSTED_PROXIES แล้ว: คำขอที่ไม่ได้มาผ่าน proxy และไม่ได้มาจากเครื่อง server เอง = ปิดทาง (กันเข้าพอร์ตแอปตรง ๆ ข้าม HTTPS)"""
+    if not TRUSTED_PROXIES or request is None:
+        return False
+    peer = _peer_ip(request)
+    return peer not in TRUSTED_PROXIES and peer not in LOCAL_PEERS
+
+
 def client_ip(request: Optional[Request]) -> str:
     if request is None:
         return ""
-    if TRUST_PROXY:
+    if from_trusted_proxy(request):
         xff = request.headers.get("x-forwarded-for", "")
         if xff:
             return xff.split(",")[0].strip()[:64]

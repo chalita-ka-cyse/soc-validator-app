@@ -61,6 +61,9 @@ MAX_BODY_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 # ด่านตรวจทุกคำขอ: กันข้อมูลใหญ่จากคนไม่ล็อกอิน, กัน CSRF ตรวจ Origin ของคำขอที่แก้ข้อมูล และใส่ security header ในคำตอบ
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
+    # ตั้ง SOC_TRUSTED_PROXIES แล้ว: เครื่องอื่นที่ต่อเข้าพอร์ตแอปตรง ๆ (ไม่ผ่านอุปกรณ์ HTTPS) ถูกปฏิเสธก่อนทำอย่างอื่น
+    if auth.direct_access_blocked(request):
+        return JSONResponse({"detail": "กรุณาเข้าใช้งานผ่านที่อยู่เว็บ HTTPS ของระบบ"}, status_code=403)
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         # ไม่บอกขนาดล่วงหน้า (chunked) หรือใหญ่เกิน -> ต้องมี session ที่ใช้ได้ ไม่งั้นตอบ 401 ทันทีโดยไม่อ่านข้อมูล
         length = request.headers.get("content-length")
@@ -81,7 +84,7 @@ async def security_middleware(request: Request, call_next):
         origin = request.headers.get("origin")
         if origin:
             allowed = {request.headers.get("host", "")} | ALLOWED_ORIGIN_HOSTS
-            if auth.TRUST_PROXY:
+            if auth.from_trusted_proxy(request):
                 allowed.add(request.headers.get("x-forwarded-host", ""))
             if urlparse(origin).netloc not in allowed:
                 return JSONResponse({"detail": "Origin ไม่ได้รับอนุญาต"}, status_code=403)
