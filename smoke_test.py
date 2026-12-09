@@ -879,6 +879,12 @@ def raw_evidence_tests(client, db, loop):
     import openpyxl.xml as _oxml
     check("Raw Log: ติดตั้ง defusedxml แล้ว openpyxl ใช้อ่าน XML ใน .xlsx อย่างปลอดภัย (ถ้าไม่ผ่าน: pip install -r requirements.txt)",
           bool(getattr(_oxml, "DEFUSEDXML", False)))
+    _req_lines = [l.strip() for l in open(os.path.join(BASE, "requirements.txt"), encoding="utf-8")
+                  if l.strip() and not l.strip().startswith("#")]
+    _vuln_sh = os.path.join(BASE, "deploy", "check_vulns.sh")
+    check("requirements.txt ล็อกเวอร์ชันทุกตัว (==) ให้ pip-audit ตรวจได้ตรง และมี deploy/check_vulns.sh (LF)",
+          bool(_req_lines) and all(re.match(r"^[A-Za-z0-9_.\-\[\]]+==[0-9]", l) for l in _req_lines)
+          and os.path.isfile(_vuln_sh) and b"\r\n" not in open(_vuln_sh, "rb").read())
 
     def snare_row(i):
         msg = ("An account failed to log on.    Subject:   Security ID:  S-1-0-0   Account Name:  -   Account Domain:  -   Logon ID:  0x0    "
