@@ -37,7 +37,7 @@ def preprocess_screenshot(pil_img: Image.Image):
     gray_img = pil_img.convert('L')
     scale = 2 if max(gray_img.size) < 2000 else 1
     if scale > 1:
-        gray_img = gray_img.resize((gray_img.width * scale, gray_img.height * scale), Image.LANCZOS)
+        gray_img = gray_img.resize((gray_img.width * scale, gray_img.height * scale), Image.Resampling.LANCZOS)
     return gray_img, scale
 
 def _run_easyocr_sync(image_bytes: bytes, english_only: bool = False, line_tol: int = 12) -> str:

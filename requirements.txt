@@ -6,10 +6,13 @@ httpx==0.28.1
 python-dotenv==1.2.3
 pycountry==26.2.16
 pymupdf==1.28.2
-pillow==12.3.0
+pillow==13.0.0
 numpy==2.5.3
 easyocr==1.7.2
 openpyxl==3.1.5
 qrcode==8.2
 cryptography==50.0.1
 defusedxml==0.7.1
+# ไลบรารีที่ติดมากับตัวอื่น (torch/easyocr) ล็อกเวอร์ชันไว้เพื่อแก้ช่องโหว่ที่ pip-audit พบ (9 ธ.ค. 2026)
+filelock==4.3.0
+setuptools==84.1.0
