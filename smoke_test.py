@@ -61,6 +61,9 @@ os.environ["SOC_SECRET_KEY"] = _Fernet.generate_key().decode()
 for _k in ("SOC_SSO_TENANT_ID", "SOC_SSO_CLIENT_ID", "SOC_SSO_CLIENT_SECRET", "SOC_SSO_REDIRECT_URI"):
     os.environ[_k] = ""
 os.environ["SOC_LOCAL_LOGIN"] = "0"
+# proxy: ไม่ใช้ค่าใน .env จริง (บน server ตั้ง SOC_TRUSTED_PROXIES ไว้ ถ้าใช้ คำขอของ TestClient จะได้ 403 ทุกข้อ) auth_tests() ใส่ค่าทดสอบเองชั่วคราว
+os.environ["SOC_TRUST_PROXY"] = "0"
+os.environ["SOC_TRUSTED_PROXIES"] = ""
 
 # 2) กันโหลด EasyOCR
 _fake_ocr = types.ModuleType("backend.ocr_service")
@@ -225,19 +228,19 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
     from types import SimpleNamespace
     def fake_req(peer, xff=""):
         return SimpleNamespace(client=SimpleNamespace(host=peer), headers={"x-forwarded-for": xff} if xff else {})
-    saved_tp = (auth.TRUST_PROXY, auth.TRUSTED_PROXIES)
+    saved_tp = (auth_mod.TRUST_PROXY, auth_mod.TRUSTED_PROXIES)
     try:
-        auth.TRUST_PROXY, auth.TRUSTED_PROXIES = True, set()
-        legacy_ok = auth.client_ip(fake_req("10.1.1.1", "8.8.8.8")) == "8.8.8.8" and not auth.direct_access_blocked(fake_req("10.1.1.1"))
-        auth.TRUSTED_PROXIES = {"192.0.2.10"}
-        via_proxy = auth.client_ip(fake_req("192.0.2.10", "203.0.113.5, 192.0.2.10"))
-        spoofed = auth.client_ip(fake_req("10.9.9.9", "1.2.3.4"))
-        blocked = [auth.direct_access_blocked(fake_req(p)) for p in ("192.0.2.10", "127.0.0.1", "::1", "10.9.9.9")]
+        auth_mod.TRUST_PROXY, auth_mod.TRUSTED_PROXIES = True, set()
+        legacy_ok = auth_mod.client_ip(fake_req("10.1.1.1", "8.8.8.8")) == "8.8.8.8" and not auth_mod.direct_access_blocked(fake_req("10.1.1.1"))
+        auth_mod.TRUSTED_PROXIES = {"192.0.2.10"}
+        via_proxy = auth_mod.client_ip(fake_req("192.0.2.10", "203.0.113.5, 192.0.2.10"))
+        spoofed = auth_mod.client_ip(fake_req("10.9.9.9", "1.2.3.4"))
+        blocked = [auth_mod.direct_access_blocked(fake_req(p)) for p in ("192.0.2.10", "127.0.0.1", "::1", "10.9.9.9")]
         direct = client.get(f"{api}/auth/status")   # TestClient ต่อเข้ามาจาก "testclient" = ไม่ใช่ proxy
-        auth.TRUST_PROXY, auth.TRUSTED_PROXIES = saved_tp
+        auth_mod.TRUST_PROXY, auth_mod.TRUSTED_PROXIES = saved_tp
         after = client.get(f"{api}/auth/status")
     finally:
-        auth.TRUST_PROXY, auth.TRUSTED_PROXIES = saved_tp
+        auth_mod.TRUST_PROXY, auth_mod.TRUSTED_PROXIES = saved_tp
     check("ความปลอดภัย: ไม่ตั้ง SOC_TRUSTED_PROXIES ทำงานแบบเดิม (เชื่อ X-Forwarded-For เมื่อเปิด TRUST_PROXY ไม่ปิดทางเข้าตรง)", legacy_ok)
     check("ความปลอดภัย: ตั้ง SOC_TRUSTED_PROXIES แล้ว เชื่อ X-Forwarded-For เฉพาะจาก proxy เครื่องอื่นปลอม IP ใน audit ไม่ได้",
           via_proxy == "203.0.113.5" and spoofed == "10.9.9.9", f"{via_proxy}/{spoofed}")
