@@ -58,7 +58,8 @@ os.environ["SOC_DB_PATH"] = os.path.join(_TMP, "smoke.db")
 from cryptography.fernet import Fernet as _Fernet  # noqa: E402
 os.environ["SOC_SECRET_KEY"] = _Fernet.generate_key().decode()
 # SSO: เทสเริ่มแบบไม่ได้ตั้งค่า (ค่าว่างตั้งก่อน load_dotenv ค่าใน .env จริงจึงไม่ถูกใช้) sso_tests() ใส่ค่าทดสอบเองชั่วคราว
-for _k in ("SOC_SSO_TENANT_ID", "SOC_SSO_CLIENT_ID", "SOC_SSO_CLIENT_SECRET", "SOC_SSO_REDIRECT_URI"):
+for _k in ("SOC_SSO_TENANT_ID", "SOC_SSO_CLIENT_ID", "SOC_SSO_CLIENT_SECRET", "SOC_SSO_REDIRECT_URI",
+           "SOC_SSO_ALLOWED_DOMAINS", "SOC_SSO_SECRET_EXPIRES"):
     os.environ[_k] = ""
 os.environ["SOC_LOCAL_LOGIN"] = "0"
 # proxy: ไม่ใช้ค่าใน .env จริง (บน server ตั้ง SOC_TRUSTED_PROXIES ไว้ ถ้าใช้ คำขอของ TestClient จะได้ 403 ทุกข้อ) auth_tests() ใส่ค่าทดสอบเองชั่วคราว
@@ -810,15 +811,16 @@ def sso_tests(TestClient, app_main, db, auth_mod, client):
         _other_idp = "https://sts.windows.net/99999999-9999-9999-9999-999999999999/"
         guest = flow(lambda n: make_token(claims(n, oid="oid-p", preferred_username="partner@partner.example", idp=_other_idp)))[2]
         _saved_dom = sso_mod.ALLOWED_DOMAINS
+        _pid = get_db("SELECT id FROM users WHERE username = 'sso_partner'")["id"]
         try:
             sso_mod.ALLOWED_DOMAINS = {"dtgo.com"}
             wrong_dom = flow(lambda n: make_token(claims(n, oid="oid-p", preferred_username="partner@partner.example")))[2]
+            unbound_after = get_db("SELECT sso_oid FROM users WHERE id = ?", (_pid,))["sso_oid"]
             bound_ok = flow(lambda n: make_token(claims(n, idp=_other_idp)))[2]   # sso_manager ผูก oid-1 แล้ว = ไม่ตรวจซ้ำ
+            sso_mod.ALLOWED_DOMAINS = set()   # ไม่ตั้งโดเมน = ผูกได้ (ไม่ขึ้นกับค่าใน .env จริง)
+            member = flow(lambda n: make_token(claims(n, oid="oid-p", preferred_username="partner@partner.example")))[2]
         finally:
             sso_mod.ALLOWED_DOMAINS = _saved_dom
-        _pid = get_db("SELECT id FROM users WHERE username = 'sso_partner'")["id"]
-        unbound_after = get_db("SELECT sso_oid FROM users WHERE id = ?", (_pid,))["sso_oid"]
-        member = flow(lambda n: make_token(claims(n, oid="oid-p", preferred_username="partner@partner.example")))[2]
         check("SSO: ผูกครั้งแรกด้วยบัญชี guest/องค์กรภายนอก (idp อื่น) = external, โดเมนไม่อยู่ใน SOC_SSO_ALLOWED_DOMAINS = domain (ไม่ผูก oid), "
               "บัญชีที่ผูกแล้วไม่ตรวจซ้ำ, ไม่ตั้งโดเมน = ผูกได้",
               err_of(guest) == "external" and err_of(wrong_dom) == "domain" and unbound_after is None
