@@ -1,0 +1,4 @@
+/* ต้นฉบับสำหรับ build frontend/css/tailwind.css (ดู tailwind.config.js) ไม่ได้ถูกโหลดในหน้าเว็บโดยตรง */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

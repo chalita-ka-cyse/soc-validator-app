@@ -74,6 +74,25 @@ app = FastAPI(title="Log Validation API", docs_url=None, redoc_url=None, openapi
 # โฮสต์เพิ่มเติมที่ยอมรับเป็น Origin ของคำขอเขียนข้อมูล (คั่นด้วยจุลภาค) ปกติไม่ต้องตั้ง ใช้เมื่ออยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์
 ALLOWED_ORIGIN_HOSTS = {h.strip() for h in os.getenv("SOC_ALLOWED_ORIGINS", "").split(",") if h.strip()}
 
+# Content-Security-Policy (9 ธ.ค. 2026): หน้าเว็บโหลดสคริปต์/ฟอนต์/สไตล์ได้เฉพาะจากเซิร์ฟเวอร์นี้ + CDN ที่อนุญาต และส่งข้อมูลออกได้เฉพาะเซิร์ฟเวอร์นี้
+# (ถ้ามีสคริปต์แปลกปลอมหลุดเข้ามา จะโหลดสคริปต์จากเว็บอื่นหรือส่งข้อมูล Ticket ออกไปเว็บอื่นไม่ได้)
+# script-src ต้องมี 'unsafe-inline' เพราะปุ่มในหน้าเว็บใช้ onclick ในตัว HTML; style-src ต้องมีเพราะมี style="..." และ <style> ในหน้าพิมพ์รายงาน
+# เพิ่มโดเมนภายนอกใหม่ต้องแก้ทั้งที่นี่ + index.html + รายการใน smoke_test.py; ปิดชั่วคราวได้ด้วย SOC_CSP=0 ใน .env (ทางฉุกเฉินถ้าหน้าเว็บพัง)
+CSP_ENABLED = os.getenv("SOC_CSP", "1") != "0"
+CONTENT_SECURITY_POLICY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "object-src 'none'",
+])
+
 # คนที่ยังไม่ล็อกอินส่งข้อมูลได้ไม่เกินขนาดนี้ (FastAPI อ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ จึงต้องกันที่ด่านนี้)
 ANON_MAX_BODY_BYTES = 1024 * 1024
 # เพดานรวมของทุกคน รวมคนที่ล็อกอินแล้ว (เจ้าของกำหนด 4 พ.ย. 2026 กันไฟล์ใหญ่มากทำให้หน่วยความจำเต็ม; PDF รายงาน vendor ปกติเล็กกว่านี้มาก)
@@ -113,6 +132,8 @@ async def security_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
+    if CSP_ENABLED:
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"   # ข้อมูลเคส/บัญชีห้ามถูกแคชไว้ในเบราว์เซอร์
     elif "cache-control" not in response.headers:

@@ -2895,7 +2895,7 @@ def main():
         _css_order = re.findall(r'<link rel="stylesheet" href="css/(\w+)\.css">', html)
         _js_expect = ["config", "auth", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
                       "executive", "execcharts", "execpresent", "reportpdf", "ipcheck", "bulkimport", "admin", "ui", "app"]
-        _css_expect = ["style", "theme", "icons", "typography"]
+        _css_expect = ["style", "theme", "icons", "typography", "tailwind"]   # tailwind ต้องท้ายสุด (ตำแหน่งเดียวกับ <style> ที่สคริปต์ CDN เดิมต่อท้าย <head>)
         check("หน้าเว็บ: ลำดับโหลดสคริปต์ JS และ CSS ตรงกับ CLAUDE.md และไฟล์มีอยู่จริงทุกไฟล์",
               _js_order == _js_expect and _css_order == _css_expect
               and all(os.path.isfile(os.path.join(fe, "js", f"{n}.js")) for n in _js_order)
@@ -2945,16 +2945,42 @@ def main():
         _role_opts = set(re.findall(r'<option value="(\w+)"', html.split('id="adminNewRole"')[1].split("</select>")[0]))
         check("หน้าเว็บ: ตัวเลือก role ตอนสร้างบัญชีตรงกับ role ที่ backend มี", _role_opts == set(auth_mod.ROLES), f"{_role_opts}")
         # สคริปต์/สไตล์จากภายนอกอนุญาตเฉพาะ CDN ที่ใช้อยู่ (กันมีคนเพิ่มสคริปต์จากโดเมนแปลกปลอมเข้ามา)
-        _cdn_ok = {"cdn.tailwindcss.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"}
+        # (9 ธ.ค. 2026 Tailwind เป็นไฟล์ css/tailwind.css ในโปรเจกต์แล้ว ไม่โหลดจาก cdn.tailwindcss.com)
+        _cdn_ok = {"cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"}
         _ext = re.findall(r'<(?:script|link)[^>]+(?:src|href)="(https?://[^"]+)"', html)
         _ext_scripts = re.findall(r'<script\s[^>]*src="https?://[^"]+"[^>]*>', html)
-        _no_sri = [t[:80] for t in _ext_scripts if "cdn.tailwindcss.com" not in t
-                   and not (re.search(r'integrity="sha(384|512)-[A-Za-z0-9+/=]{40,}"', t) and 'crossorigin="anonymous"' in t
-                            and re.search(r'src="[^"]*[@/]v?\d+\.\d+\.\d+', t))]
-        check("หน้าเว็บ: สคริปต์จาก CDN (ยกเว้น Tailwind ที่ทำ SRI ไม่ได้) ล็อกเวอร์ชัน + มี integrity + crossorigin",
-              len(_ext_scripts) >= 2 and not _no_sri, f"{_no_sri}")
+        _no_sri = [t[:80] for t in _ext_scripts
+                   if not (re.search(r'integrity="sha(384|512)-[A-Za-z0-9+/=]{40,}"', t) and 'crossorigin="anonymous"' in t
+                           and re.search(r'src="[^"]*[@/]v?\d+\.\d+\.\d+', t))]
+        check("หน้าเว็บ: สคริปต์จาก CDN ทุกตัวล็อกเวอร์ชัน + มี integrity + crossorigin (ไม่มี cdn.tailwindcss.com แล้ว)",
+              len(_ext_scripts) >= 1 and not _no_sri and "cdn.tailwindcss.com" not in html, f"{_no_sri}")
         _bad_hosts = sorted({re.match(r"https?://([^/]+)", u).group(1) for u in _ext} - _cdn_ok)
-        check("หน้าเว็บ: ทรัพยากรจากภายนอกมาจาก CDN ที่อนุญาตเท่านั้น (Tailwind / jsDelivr / cdnjs / Google Fonts)", not _bad_hosts, f"โดเมนนอกรายการ: {_bad_hosts}")
+        check("หน้าเว็บ: ทรัพยากรจากภายนอกมาจาก CDN ที่อนุญาตเท่านั้น (jsDelivr / Google Fonts)", not _bad_hosts, f"โดเมนนอกรายการ: {_bad_hosts}")
+        # CSP: เปิดเป็นค่าเริ่มต้น โดเมนภายนอกใน CSP ต้องอยู่ในรายการที่อนุญาต และไม่มี unsafe-eval / ไม่ยอมให้ฝังหน้าในเว็บอื่น
+        _csp = client.get("/").headers.get("content-security-policy", "")
+        _csp_hosts = set(re.findall(r"https://([^\s;]+)", _csp))
+        check("ความปลอดภัย: หน้าเว็บส่ง Content-Security-Policy (connect-src 'self', frame-ancestors 'none', object-src 'none', ไม่มี unsafe-eval) โดเมนในนั้นอยู่ในรายการที่อนุญาต",
+              app_main.CSP_ENABLED and _csp == app_main.CONTENT_SECURITY_POLICY and "connect-src 'self'" in _csp
+              and "frame-ancestors 'none'" in _csp and "object-src 'none'" in _csp and "unsafe-eval" not in _csp
+              and _csp_hosts and _csp_hosts <= _cdn_ok, _csp[:200])
+        # Tailwind build: ทุกคลาส Tailwind ที่เขียนใน index.html / js ต้องมีใน css/tailwind.css (ใช้คลาสใหม่แล้วลืม build = ไม่มีหน้าตา)
+        _tw_css = open(os.path.join(fe, "css", "tailwind.css"), encoding="utf-8").read()
+        _own_css = "".join(open(os.path.join(fe, "css", f"{n}.css"), encoding="utf-8").read() for n in ("style", "theme", "icons", "typography"))
+        _tw_util = re.compile(r"^(?:[a-z0-9-]+:)*-?(?:p[xytrbl]?|m[xytrbl]?|w|h|min-w|max-w|min-h|max-h|gap(?:-[xy])?|space-[xy]|text|bg|border(?:-[trblxy])?"
+                              r"|rounded(?:-[a-z]+)?|flex|grid|grid-cols|col-span|row-span|items|justify|self|content|font|leading|tracking|z|top|bottom|left|right"
+                              r"|inset(?:-[xy])?|opacity|shadow|ring|divide(?:-[xy])?|overflow(?:-[xy])?|whitespace|break|truncate|cursor|select|transition|duration"
+                              r"|ease|translate-[xy]|scale|rotate|order|shrink|grow|basis|sticky|fixed|absolute|relative|block|inline|inline-block|inline-flex"
+                              r"|hidden|table|uppercase|lowercase|capitalize|italic|underline|backdrop-blur|outline|accent|aspect|object|list|align|sr-only"
+                              r"|pointer-events|resize|appearance|placeholder|from|to|via|line-clamp|tabular-nums|antialiased|visible|invisible|isolate)(?:-|$)")
+        def _tw_sel(c):
+            return "." + "".join(("\\2c " if ch == "," else "\\" + ch) if not re.match(r"[A-Za-z0-9_-]", ch) else ch for ch in c)
+        _tw_tokens = set()
+        for _src in [html] + [open(os.path.join(fe, "js", f), encoding="utf-8").read() for f in os.listdir(os.path.join(fe, "js")) if f.endswith(".js")]:
+            for _m in re.finditer(r"""class(?:Name)?\s*=\s*["']([^"'`]*)["']""", _src):
+                _tw_tokens.update(k for k in _m.group(1).split() if not re.search(r"[${}]", k) and _tw_util.match(k))
+        _tw_missing = sorted(k for k in _tw_tokens if _tw_sel(k) not in _tw_css and ("." + k) not in _own_css)
+        check(f"หน้าเว็บ: คลาส Tailwind ที่ใช้ ({len(_tw_tokens)} คลาส) มีใน css/tailwind.css ครบ (ถ้าไม่ครบ = ลืม build ใหม่ ดูวิธีใน CLAUDE.md)",
+              len(_tw_tokens) > 200 and not _tw_missing, f"ไม่มีใน tailwind.css: {_tw_missing[:15]}")
         _unpinned = [u for u in _ext if "fonts.g" not in u and not re.search(r"[@/]v?\d+\.\d+", u)]
         if _unpinned:
             print(f"ℹ️ CDN ที่ยังไม่ล็อกเวอร์ชัน (เวอร์ชันอาจเปลี่ยนเองโดยไม่รู้ตัว): {', '.join(_unpinned)}")
