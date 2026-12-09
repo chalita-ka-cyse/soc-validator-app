@@ -30,6 +30,9 @@ import secrets  # สุ่มค่าลับระดับความป�
 import sqlite3  # ฐานข้อมูล SQLite
 import struct  # แปลงตัวเลขเป็นไบต์
 import io  # จัดการข้อมูลในหน่วยความจำแบบไฟล์
+import json  # แปลง Audit เป็น JSON ส่ง syslog
+import logging  # ส่ง Audit ออก syslog ของเครื่อง
+import logging.handlers  # SysLogHandler
 from urllib.parse import quote  # แยกส่วนประกอบของ URL
 from contextlib import contextmanager  # ตัวช่วยเขียน with-block
 from datetime import datetime  # วันที่และเวลา
@@ -298,10 +301,56 @@ def client_ip(request: Optional[Request]) -> str:
 # เขียน 1 แถวลง audit_log ด้วย connection ที่ส่งมา
 def _audit(conn, user: Optional[dict], action: str, target: str = "", detail: str = "", ip: str = "",
            username: str = ""):
-    conn.execute(
-        "INSERT INTO audit_log (ts, user_id, username, action, target, detail, ip) VALUES (?,?,?,?,?,?,?)",
-        (_now_text(), (user or {}).get("id"), (user or {}).get("username") or username,
-         action[:60], str(target)[:200], str(detail)[:500], ip or (user or {}).get("ip", "")))
+    row = (_now_text(), (user or {}).get("id"), (user or {}).get("username") or username,
+           action[:60], str(target)[:200], str(detail)[:500], ip or (user or {}).get("ip", ""))
+    conn.execute("INSERT INTO audit_log (ts, user_id, username, action, target, detail, ip) VALUES (?,?,?,?,?,?,?)", row)
+    _syslog_audit(row, (user or {}).get("role", ""))
+
+
+# ---------- ส่งสำเนา Audit ออก syslog ของเครื่อง (9 ธ.ค. 2026) ----------
+# ให้ Wazuh บนเครื่องเดียวกันเก็บสำเนาที่แก้/ลบย้อนหลังจาก DB ไม่ได้ และตั้งแจ้งเตือนได้ (decoder/rule ตัวอย่างใน deploy/wazuh-soc-validator.xml)
+# เปิดด้วย SOC_AUDIT_SYSLOG=1 ใน .env (ค่าเริ่มต้นปิด: Windows ไม่มี /dev/log) ส่งผ่าน /dev/log facility auth (Ubuntu ลง /var/log/auth.log + journald)
+# ชื่อโปรแกรม soc-validator ข้อความ = JSON บรรทัดเดียว ฟิลด์เดียวกับตาราง audit_log (ไม่มีรหัสผ่าน/เนื้อหา log เพราะ detail ห้ามมีอยู่แล้ว)
+# ส่งไม่ได้ = พิมพ์เตือนครั้งเดียวแล้วทำงานต่อ (ไม่ทำให้งานหลักล้ม) หมายเหตุ: ส่งทันทีตอนจด แม้ transaction ของ DB จะล้มทีหลัง (ถือเป็นบันทึกการพยายามทำ)
+AUDIT_SYSLOG = os.getenv("SOC_AUDIT_SYSLOG", "0") == "1"
+AUDIT_SYSLOG_ADDRESS = os.getenv("SOC_AUDIT_SYSLOG_ADDRESS", "/dev/log")
+AUDIT_SYSLOG_IDENT = "soc-validator"
+_syslog_logger = None
+_syslog_failed = False
+
+
+def _get_syslog_logger():
+    global _syslog_logger, _syslog_failed
+    if _syslog_logger is None and not _syslog_failed:
+        try:
+            handler = logging.handlers.SysLogHandler(address=AUDIT_SYSLOG_ADDRESS,
+                                                     facility=logging.handlers.SysLogHandler.LOG_AUTH)
+            handler.ident = AUDIT_SYSLOG_IDENT + ": "
+            handler.append_nul = False   # ไม่ต่อ \0 ท้ายข้อความ (rsyslog จะแสดงเป็น #000 ทำให้ JSON อ่านไม่ได้)
+            logger = logging.getLogger("soc_validator.audit")
+            logger.setLevel(logging.INFO)
+            logger.propagate = False
+            logger.handlers = [handler]
+            _syslog_logger = logger
+        except Exception as e:
+            _syslog_failed = True
+            print(f"⚠️ [Audit] ส่ง syslog ไม่ได้ ({AUDIT_SYSLOG_ADDRESS}): {type(e).__name__}: {e} -> จดเฉพาะใน DB")
+    return _syslog_logger
+
+
+def _syslog_audit(row: tuple, role: str = ""):
+    if not AUDIT_SYSLOG:
+        return
+    try:
+        logger = _get_syslog_logger()
+        if logger is None:
+            return
+        ts, user_id, username, action, target, detail, ip = row
+        logger.info(json.dumps({"app": AUDIT_SYSLOG_IDENT, "ts": ts, "user": username or "", "user_id": user_id, "role": role or "",
+                                "audit_action": action, "target": target, "detail": detail, "srcip": ip or ""},
+                               ensure_ascii=False, separators=(",", ":")))
+    except Exception as e:
+        print(f"⚠️ [Audit] ส่ง syslog ไม่สำเร็จ: {type(e).__name__}")
 
 
 def audit(user: Optional[dict], action: str, target: str = "", detail: str = ""):

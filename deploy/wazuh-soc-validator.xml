@@ -1,0 +1,90 @@
+<!--
+  ตัวอย่าง decoder + rule ของ Wazuh สำหรับ Audit Log ของ SOC Validator (9 ธ.ค. 2026)
+  สำหรับผู้ดูแล Wazuh (ต้องใช้สิทธิ์ root และรีสตาร์ต wazuh-manager ตามขั้นตอนของทีม)
+
+  แอปส่งสำเนา Audit ทุกรายการออก syslog เมื่อตั้ง SOC_AUDIT_SYSLOG=1 ใน .env ของแอป:
+    - ผ่าน /dev/log, facility auth -> Ubuntu ลงไฟล์ /var/log/auth.log (และ journald)
+    - ชื่อโปรแกรม soc-validator ข้อความเป็น JSON บรรทัดเดียว เช่น
+      Dec  9 10:00:00 adminwazuh soc-validator: {"app":"soc-validator","ts":"2026-12-09 10:00:00","user":"someone","user_id":1,
+        "role":"admin","audit_action":"login_sso","target":"someone","detail":"Microsoft: ...","srcip":"192.0.2.7"}
+    - ไม่มีรหัสผ่านหรือเนื้อหา log ใน detail
+
+  ขั้นตอน:
+  1. ตรวจว่า wazuh-manager อ่าน /var/log/auth.log อยู่แล้ว (ใน /var/ossec/etc/ossec.conf) ถ้ายัง ให้เพิ่ม
+       <localfile>
+         <log_format>syslog</log_format>
+         <location>/var/log/auth.log</location>
+       </localfile>
+  2. คัดลอกส่วน DECODER ไปต่อท้าย /var/ossec/etc/decoders/local_decoder.xml
+  3. คัดลอกส่วน RULES ไปต่อท้าย /var/ossec/etc/rules/local_rules.xml
+     (rule id 100800-100806 ถ้าซ้ำกับ rule ที่มีอยู่ ให้เปลี่ยนเป็นช่วงที่ว่าง)
+  4. ทดสอบด้วย /var/ossec/bin/wazuh-logtest แล้ววางบรรทัดตัวอย่างข้างบน ต้องเห็น decoder soc-validator และ rule 100800
+  5. รีสตาร์ต wazuh-manager ตามขั้นตอนของทีม
+  ชื่อ audit_action ทั้งหมดดูได้ที่ AUDIT_ACTION_TH ใน frontend/js/admin.js
+-->
+
+<!-- ===== DECODER (local_decoder.xml) ===== -->
+<decoder name="soc-validator">
+  <program_name>^soc-validator$</program_name>
+</decoder>
+
+<decoder name="soc-validator-json">
+  <parent>soc-validator</parent>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
+</decoder>
+
+<!-- ===== RULES (local_rules.xml) ===== -->
+<group name="soc_validator,">
+
+  <!-- ทุกรายการของ Audit (เก็บไว้ค้นย้อนหลัง ไม่แจ้งเตือน) -->
+  <rule id="100800" level="3">
+    <decoded_as>soc-validator</decoded_as>
+    <field name="app">^soc-validator$</field>
+    <description>SOC Validator audit: $(audit_action) by $(user)</description>
+  </rule>
+
+  <!-- ล็อกอินไม่สำเร็จ (รหัสผ่าน / 2FA / Microsoft) -->
+  <rule id="100801" level="5">
+    <if_sid>100800</if_sid>
+    <field name="audit_action">^login_failed$|^login_2fa_failed$|^login_sso_failed$|^login_blocked$</field>
+    <description>SOC Validator: login failed ($(audit_action)) user=$(user) target=$(target)</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <!-- ล็อกอินไม่สำเร็จ 5 ครั้งจาก IP เดียวกันใน 5 นาที -->
+  <rule id="100802" level="10" frequency="5" timeframe="300">
+    <if_matched_sid>100801</if_matched_sid>
+    <same_srcip />
+    <description>SOC Validator: multiple failed logins from $(srcip)</description>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <!-- บัญชีถูกล็อก -->
+  <rule id="100803" level="10">
+    <if_sid>100800</if_sid>
+    <field name="audit_action">^login_locked$</field>
+    <description>SOC Validator: account locked $(target)</description>
+  </rule>
+
+  <!-- จัดการบัญชี / รีเซ็ตรหัสผ่าน / รีเซ็ต 2FA / เปลี่ยนอีเมล Microsoft -->
+  <rule id="100804" level="8">
+    <if_sid>100800</if_sid>
+    <field name="audit_action">^user_create$|^user_update$|^user_unlock$|^password_reset$|^password_reset_cli$|^twofa_reset$|^twofa_reset_cli$|^email_set_cli$</field>
+    <description>SOC Validator: account administration $(audit_action) by $(user) target=$(target)</description>
+  </rule>
+
+  <!-- เข้าระบบด้วยรหัสสำรอง 2FA (อาจแปลว่าโทรศัพท์หาย) -->
+  <rule id="100805" level="7">
+    <if_sid>100800</if_sid>
+    <field name="audit_action">^login_backup_code$</field>
+    <description>SOC Validator: login with 2FA backup code user=$(user)</description>
+  </rule>
+
+  <!-- ส่งออกข้อมูล (Excel) -->
+  <rule id="100806" level="6">
+    <if_sid>100800</if_sid>
+    <field name="audit_action">^export$</field>
+    <description>SOC Validator: data export by $(user) ($(target) $(detail))</description>
+  </rule>
+
+</group>

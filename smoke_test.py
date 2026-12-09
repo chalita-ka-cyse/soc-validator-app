@@ -64,6 +64,7 @@ os.environ["SOC_LOCAL_LOGIN"] = "0"
 # proxy: ไม่ใช้ค่าใน .env จริง (บน server ตั้ง SOC_TRUSTED_PROXIES ไว้ ถ้าใช้ คำขอของ TestClient จะได้ 403 ทุกข้อ) auth_tests() ใส่ค่าทดสอบเองชั่วคราว
 os.environ["SOC_TRUST_PROXY"] = "0"
 os.environ["SOC_TRUSTED_PROXIES"] = ""
+os.environ["SOC_AUDIT_SYSLOG"] = "0"   # ไม่ส่ง syslog จริงตอนเทส auth_tests() ใช้ตัวรับจำลอง
 
 # 2) กันโหลด EasyOCR
 _fake_ocr = types.ModuleType("backend.ocr_service")
@@ -247,6 +248,40 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
     check("ความปลอดภัย: ตั้ง SOC_TRUSTED_PROXIES แล้ว เข้าพอร์ตแอปตรงได้เฉพาะ proxy + เครื่อง server เอง เครื่องอื่น = 403",
           blocked == [False, False, False, True] and direct.status_code == 403 and after.status_code == 200,
           f"{blocked} {direct.status_code}/{after.status_code}")
+
+    # --- Audit ส่งสำเนาออก syslog (SOC_AUDIT_SYSLOG=1) เป็น JSON บรรทัดเดียว ให้ Wazuh เก็บ ---
+    import logging as _logging, json as _json
+    class _Capture(_logging.Handler):
+        def __init__(self):
+            super().__init__()
+            self.msgs = []
+        def emit(self, record):
+            self.msgs.append(record.getMessage())
+    _cap = _Capture()
+    _cap_logger = _logging.getLogger("smoke_syslog_capture")
+    _cap_logger.handlers, _cap_logger.propagate = [_cap], False
+    _cap_logger.setLevel(_logging.INFO)
+    saved_sl = (auth_mod.AUDIT_SYSLOG, auth_mod._syslog_logger)
+    try:
+        auth_mod._syslog_logger = _cap_logger
+        auth_mod.AUDIT_SYSLOG = False
+        auth_mod.audit({"id": 1, "username": "smoke_admin", "role": "admin", "ip": "192.0.2.7"}, "smoke_syslog", "T-off", "ปิดอยู่")
+        off_count = len(_cap.msgs)
+        auth_mod.AUDIT_SYSLOG = True
+        auth_mod.audit({"id": 1, "username": "smoke_admin", "role": "admin", "ip": "192.0.2.7"}, "smoke_syslog", "T-1", "ทดสอบ\nบรรทัดใหม่")
+    finally:
+        auth_mod.AUDIT_SYSLOG, auth_mod._syslog_logger = saved_sl
+    try:
+        _sl = _json.loads(_cap.msgs[-1]) if _cap.msgs else {}
+    except ValueError:
+        _sl = {}
+    with auth_mod._db() as _c:
+        _db_row = _c.execute("SELECT action, target FROM audit_log WHERE target = 'T-1'").fetchone()
+    check("Audit -> syslog: ปิดเป็นค่าเริ่มต้น เปิดแล้วส่ง JSON บรรทัดเดียว (user/role/audit_action/target/detail/srcip) และยังจดใน DB ตามเดิม",
+          off_count == 0 and len(_cap.msgs) == 1 and "\n" not in _cap.msgs[-1] and _sl.get("app") == "soc-validator"
+          and _sl.get("user") == "smoke_admin" and _sl.get("role") == "admin" and _sl.get("audit_action") == "smoke_syslog"
+          and _sl.get("target") == "T-1" and _sl.get("srcip") == "192.0.2.7" and _sl.get("detail") == "ทดสอบ\nบรรทัดใหม่"
+          and _db_row is not None and not auth_mod.AUDIT_SYSLOG, str(_cap.msgs)[:200])
 
     # --- สร้างบัญชีผ่าน Admin: รหัสชั่วคราว -> ต้องเปลี่ยนก่อนใช้งาน ---
     def make_user(name, role):
