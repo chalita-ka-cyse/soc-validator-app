@@ -4,6 +4,8 @@ import sys  # ข้อมูลระบบ/ตัวรันโปรแก�
 import time  # เวลาและหน่วงเวลา
 import webbrowser  # สั่งเปิดเบราว์เซอร์
 import threading  # รันงานเบื้องหลังด้วย thread
+import asyncio  # งานเบื้องหลังใน event loop (สำรอง DB รายวัน)
+from contextlib import asynccontextmanager  # lifespan ของแอป (เริ่ม/หยุดงานเบื้องหลัง)
 from typing import List, Optional  # ชนิดข้อมูลสำหรับ type hint
 
 from urllib.parse import urlparse  # แยกส่วนประกอบของ URL
@@ -44,8 +46,28 @@ db_manager.init_db()
 db_manager.backup_database()   # สำรอง DB วันละครั้งตอนเปิดโปรแกรม (ไม่ล้มถ้าสำรองไม่ได้)
 auth.init_auth_tables()        # ตารางล็อกอิน (users / sessions / audit_log)
 
+# สำรองรายวันระหว่างแอปรันต่อเนื่อง (9 ธ.ค. 2026): บน server แอปเปิดค้างหลายวัน การสำรองตอนเปิดโปรแกรมอย่างเดียวจึงไม่เกิดทุกวัน
+# ตรวจทุก BACKUP_CHECK_SECONDS วินาที backup_database() ข้ามเองถ้าวันนี้สำรองแล้ว และไม่ raise (สำรองไม่ได้ = พิมพ์เตือนลงเทอร์มินัล)
+BACKUP_CHECK_SECONDS = 3600
+
+
+async def _daily_backup_loop():
+    while True:
+        await asyncio.sleep(BACKUP_CHECK_SECONDS)
+        await run_in_threadpool(db_manager.backup_database)   # ทำใน thread แยก ไม่ให้คำขออื่นค้างระหว่างสำรอง
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    task = asyncio.create_task(_daily_backup_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
 # ปิดหน้า /docs /redoc /openapi.json (คนที่ไม่ล็อกอินจะเห็นรายการ API ทั้งหมด)
-app = FastAPI(title="Log Validation API", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Log Validation API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 
 # ไม่เปิด CORS: หน้าเว็บกับ API อยู่เซิร์ฟเวอร์เดียวกัน (เว็บอื่นจึงอ่านข้อมูลผ่านเบราว์เซอร์ไม่ได้)
 

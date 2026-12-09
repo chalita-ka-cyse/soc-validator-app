@@ -1020,6 +1020,25 @@ def main():
         c.close()
     check("สำรอง DB: เปิดโปรแกรมแล้วสำรองรายวัน (เรียกซ้ำวันเดียวกันข้าม), tag before_import สำรองเพิ่มได้ และไฟล์สำรองเปิดอ่านได้",
           len(daily) == 1 and b2 is None and bool(b3) and ok_open, f"{daily} / {b2} / {b3}")
+    # แอปรันค้างหลายวันบน server: งานเบื้องหลังต้องสำรองรายวันเอง (จำลองโดยลบไฟล์ของวันนี้แล้วรันรอบตรวจทันที)
+    import asyncio as _aio
+    for f in daily:
+        os.remove(os.path.join(bk_dir, f))
+    saved_every = app_main.BACKUP_CHECK_SECONDS
+    app_main.BACKUP_CHECK_SECONDS = 0
+    async def _run_backup_loop():
+        try:
+            await _aio.wait_for(app_main._daily_backup_loop(), timeout=2)
+        except _aio.TimeoutError:
+            pass
+    try:
+        _aio.run(_run_backup_loop())
+    finally:
+        app_main.BACKUP_CHECK_SECONDS = saved_every
+    redo = [f for f in os.listdir(bk_dir) if re.fullmatch(r"smoke_\d{8}\.db", f)]
+    main_src = open(os.path.join(BASE, "main.py"), encoding="utf-8").read()
+    check("สำรอง DB: แอปที่รันต่อเนื่องสำรองรายวันเองด้วยงานเบื้องหลัง (lifespan) ไม่ต้องรีสตาร์ต",
+          len(redo) == 1 and "lifespan=_lifespan" in main_src and saved_every >= 600, f"{redo} / ทุก {saved_every} วิ")
     for i in range(3):   # ไฟล์สำรองเก่าเกินจำนวนที่เก็บต้องถูกลบ
         open(os.path.join(bk_dir, f"smoke_2020010{i + 1}.db"), "wb").close()
     db.backup_database(keep=2, tag="prune_test")
