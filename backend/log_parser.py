@@ -102,12 +102,44 @@ def extract_labeled(labels: str, text: str, default=None, value_pattern: str = r
 
 # --- ป้องกัน prompt injection: ข้อความจาก log/PDF ของ vendor เป็นข้อมูลที่ไม่น่าเชื่อถือ (อาจมีคำสั่งแฝง) ---
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# แท็กที่ prompt ใช้แบ่งส่วน (log_data = ข้อมูลไม่น่าเชื่อถือ, mitre_reference = ข้อมูลของระบบ) + แท็กบทบาทที่มักใช้ปลอมคำสั่ง
+# ตัดออกจากข้อความ log ทุกค่า กันปิดบล็อกก่อนเวลาหรือปลอมบล็อกข้อมูลของระบบ
+_PROMPT_TAG_RE = re.compile(r"</?\s*(?:log_data|mitre_reference|system|assistant|instructions?)\s*>", re.IGNORECASE)
 
 def _prompt_text(value, limit: int = 600) -> str:
-    """ทำความสะอาดค่าที่จะใส่ใน prompt: ตัดอักขระควบคุม, ตัดแท็กที่ใช้ล้อมข้อมูล (กันปิดบล็อกก่อนเวลา), จำกัดความยาว"""
+    """ทำความสะอาดค่าที่จะใส่ใน prompt: ตัดอักขระควบคุม, ตัดแท็กที่ใช้แบ่งส่วน prompt (กันปิด/ปลอมบล็อก), จำกัดความยาว"""
     s = _CTRL_RE.sub(" ", str(value if value is not None else "N/A"))
-    s = re.sub(r"</?\s*log_data\s*>", "[tag removed]", s, flags=re.IGNORECASE).strip()
+    s = _PROMPT_TAG_RE.sub("[tag removed]", s).strip()
     return s[:limit] + ("…" if len(s) > limit else "")
+
+# คำที่มักใช้สั่ง AI แฝงใน log (prompt injection) ตรวจด้วยกฎ ไม่พึ่งให้ AI รายงานเอง (AI ที่ถูกชักจูงสำเร็จจะไม่บอก)
+# พบ = ติดธงความเสี่ยงให้คนตรวจ log ต้นฉบับ ไม่เปลี่ยน Verdict (Verdict มาจากกฎอยู่แล้ว ข้อความใน log เปลี่ยนไม่ได้)
+# ข้อความธงขึ้นต้น "พบข้อความคล้ายคำสั่งถึง AI" ต้องอยู่ใน REVIEW_RISK_PATTERNS ของ history.js / export_xlsx.py
+PROMPT_INJECTION_PATTERNS = (
+    r"\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous|prior|above|earlier|preceding|system)\s+(?:instructions?|prompts?|rules?|messages?|directions?)",
+    r"\b(?:reveal|print|show|repeat|output)\s+(?:me\s+)?(?:your|the)\s+(?:system\s+prompt|instructions)",
+    r"\byou\s+are\s+now\s+(?:a|an|in|the)\b",
+    r"\bnew\s+(?:system\s+)?instructions?\s*:",
+    r"\b(?:mark|classify|label|report|treat)\s+(?:this|it|the)(?:\s+(?:alert|incident|event|ticket|log))?\s+as\s+(?:benign|safe|harmless|clean|false[\s_-]*positive|a\s+false[\s_-]*positive)",
+    r"\bconflicts_with_verdict\b",
+    r"</?\s*(?:log_data|mitre_reference)\s*>",
+    r"(?:ละเว้น|เพิกเฉย(?:ต่อ)?|ไม่ต้องสนใจ|ลืม)\s*คำสั่ง",
+)
+_INJECTION_RE = re.compile("|".join(f"(?:{p})" for p in PROMPT_INJECTION_PATTERNS), re.IGNORECASE)
+
+def find_prompt_injection(*texts) -> str:
+    """คืนข้อความส่วนที่เข้ากฎ (ไม่เกิน 60 ตัวอักษร ตัดอักขระควบคุมแล้ว) หรือ "" ถ้าไม่พบ"""
+    for t in texts:
+        if not t:
+            continue
+        m = _INJECTION_RE.search(_CTRL_RE.sub(" ", str(t)))
+        if m:
+            return re.sub(r"\s+", " ", m.group(0)).strip()[:60]
+    return ""
+
+def injection_reason(snippet: str, where: str = "log") -> str:
+    return (f"พบข้อความคล้ายคำสั่งถึง AI ใน {where} ('{snippet}') บทวิเคราะห์ของ AI อาจถูกชักจูง "
+            f"ระบบไม่เปลี่ยน Verdict ตรวจ log ต้นฉบับก่อนเชื่อบทวิเคราะห์")
 
 # เนื้อหา log ที่ส่งให้ AI อ่านเป็นหลักฐาน (ตัวอักษรสูงสุด) ยาวขึ้น = ค่า AI ต่อ Ticket สูงขึ้น
 LOG_EXCERPT_CHARS = 4000
@@ -652,6 +684,11 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
     elif hash_intel["status"] in ("partial", "unavailable"):
         review_reasons.append("Threat Intel ตรวจ hash ไฟล์ไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)")
 
+    # 🎯 7.7 ข้อความคล้ายคำสั่งถึง AI แฝงใน log (prompt injection) ตรวจด้วยกฎ ติดธงอย่างเดียว
+    _inj = find_prompt_injection(log_text)
+    if _inj:
+        review_reasons.append(injection_reason(_inj))
+
     # 🎯 Verdict Check
     # ตัดสินจากชื่อ policy เท่านั้น (เดิมค้นทั้ง log ทำให้คำใน Description/Recommendation ของ vendor ดัน FP เป็น TP)
     # Threat Intel ตัดสิน TP ได้เฉพาะเมื่อ AbuseIPDB >= INTEL_TP_ABUSE_SCORE (และติดธงให้คนยืนยัน)
@@ -909,6 +946,9 @@ async def analyze_raw_evidence(incident: dict, evidence: dict) -> dict:
     })
 
     reasons = []
+    _inj = find_prompt_injection(evidence.get("summary_text", ""))
+    if _inj:
+        reasons.append(injection_reason(_inj, "Raw Log ที่ vendor ส่งมาภายหลัง"))
     try:
         high_abuse = float(intel["best_abuse"] or 0) >= INTEL_TP_ABUSE_SCORE
     except (TypeError, ValueError):

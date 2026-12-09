@@ -15,7 +15,7 @@ const selectedCaseIds = new Set(); // incident_id ที่ติ๊กเลื
 //   ai    = AI ทำงานไม่สำเร็จ/ถูกข้าม (ใช้ข้อความสำรองแทนคำวิเคราะห์ ควรวิเคราะห์ซ้ำเมื่อ AI กลับมาใช้ได้)
 //   data  = ข้อมูลไม่ครบ/อ่านไม่ได้ เช่น ไม่พบชื่อเครื่อง, ไม่พบ Severity/เวลา, อ่านรูปผิดปกติ, Threat Intel ทำงานไม่สำเร็จ
 // ลำดับ: ถ้ามีเหตุผลด้านความเสี่ยงให้นับเป็น risk ก่อน ไม่งั้นถ้ามาจาก Excel เป็น excel ไม่งั้นถ้า AI ล้มเหลวเป็น ai ที่เหลือเป็น data (เหตุผลใหม่ที่ไม่รู้จักจึงไม่หายไป)
-const REVIEW_RISK_PATTERNS = ['Threat Intel พบ IP', 'Threat Intel พบ URL', 'Threat Intel พบ hash', 'Domain Controller', 'Vendor ประเมิน', 'ขัดกับผลตัดสิน'];
+const REVIEW_RISK_PATTERNS = ['Threat Intel พบ IP', 'Threat Intel พบ URL', 'Threat Intel พบ hash', 'Domain Controller', 'Vendor ประเมิน', 'ขัดกับผลตัดสิน', 'คำสั่งถึง AI'];
 const REVIEW_AI_PATTERNS = ['AI วิเคราะห์ไม่สำเร็จ', 'ข้ามการเรียก AI'];
 // จัดประเภทธงรอตรวจสอบ (ความเสี่ยง / ข้อมูลไม่ครบ / นำเข้าจาก Excel) จากข้อความ review_reasons
 function reviewKindOf(item) {

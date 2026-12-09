@@ -126,7 +126,7 @@ OPEN_STATUSES = ("pending", "in_progress")   # status ว่าง = pending
 BACKLOG_DAYS = 7          # อายุ Ticket (นับจากเวลาเกิดเหตุ) เกินกี่วันนับเป็น "Ticket ค้างเก่า"
 BLOCK_IP_MIN_SCORE = 75   # ต้องตรงกับ log_parser.INTEL_TP_ABUSE_SCORE (smoke test เช็กให้)
 # ต้องตรงกับ REVIEW_RISK_PATTERNS / REVIEW_AI_PATTERNS ใน frontend/js/history.js (smoke test เช็กให้)
-REVIEW_RISK_PATTERNS = ("Threat Intel พบ IP", "Threat Intel พบ URL", "Threat Intel พบ hash", "Domain Controller", "Vendor ประเมิน", "ขัดกับผลตัดสิน")
+REVIEW_RISK_PATTERNS = ("Threat Intel พบ IP", "Threat Intel พบ URL", "Threat Intel พบ hash", "Domain Controller", "Vendor ประเมิน", "ขัดกับผลตัดสิน", "คำสั่งถึง AI")
 REVIEW_AI_PATTERNS = ("AI วิเคราะห์ไม่สำเร็จ", "ข้ามการเรียก AI")
 REVIEW_KIND_TH = {"risk": "ความเสี่ยง", "data": "ข้อมูลไม่ครบ", "excel": "นำเข้าจาก Excel", "ai": "AI ล้มเหลว"}
 CLOSE_TP = "ปิด Ticket - True Positive"
