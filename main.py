@@ -5,6 +5,7 @@ import time  # เวลาและหน่วงเวลา
 import webbrowser  # สั่งเปิดเบราว์เซอร์
 import threading  # รันงานเบื้องหลังด้วย thread
 import asyncio  # งานเบื้องหลังใน event loop (สำรอง DB รายวัน)
+import logging  # ตัดค่าลับออกจาก log การเข้าเว็บของ uvicorn
 from contextlib import asynccontextmanager  # lifespan ของแอป (เริ่ม/หยุดงานเบื้องหลัง)
 from typing import List, Optional  # ชนิดข้อมูลสำหรับ type hint
 
@@ -57,8 +58,29 @@ async def _daily_backup_loop():
         await run_in_threadpool(db_manager.backup_database)   # ทำใน thread แยก ไม่ให้คำขออื่นค้างระหว่างสำรอง
 
 
+class _RedactQueryFilter(logging.Filter):
+    """log การเข้าเว็บของ uvicorn (app.log) จดที่อยู่พร้อม query string ทั้งหมด ตัดค่าที่เป็นความลับออกก่อนจด
+    เช่น /api/v1/auth/sso/callback?code=...&state=... ที่ Microsoft ส่งกลับมา (ใช้ได้ครั้งเดียว + PKCE แต่ไม่ควรค้างใน log)
+    คงชื่อพารามิเตอร์ไว้ (code=[redacted]) ให้ยังไล่ปัญหาได้"""
+    _SECRET_PARAM_RE = re.compile(r"(?i)([?&](?:code|state|session_state|id_token|access_token|token|password|client_secret)=)[^&#\s]*")
+
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and "?" in args[2]:
+            record.args = args[:2] + (self._SECRET_PARAM_RE.sub(r"\1[redacted]", args[2]),) + args[3:]
+        return True
+
+
+def _install_log_redaction():
+    """ติดตัวกรองที่ logger access ของ uvicorn (เรียกตอนเริ่มแอป หลัง uvicorn ตั้งค่า logging ของตัวเองแล้ว) ไม่ติดซ้ำ"""
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _RedactQueryFilter) for f in access.filters):
+        access.addFilter(_RedactQueryFilter())
+
+
 @asynccontextmanager
 async def _lifespan(_app):
+    _install_log_redaction()
     for warning in system_status.startup_warnings():   # สิทธิ์ .env / secret ใกล้หมดอายุ (ลง app.log)
         print(warning)
     task = asyncio.create_task(_daily_backup_loop())

@@ -1147,6 +1147,22 @@ def main():
     main_src = open(os.path.join(BASE, "main.py"), encoding="utf-8").read()
     check("สำรอง DB: แอปที่รันต่อเนื่องสำรองรายวันเองด้วยงานเบื้องหลัง (lifespan) ไม่ต้องรีสตาร์ต",
           len(redo) == 1 and "lifespan=_lifespan" in main_src and saved_every >= 600, f"{redo} / ทุก {saved_every} วิ")
+    # log การเข้าเว็บ (app.log) ต้องไม่มีค่า code/state ที่ Microsoft ส่งกลับมา
+    import logging as _logging
+    app_main._install_log_redaction()
+    app_main._install_log_redaction()
+    _acc = _logging.getLogger("uvicorn.access")
+    _rec = _logging.LogRecord("uvicorn.access", _logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
+                              ("192.0.2.1:5000", "GET", "/api/v1/auth/sso/callback?code=SECRETCODE&state=SECRETSTATE&session_state=abc",
+                               "1.1", 303), None)
+    _plain = _logging.LogRecord("uvicorn.access", _logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
+                                ("192.0.2.1:5000", "GET", "/api/v1/incidents?compact=1&limit=50", "1.1", 200), None)
+    _kept = all(f.filter(_rec) and f.filter(_plain) for f in _acc.filters)
+    _line, _pline = _rec.getMessage(), _plain.getMessage()
+    check("app.log: ตัดค่า code/state ของ Microsoft ออกจาก log การเข้าเว็บ (คงชื่อพารามิเตอร์ + ที่อยู่อื่นไม่เปลี่ยน) และติดตัวกรองครั้งเดียว",
+          _kept and "SECRETCODE" not in _line and "SECRETSTATE" not in _line and "code=[redacted]" in _line
+          and "/api/v1/incidents?compact=1&limit=50" in _pline
+          and sum(isinstance(f, app_main._RedactQueryFilter) for f in _acc.filters) == 1, _line)
     for i in range(3):   # ไฟล์สำรองเก่าเกินจำนวนที่เก็บต้องถูกลบ
         open(os.path.join(bk_dir, f"smoke_2020010{i + 1}.db"), "wb").close()
     db.backup_database(keep=2, tag="prune_test")
