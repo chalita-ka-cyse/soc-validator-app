@@ -59,6 +59,8 @@ async def _daily_backup_loop():
 
 @asynccontextmanager
 async def _lifespan(_app):
+    for warning in system_status.startup_warnings():   # สิทธิ์ .env / secret ใกล้หมดอายุ (ลง app.log)
+        print(warning)
     task = asyncio.create_task(_daily_backup_loop())
     try:
         yield

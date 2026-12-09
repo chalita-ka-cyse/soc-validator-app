@@ -433,7 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ---------- สถานะระบบมุมขวาบน (เรียก /system-status ตอนเปิดหน้าและทุก 2 นาที) ----------
-const SYSTEM_STATUS_LABELS = { db: 'ฐานข้อมูล', intel: 'Threat Intel', ai: 'AI', ocr: 'OCR' };
+const SYSTEM_STATUS_LABELS = { db: 'ฐานข้อมูล', intel: 'Threat Intel', ai: 'AI', ocr: 'OCR', secrets: 'ความปลอดภัย' };
 
 // แสดงผลสถานะระบบเป็นไอคอนมุมขวาบน
 function applySystemStatus(data, offlineMessage) {

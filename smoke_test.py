@@ -2967,8 +2967,8 @@ def main():
             r_all, s_all = _status(["secret-abuse-key"], ["secret-vt-key"], "secret-ai-key")
             _, s_none = _status([], [], "")
             _, s_part = _status(["secret-abuse-key"], [], "secret-ai-key")
-            check("System status: มี key ครบ = ok ทั้ง db/intel/ai และมีรายการ ocr",
-                  r_all.status_code == 200 and set(s_all) == {"db", "intel", "ai", "ocr"}
+            check("System status: มี key ครบ = ok ทั้ง db/intel/ai และมีรายการ ocr / secrets",
+                  r_all.status_code == 200 and set(s_all) == {"db", "intel", "ai", "ocr", "secrets"}
                   and all(s_all[k]["status"] == "ok" for k in ("db", "intel", "ai")), str(s_all))
             check("System status: ไม่มี key = intel/ai เป็น error, มี key ไม่ครบ = intel เป็น warn",
                   s_none["intel"]["status"] == "error" and s_none["ai"]["status"] == "error" and s_part["intel"]["status"] == "warn",
@@ -2976,8 +2976,40 @@ def main():
             check("System status: ไม่ส่งค่า API key ออกไปในคำตอบ", "secret-" not in r_all.text)
         finally:
             _ti.ABUSEIPDB_KEYS, _ti.VIRUSTOTAL_KEYS, _lp.OPENROUTER_API_KEY = _saved_keys
-        check("หน้าเว็บ: ไอคอนสถานะระบบ 4 ตัว (db/intel/ai/ocr) ต่อกับ /system-status และไม่ใช่ข้อความคงที่ READY/ACTIVE",
-              all(f'id="status-{k}"' in html for k in ("db", "intel", "ai", "ocr"))
+        # ความปลอดภัย: วันหมดอายุ client secret ของ SSO + สิทธิ์ไฟล์ .env (ไม่ส่งค่าลับออกไป)
+        from backend import system_status as _ss, sso as _sso_m
+        from datetime import date as _date
+        _saved_ss = (_ss.SSO_SECRET_EXPIRES, _sso_m.enabled, _ss.ENV_PATH)
+        try:
+            _today = _date(2026, 12, 9)
+            _sso_m.enabled = lambda: False
+            _ss.ENV_PATH = os.path.join(_TMP, "no-such.env")
+            _off = _ss._check_secrets(_today)
+            _sso_m.enabled = lambda: True
+            _res = {}
+            for _label, _val in (("unset", ""), ("bad", "9/12/2027"), ("far", "2027-06-01"), ("soon", "2026-12-30"), ("past", "2026-12-01")):
+                _ss.SSO_SECRET_EXPIRES = _val
+                _res[_label] = _ss._check_secrets(_today)[0]
+            check("ความปลอดภัย: secret ของ SSO ไม่เปิด SSO = ok, ไม่ได้ตั้ง/รูปแบบผิด/เหลือ <= 30 วัน = warn, หมดแล้ว = error, ไกล = ok",
+                  _off[0] == "ok" and _res == {"unset": "warn", "bad": "warn", "far": "ok", "soon": "warn", "past": "error"},
+                  f"{_off} {_res}")
+            if os.name == "posix":
+                _envf = os.path.join(_TMP, "perm.env")
+                open(_envf, "w").close()
+                _sso_m.enabled = lambda: False
+                _ss.ENV_PATH = _envf
+                os.chmod(_envf, 0o644)
+                _loose = _ss._check_secrets(_today)
+                os.chmod(_envf, 0o600)
+                _tight = _ss._check_secrets(_today)
+                check("ความปลอดภัย: .env ที่คนอื่นอ่านได้ (644) = warn บอกให้ chmod 600, สิทธิ์ 600 = ok",
+                      _loose[0] == "warn" and "chmod 600" in _loose[1] and _tight[0] == "ok", f"{_loose} / {_tight}")
+            else:
+                check("ความปลอดภัย: ตรวจสิทธิ์ .env ข้ามบน Windows (ไม่มีสิทธิ์แบบ Linux)", _ss._env_perm_problem() is None)
+        finally:
+            _ss.SSO_SECRET_EXPIRES, _sso_m.enabled, _ss.ENV_PATH = _saved_ss
+        check("หน้าเว็บ: ไอคอนสถานะระบบ 5 ตัว (db/intel/ai/ocr/secrets) ต่อกับ /system-status และไม่ใช่ข้อความคงที่ READY/ACTIVE",
+              all(f'id="status-{k}"' in html and f"{k}:" in ui_js for k in ("db", "intel", "ai", "ocr", "secrets"))
               and "/system-status" in ui_js and "loadSystemStatus" in ui_js
               and "INTEL APIS: READY" not in html and "OCR ENGINE: ACTIVE" not in html)
         check("Tab IP Quick Check (html + ipcheck.js + switchMainTab รู้จักแท็บ ipcheck)",
