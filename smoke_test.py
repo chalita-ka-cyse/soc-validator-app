@@ -218,6 +218,20 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
     h = client.get(f"{api}/auth/me").headers
     check("ความปลอดภัย: API ไม่ให้แคช และมี X-Frame-Options / nosniff",
           h.get("cache-control") == "no-store" and h.get("x-frame-options") == "DENY" and h.get("x-content-type-options") == "nosniff")
+    _pp = h.get("permissions-policy", "")
+    _saved_secure = auth_mod.COOKIE_SECURE
+    try:
+        auth_mod.COOKIE_SECURE = False
+        _no_hsts = "strict-transport-security" not in client.get("/").headers
+        auth_mod.COOKIE_SECURE = True
+        _hsts = client.get("/").headers.get("strict-transport-security", "")
+    finally:
+        auth_mod.COOKIE_SECURE = _saved_secure
+    check("ความปลอดภัย: Referrer-Policy same-origin, Permissions-Policy ปิดกล้อง/ไมค์/ตำแหน่ง เปิดเต็มจอ+คัดลอก, HSTS เฉพาะเมื่อ SOC_COOKIE_SECURE=1",
+          h.get("referrer-policy") == "same-origin" and all(p in _pp for p in ("camera=()", "microphone=()", "geolocation=()"))
+          and "fullscreen=(self)" in _pp and "clipboard-write=(self)" in _pp
+          and _no_hsts and _hsts.startswith("max-age=") and int(_hsts.split("=")[1]) >= 15552000,
+          f"{h.get('referrer-policy')} | {_pp[:80]} | hsts={_hsts!r} no_hsts={_no_hsts}")
 
     # --- CSRF: คำขอแก้ข้อมูลจาก Origin อื่นถูกปฏิเสธ ---
     body = {"highlights": "a", "keynote": "b"}

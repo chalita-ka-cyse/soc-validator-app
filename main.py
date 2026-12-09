@@ -94,6 +94,18 @@ CONTENT_SECURITY_POLICY = "; ".join([
     "form-action 'self'",
     "object-src 'none'",
 ])
+# header ความปลอดภัยเพิ่มเติม (9 ธ.ค. 2026) ใส่ในแอปเพราะอุปกรณ์ HTTPS เป็นของ IT แก้เองไม่ได้
+# Referrer-Policy: กดลิงก์ออกไปเว็บอื่น (เช่น attack.mitre.org) ไม่ส่งที่อยู่หน้าเว็บ/พารามิเตอร์ของแอปไปด้วย
+REFERRER_POLICY = "same-origin"
+# Permissions-Policy: ปิดกล้อง/ไมค์/ตำแหน่ง ฯลฯ ที่แอปไม่ได้ใช้ เปิดเฉพาะที่ใช้จริง: เต็มจอ (โหมดพรีเซนต์) + คัดลอกข้อความ (ปุ่ม copy)
+PERMISSIONS_POLICY = ", ".join([
+    "camera=()", "microphone=()", "geolocation=()", "payment=()", "usb=()", "serial=()", "bluetooth=()",
+    "magnetometer=()", "gyroscope=()", "accelerometer=()", "display-capture=()",
+    "fullscreen=(self)", "clipboard-write=(self)",
+])
+# HSTS: บอกเบราว์เซอร์ให้เข้าผ่าน HTTPS เสมอ 1 ปี ส่งเฉพาะเมื่อ SOC_COOKIE_SECURE=1 (เปิดผ่าน HTTPS)
+# ไม่ใส่ includeSubDomains/preload เพราะโดเมนหลักของบริษัทไม่ใช่ของแอปนี้
+HSTS_VALUE = "max-age=31536000"
 
 # คนที่ยังไม่ล็อกอินส่งข้อมูลได้ไม่เกินขนาดนี้ (FastAPI อ่านไฟล์ทั้งก้อนก่อนตรวจสิทธิ์ จึงต้องกันที่ด่านนี้)
 ANON_MAX_BODY_BYTES = 1024 * 1024
@@ -134,6 +146,10 @@ async def security_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = REFERRER_POLICY
+    response.headers["Permissions-Policy"] = PERMISSIONS_POLICY
+    if auth.COOKIE_SECURE:   # เปิดผ่าน HTTPS เท่านั้น (ส่งบน http ไม่มีผล และทำให้ทดสอบในเครื่องยุ่ง)
+        response.headers["Strict-Transport-Security"] = HSTS_VALUE
     if CSP_ENABLED:
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
     if request.url.path.startswith("/api/"):
@@ -752,4 +768,4 @@ if __name__ == "__main__":
     # reload (โหลดโค้ดใหม่อัตโนมัติเมื่อไฟล์ .py เปลี่ยน) เปิดเฉพาะเมื่อตั้ง SOC_DEV=1 ใน .env (โหมดนักพัฒนา) ใช้งานจริง/ขึ้น server ห้ามเปิด
     frozen = getattr(sys, "frozen", False)
     dev_reload = not frozen and os.getenv("SOC_DEV", "0") == "1"
-    uvicorn.run("main:app" if dev_reload else app, host=APP_HOST, port=APP_PORT, reload=dev_reload)
+    uvicorn.run("main:app" if dev_reload else app, host=APP_HOST, port=APP_PORT, reload=dev_reload)
