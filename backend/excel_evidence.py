@@ -9,11 +9,16 @@
 import io  # อ่านไฟล์จากหน่วยความจำ
 import re  # ค้นหาข้อความด้วย regex
 import csv  # อ่านไฟล์ CSV
+import zipfile  # ตรวจขนาดหลังแตกของ .xlsx (ไฟล์ zip) ก่อนเปิด
 import ipaddress  # ตรวจรูปแบบ IP
 from collections import Counter  # นับค่าที่พบบ่อย
 from datetime import datetime  # วันที่และเวลา
 
 ALLOWED_EXTS = ("xlsx", "csv")
+# .xlsx คือไฟล์ zip: ไฟล์ 30 MB อาจแตกออกเป็นหลาย GB (zip bomb) ตรวจขนาดหลังแตกจากสารบัญ zip ก่อนเปิด (9 ธ.ค. 2026)
+XLSX_MAX_UNCOMPRESSED = 200 * 1024 * 1024   # ขนาดรวมหลังแตก (openpyxl โหลดข้อความทั้งหมดของชีตเข้าหน่วยความจำ)
+XLSX_MAX_ENTRIES = 5000                     # จำนวนไฟล์ข้างใน (Excel ปกติไม่กี่สิบ)
+XLSX_MAX_RATIO = 200                        # อัตราบีบอัดต่อไฟล์ (XML ปกติราว 5-30 เท่า)
 MAX_EVENTS = 20000          # อ่านไม่เกินจำนวนแถวนี้ (กันไฟล์ใหญ่มากทำให้ช้า) เกินแล้วบอกในสรุปว่าตัดไว้
 SUMMARY_MAX_CHARS = 6500    # ความยาวสูงสุดของสรุปที่ส่งให้ AI / เก็บใน DB
 MAX_FIELDS = 35             # จำนวนช่องที่แสดงในสรุป
@@ -84,12 +89,28 @@ def check_signature(file_bytes: bytes, ext: str):
         raise EvidenceFileError(f"เนื้อไฟล์ไม่ตรงกับนามสกุล .{ext} (ไฟล์อาจเสียหรือถูกเปลี่ยนนามสกุล) กรุณาตรวจไฟล์แล้วอัปโหลดใหม่")
 
 
+def _check_xlsx_zip(file_bytes: bytes):
+    """ปฏิเสธ .xlsx ที่แตกแล้วใหญ่ผิดปกติ ก่อนให้ openpyxl เปิด (zipfile อ่านแค่สารบัญ และไม่แตกเกินขนาดที่สารบัญระบุ)"""
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+            infos = zf.infolist()
+    except (zipfile.BadZipFile, OSError, ValueError):
+        raise EvidenceFileError("เปิดไฟล์ Excel ไม่ได้ (ไฟล์อาจเสีย ถูกตั้งรหัสผ่าน หรือไม่ใช่ .xlsx จริง)")
+    total = sum(i.file_size for i in infos)
+    risky = any(i.compress_size > 0 and i.file_size / i.compress_size > XLSX_MAX_RATIO and i.file_size > 10 * 1024 * 1024
+                for i in infos)
+    if len(infos) > XLSX_MAX_ENTRIES or total > XLSX_MAX_UNCOMPRESSED or risky:
+        raise EvidenceFileError("ไฟล์ Excel นี้มีขนาดหลังแตกไฟล์ใหญ่ผิดปกติ ระบบไม่เปิดเพื่อความปลอดภัย "
+                                "กรุณาบันทึกเป็น .csv หรือแบ่งไฟล์ให้เล็กลงแล้วอัปโหลดใหม่")
+
+
 def _read_xlsx(file_bytes: bytes):
     """คืน [(ชื่อชีต, [แถว...])] อ่านทุกชีต (แบบอ่านอย่างเดียว ค่าของสูตรเป็นผลลัพธ์)"""
     try:
         import openpyxl
     except ImportError:
         raise EvidenceFileError("เครื่องนี้ยังไม่ได้ติดตั้ง openpyxl (pip install openpyxl)")
+    _check_xlsx_zip(file_bytes)
     try:
         wb = openpyxl.load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
     except Exception:

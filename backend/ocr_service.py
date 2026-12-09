@@ -118,6 +118,28 @@ class PdfTooManyPagesError(FileRejectedError):
 class FileTypeMismatchError(FileRejectedError):
     """เนื้อไฟล์ไม่ตรงกับนามสกุล (ไฟล์เสีย หรือถูกเปลี่ยนนามสกุล)"""
 
+class ImageTooLargeError(FileRejectedError):
+    """รูปมีจำนวน pixel เกิน MAX_IMAGE_PIXELS"""
+
+# จำนวน pixel สูงสุดของรูปที่จะ OCR (9 ธ.ค. 2026 กันรูปใหญ่มากทำให้หน่วยความจำ server เต็ม; ไฟล์รูปบีบอัดเล็กแต่แตกออกเป็นภาพใหญ่ได้)
+# 25 ล้าน pixel = ราว 5000x5000 ภาพหน้าจอ 4K (8.3 ล้าน) ผ่านสบาย; หน้า PDF สแกนที่ใหญ่กว่านี้ลด DPI ลงแทนการปฏิเสธ
+MAX_IMAGE_PIXELS = 25_000_000
+
+
+def _check_image_size(img: Image.Image):
+    w, h = img.size   # อ่านจากหัวไฟล์ ยังไม่แตกภาพทั้งรูป
+    if w * h > MAX_IMAGE_PIXELS:
+        raise ImageTooLargeError(f"รูปใหญ่เกินไป ({w}x{h} pixel) รับได้ไม่เกิน {MAX_IMAGE_PIXELS // 1_000_000} ล้าน pixel กรุณาย่อรูปหรือตัดเฉพาะส่วนที่ต้องการแล้วอัปโหลดใหม่")
+
+
+def _safe_dpi(page, dpi: int = 200) -> int:
+    """DPI สำหรับแปลงหน้า PDF เป็นภาพ ลดลงถ้าหน้ากระดาษใหญ่จนภาพเกิน MAX_IMAGE_PIXELS (หน้า PDF กำหนดขนาดได้หลายเมตร)"""
+    w_in, h_in = page.rect.width / 72, page.rect.height / 72
+    area = max(w_in * h_in, 1e-6)
+    if area * dpi * dpi <= MAX_IMAGE_PIXELS:
+        return dpi
+    return max(int((MAX_IMAGE_PIXELS / area) ** 0.5), 1)
+
 # ไบต์ขึ้นต้นของไฟล์แต่ละชนิด (magic bytes) ตรวจเนื้อไฟล์จริงนอกจากนามสกุล
 _PDF_SIG = b"%PDF-"
 _IMAGE_SIGS = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")   # PNG / JPEG (รับทั้งคู่ไม่ว่านามสกุลเป็นแบบไหน: รูปที่ตั้งนามสกุลสลับกันอ่านได้ปกติ)
@@ -173,7 +195,7 @@ async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
         if low_pages and digital_chars < OCR_SKIP_IF_DIGITAL_CHARS:
             for i, page in low_pages:
                 # เรนเดอร์ภาพ DPI 200 แล้วส่งเข้า EasyOCR ใน ThreadPool
-                pix = page.get_pixmap(dpi=200)
+                pix = page.get_pixmap(dpi=_safe_dpi(page, 200))
                 img = Image.open(io.BytesIO(pix.tobytes("png")))
                 processed_img = preprocess_image(img)
 
@@ -200,7 +222,11 @@ async def extract_text_from_file(file_bytes: bytes, filename: str) -> str:
             extracted_text = file_bytes.decode("utf-8", errors="replace")
 
     elif file_ext in ["png", "jpg", "jpeg", "webp"]:
-        img = Image.open(io.BytesIO(file_bytes))
+        try:
+            img = Image.open(io.BytesIO(file_bytes))
+        except Image.DecompressionBombError:   # Pillow ปฏิเสธเองเมื่อใหญ่มาก (เกิน 2 เท่าของค่าเตือนของ Pillow)
+            raise ImageTooLargeError(f"รูปใหญ่เกินไป รับได้ไม่เกิน {MAX_IMAGE_PIXELS // 1_000_000} ล้าน pixel กรุณาย่อรูปแล้วอัปโหลดใหม่")
+        _check_image_size(img)
         processed_img, scale = preprocess_screenshot(img)
 
         img_byte_arr = io.BytesIO()

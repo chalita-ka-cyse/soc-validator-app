@@ -853,6 +853,33 @@ def raw_evidence_tests(client, db, loop):
     import backend.log_parser as _lp
     api = "/api/v1"
 
+    # .xlsx ที่แตกแล้วใหญ่ผิดปกติ (zip bomb) / มีไฟล์ข้างในเยอะผิดปกติ ต้องถูกปฏิเสธก่อนให้ openpyxl เปิด (ลดเพดานชั่วคราวให้เทสเร็ว)
+    import zipfile as _zf
+    def _zip_bytes(entries):
+        buf = io.BytesIO()
+        with _zf.ZipFile(buf, "w", _zf.ZIP_DEFLATED) as z:
+            for name, data in entries:
+                z.writestr(name, data)
+        return buf.getvalue()
+    _saved_lim = (ee.XLSX_MAX_UNCOMPRESSED, ee.XLSX_MAX_ENTRIES)
+    _bomb_res = []
+    try:
+        ee.XLSX_MAX_UNCOMPRESSED, ee.XLSX_MAX_ENTRIES = 1024 * 1024, 50
+        for _payload in (_zip_bytes([("xl/worksheets/sheet1.xml", b"0" * (2 * 1024 * 1024))]),
+                         _zip_bytes([(f"xl/x{i}.xml", b"a") for i in range(60)])):
+            try:
+                ee._read_xlsx(_payload)
+                _bomb_res.append("ผ่าน (ผิด)")
+            except ee.EvidenceFileError as _e:
+                _bomb_res.append("ปฏิเสธ" if "หลังแตกไฟล์" in str(_e) else f"ข้อความอื่น: {_e}")
+    finally:
+        ee.XLSX_MAX_UNCOMPRESSED, ee.XLSX_MAX_ENTRIES = _saved_lim
+    check("Raw Log: .xlsx ที่แตกแล้วใหญ่เกินเพดาน หรือมีไฟล์ข้างในเยอะผิดปกติ ถูกปฏิเสธก่อนเปิด (ข้อความไทย)",
+          _bomb_res == ["ปฏิเสธ", "ปฏิเสธ"] and ee.XLSX_MAX_UNCOMPRESSED == 200 * 1024 * 1024, str(_bomb_res))
+    import openpyxl.xml as _oxml
+    check("Raw Log: ติดตั้ง defusedxml แล้ว openpyxl ใช้อ่าน XML ใน .xlsx อย่างปลอดภัย (ถ้าไม่ผ่าน: pip install -r requirements.txt)",
+          bool(getattr(_oxml, "DEFUSEDXML", False)))
+
     def snare_row(i):
         msg = ("An account failed to log on.    Subject:   Security ID:  S-1-0-0   Account Name:  -   Account Domain:  -   Logon ID:  0x0    "
                "Logon Type:   3    Account For Which Logon Failed:   Security ID:  S-1-0-0   Account Name:  alice@corp.test   Account Domain:     "
@@ -2780,6 +2807,21 @@ def main():
         _limit_text = loop.run_until_complete(_real_ocr.extract_text_from_file(_pdf_limit, "limit.pdf"))
         check(f"OCR: PDF เกิน {_max} หน้า -> PdfTooManyPagesError (ข้อความไทย), PDF {_max} หน้าพอดีอ่านได้ปกติ",
               _max == 20 and _over_ok and "DTGO-INC-900700" in _limit_text, f"max={_max} over_ok={_over_ok}")
+        # รูปใหญ่เกินเพดาน pixel -> ปฏิเสธก่อน OCR (ไม่โหลด EasyOCR), หน้า PDF ขนาดยักษ์ลด DPI ไม่ให้ภาพเกินเพดาน
+        import io as _io
+        from PIL import Image as _PILImage
+        _big_buf = _io.BytesIO()
+        _PILImage.new("L", (6000, 5000)).save(_big_buf, format="PNG")   # 30 ล้าน pixel แต่ไฟล์ PNG เล็กมาก
+        try:
+            loop.run_until_complete(_real_ocr.extract_text_from_file(_big_buf.getvalue(), "huge.png"))
+            _big_ok = False
+        except _real_ocr.ImageTooLargeError as _e:
+            _big_ok = isinstance(_e, _real_ocr.FileRejectedError) and "pixel" in str(_e)
+        _huge_page = _fitz.open().new_page(width=72 * 200, height=72 * 200)   # หน้า PDF 200x200 นิ้ว
+        _a4_page = _fitz.open().new_page()
+        _dpi_huge, _dpi_a4 = _real_ocr._safe_dpi(_huge_page, 200), _real_ocr._safe_dpi(_a4_page, 200)
+        check("OCR: รูปเกิน MAX_IMAGE_PIXELS -> ImageTooLargeError (ข้อความไทย) ก่อน OCR, หน้า PDF ขนาดยักษ์ลด DPI ให้ภาพไม่เกินเพดาน ส่วน A4 ใช้ 200 DPI เดิม",
+              _big_ok and _dpi_a4 == 200 and (200 * _dpi_huge) ** 2 <= _real_ocr.MAX_IMAGE_PIXELS, f"big_ok={_big_ok} dpi={_dpi_huge}/{_dpi_a4}")
         # เนื้อไฟล์ต้องตรงกับนามสกุล (magic bytes): ไฟล์ปลอมนามสกุลต้องได้ FileRejectedError (400 ข้อความไทย) ไม่ใช่ error 500
         _png = b"\x89PNG\r\n\x1a\n" + b"\0" * 20
         _bad = []
