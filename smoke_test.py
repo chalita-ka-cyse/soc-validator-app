@@ -175,6 +175,16 @@ def auth_tests(TestClient, app_main, db, auth_mod, client, admin_pw):
             if code != 401:
                 unguarded.append(f"{m} {short}={code}")
     check("ล็อกอิน: ทุกเส้นทางจริงใต้ /api/v1 (ไล่จาก app.routes) นอกจากชุดสาธารณะ ตอบ 401 เมื่อไม่ล็อกอิน", not unguarded, "; ".join(unguarded))
+    # TH/EN เฟส 3c: error จาก backend แปลเป็นอังกฤษเมื่อ cookie soc_lang=en (ไม่มี cookie = ไทยเดิม) ทั้ง HTTPException และข้อความของ middleware
+    _th401 = anon.get(f"{api}/incidents").json().get("detail")
+    _en_c = TestClient(app_main.app)
+    _en_c.cookies.set("soc_lang", "en")
+    _en401 = _en_c.get(f"{api}/incidents").json().get("detail")
+    _en_big = _en_c.post(f"{api}/parse-and-validate", content=b"x" * (2 * 1024 * 1024), headers={"content-type": "application/json"})
+    check("TH/EN 3c: error 401 ไทยเมื่อไม่มี cookie, cookie soc_lang=en = อังกฤษ (HTTPException + middleware)",
+          _th401 == "กรุณาเข้าสู่ระบบ" and _en401 == "Please sign in" and _en_big.status_code == 401
+          and _en_big.json().get("detail") == "Please sign in before sending data or large files.",
+          f"{_th401} / {_en401} / {_en_big.status_code} {_en_big.text[:80]}")
     _st = anon.get(f"{api}/auth/status").json()
     check("ล็อกอิน: /auth/status เป็นสาธารณะ บอกว่ามีบัญชีแล้ว + ยังไม่ได้ตั้ง SSO = ใช้รหัสผ่านได้ (ไม่มีค่าลับในคำตอบ)",
           _st == {"has_users": True, "sso_enabled": False, "password_login": True}, str(_st))
@@ -3154,6 +3164,45 @@ def main():
               and 'onclick="setLang(\'th\')"' in html and 'onclick="setLang(\'en\')"' in html
               and _t_pairs >= 100 and not _t_single and not _t_en_thai and not _data_en_bad,
               f"คู่ T(): {_t_pairs} / มีแค่ไทย: {_t_single[:3]} / อังกฤษมีไทย: {_t_en_thai[:3]} / data-en ผิด: {_data_en_bad[:3]}")
+        # TH/EN เฟส 3c: ทุกข้อความ error ภาษาไทยใน backend (raise / HTTPException / JSONResponse / outcome ของล็อกอิน) ต้องมีคำแปลใน messages_en.py
+        # (ไล่จาก AST ค่าใน f-string แทนด้วย 7; sso.py ข้ามเพราะข้อความพิมพ์ลงเทอร์มินัลเท่านั้น) และ i18n.js ตั้ง cookie soc_lang ให้ backend
+        import ast as _ast
+        from backend import messages_en as _men
+
+        def _render_msg(node):
+            if isinstance(node, _ast.Constant) and isinstance(node.value, str):
+                return node.value
+            if isinstance(node, _ast.JoinedStr):
+                return "".join(v.value if isinstance(v, _ast.Constant) else "7" for v in node.values)
+            return None
+
+        _untranslated = []
+        for _pf in [os.path.join(BASE, "main.py")] + sorted(os.path.join(BASE, "backend", x) for x in os.listdir(os.path.join(BASE, "backend")) if x.endswith(".py")):
+            if os.path.basename(_pf) in ("sso.py", "messages_en.py"):
+                continue
+            for _n in _ast.walk(_ast.parse(open(_pf, encoding="utf-8").read())):
+                _msgs = []
+                if isinstance(_n, _ast.Raise) and isinstance(_n.exc, _ast.Call):
+                    _msgs += [_render_msg(x) for x in _n.exc.args[:1]] + [_render_msg(k.value) for k in _n.exc.keywords if k.arg == "detail"]
+                if isinstance(_n, _ast.Call) and getattr(_n.func, "id", getattr(_n.func, "attr", "")) in ("HTTPException", "JSONResponse", "_server_error"):
+                    _msgs += [_render_msg(k.value) for k in _n.keywords if k.arg == "detail"]
+                    for _d in [x for x in _n.args if isinstance(x, _ast.Dict)]:
+                        _msgs += [_render_msg(v) for kk, v in zip(_d.keys, _d.values) if getattr(kk, "value", None) == "detail"]
+                    if getattr(_n.func, "id", "") == "_server_error":
+                        _msgs += [_render_msg(x) for x in _n.args[:1]]
+                if isinstance(_n, _ast.Call) and getattr(_n.func, "attr", "") == "localize":
+                    _msgs += [_render_msg(x) for x in _n.args[1:2]]
+                if isinstance(_n, _ast.Assign) and any(getattr(t, "id", "") == "outcome" for t in _n.targets) and isinstance(_n.value, _ast.Tuple):
+                    _msgs += [_render_msg(x) for x in _n.value.elts[1:2]]
+                for _m in _msgs:
+                    if _m and re.search("[\u0e00-\u0e7f]", _m) and re.search("[\u0e00-\u0e7f]", _men.to_english(_m)):
+                        _untranslated.append(f"{os.path.basename(_pf)}:{_n.lineno}: {_m[:50]}")
+        _men_bad = [en for _th, en in _men._PAIRS if re.search("[\u0e00-\u0e7f]", en) or _th.count("{}") != len(set(re.findall(r"\{\d\}", en)))]
+        check("TH/EN 3c: ทุกข้อความ error ภาษาไทยใน backend มีคำแปลใน messages_en.py, คำแปลไม่มีอักษรไทย/จำนวน {} ตรงกัน, main.py มีตัวแปล error + i18n.js ตั้ง cookie soc_lang",
+              not _untranslated and not _men_bad and "@app.exception_handler(StarletteHTTPException)" in open(os.path.join(BASE, "main.py"), encoding="utf-8").read()
+              and "function syncLangCookie" in _i18n_js and _men.to_english("ไม่พบ Ticket DTGO-INC-1 กรุณาวิเคราะห์รายงาน PDF ของ Ticket นี้ก่อน แล้วค่อยแนบ Raw Log").startswith("Ticket DTGO-INC-1 not found. Analyze")
+              and _men.to_english("ทำรายการไม่สำเร็จ (ดูรายละเอียดในหน้าต่างเทอร์มินัลที่รันโปรแกรม)") == "The operation failed (see details in the server terminal)",
+              f"ยังไม่มีคำแปล: {_untranslated[:4]} / คำแปลผิด: {_men_bad[:3]}")
         # ปุ่มนำเข้าหลายไฟล์ใน Tab 1 ต่อกับ endpoint จริง, ข้อความจากไฟล์ผ่าน escapeHtml, CSV กันสูตร, ไม่เก็บรหัสผ่านในเบราว์เซอร์
         _bulk_js = open(os.path.join(fe, "js", "bulkimport.js"), encoding="utf-8").read()
         _analyzer_html = html.split('id="mainPage-analyzer"', 1)[-1].split('id="mainPage-dashboard"', 1)[0]

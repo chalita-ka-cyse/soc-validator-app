@@ -190,7 +190,7 @@ async function submitLogin2fa() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
             // หมดเวลา / ผิดครบกำหนดจน token ถูกล้าง: กลับไปกรองรหัสผ่านใหม่ ไม่งั้นยังกรอกรหัสต่อได้
-            if (res.status === 429 || /หมดเวลา/.test(data.detail || '')) {
+            if (res.status === 429 || /หมดเวลา|timed out/i.test(data.detail || '')) {
                 backToLoginStep1();
                 if (err) err.textContent = data.detail || `HTTP ${res.status}`;
                 return;

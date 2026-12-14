@@ -32,6 +32,9 @@ from backend import mitre_ref
 from backend import vendor_sla
 from backend import bulk_import
 from starlette.concurrency import run_in_threadpool  # อ่านไฟล์ Excel ใน thread แยก ไม่ให้คำขออื่นค้าง
+from starlette.exceptions import HTTPException as StarletteHTTPException  # ดัก error ทุกตัวเพื่อแปลข้อความตามภาษา
+from fastapi.exception_handlers import http_exception_handler  # ตัวตอบ error มาตรฐานของ FastAPI
+from backend import messages_en  # ตารางแปลข้อความ error เป็นภาษาอังกฤษ (TH/EN)
 
 # -----------------------------------------------
 # 🎯 Helper หา Path สำหรับ PyInstaller (.exe)
@@ -94,6 +97,14 @@ async def _lifespan(_app):
 # ปิดหน้า /docs /redoc /openapi.json (คนที่ไม่ล็อกอินจะเห็นรายการ API ทั้งหมด)
 app = FastAPI(title="Log Validation API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 
+
+# TH/EN เฟส 3c: ผู้ใช้เลือก EN (cookie soc_lang=en) -> แปลข้อความ error ไทยเป็นอังกฤษตามตารางใน backend/messages_en.py (header เดิมคงไว้)
+@app.exception_handler(StarletteHTTPException)
+async def _localized_http_exception(request: Request, exc: StarletteHTTPException):
+    if isinstance(exc.detail, str) and messages_en.wants_english(request):
+        exc = StarletteHTTPException(status_code=exc.status_code, detail=messages_en.to_english(exc.detail), headers=exc.headers)
+    return await http_exception_handler(request, exc)
+
 # ไม่เปิด CORS: หน้าเว็บกับ API อยู่เซิร์ฟเวอร์เดียวกัน (เว็บอื่นจึงอ่านข้อมูลผ่านเบราว์เซอร์ไม่ได้)
 
 # โฮสต์เพิ่มเติมที่ยอมรับเป็น Origin ของคำขอเขียนข้อมูล (คั่นด้วยจุลภาค) ปกติไม่ต้องตั้ง ใช้เมื่ออยู่หลัง proxy ที่เปลี่ยนชื่อโฮสต์
@@ -141,7 +152,7 @@ MAX_BODY_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 async def security_middleware(request: Request, call_next):
     # ตั้ง SOC_TRUSTED_PROXIES แล้ว: เครื่องอื่นที่ต่อเข้าพอร์ตแอปตรง ๆ (ไม่ผ่านอุปกรณ์ HTTPS) ถูกปฏิเสธก่อนทำอย่างอื่น
     if auth.direct_access_blocked(request):
-        return JSONResponse({"detail": "กรุณาเข้าใช้งานผ่านที่อยู่เว็บ HTTPS ของระบบ"}, status_code=403)
+        return JSONResponse({"detail": messages_en.localize(request, "กรุณาเข้าใช้งานผ่านที่อยู่เว็บ HTTPS ของระบบ")}, status_code=403)
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         # ไม่บอกขนาดล่วงหน้า (chunked) หรือใหญ่เกิน -> ต้องมี session ที่ใช้ได้ ไม่งั้นตอบ 401 ทันทีโดยไม่อ่านข้อมูล
         length = request.headers.get("content-length")
@@ -150,13 +161,13 @@ async def security_middleware(request: Request, call_next):
         except ValueError:
             too_big = True
         if too_big and not auth.user_from_token(request.cookies.get(auth.SESSION_COOKIE), touch=False):
-            return JSONResponse({"detail": "กรุณาเข้าสู่ระบบก่อนส่งข้อมูลหรือไฟล์ขนาดใหญ่"}, status_code=401)
+            return JSONResponse({"detail": messages_en.localize(request, "กรุณาเข้าสู่ระบบก่อนส่งข้อมูลหรือไฟล์ขนาดใหญ่")}, status_code=401)
         # ล็อกอินแล้ว: ยังต้องบอกขนาดล่วงหน้า (หน้าเว็บบอกเสมอ) และไม่เกินเพดานรวม ตรวจก่อนอ่านข้อมูลเข้าหน่วยความจำ
         if too_big:
             if length is None or not length.isdigit():
-                return JSONResponse({"detail": "คำขอต้องระบุขนาดข้อมูล (Content-Length)"}, status_code=411)
+                return JSONResponse({"detail": messages_en.localize(request, "คำขอต้องระบุขนาดข้อมูล (Content-Length)")}, status_code=411)
             if int(length) > MAX_BODY_BYTES:
-                return JSONResponse({"detail": f"ไฟล์ใหญ่เกิน {MAX_UPLOAD_MB} MB กรุณาลดขนาดหรือแบ่งไฟล์แล้วอัปโหลดใหม่"}, status_code=413)
+                return JSONResponse({"detail": messages_en.localize(request, f"ไฟล์ใหญ่เกิน {MAX_UPLOAD_MB} MB กรุณาลดขนาดหรือแบ่งไฟล์แล้วอัปโหลดใหม่")}, status_code=413)
     # กัน CSRF ซ้ำอีกชั้นนอกจาก cookie SameSite=Strict: คำขอที่แก้ข้อมูลต้องมาจากหน้าเว็บของเซิร์ฟเวอร์นี้เอง
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         origin = request.headers.get("origin")
@@ -165,7 +176,7 @@ async def security_middleware(request: Request, call_next):
             if auth.from_trusted_proxy(request):
                 allowed.add(request.headers.get("x-forwarded-host", ""))
             if urlparse(origin).netloc not in allowed:
-                return JSONResponse({"detail": "Origin ไม่ได้รับอนุญาต"}, status_code=403)
+                return JSONResponse({"detail": messages_en.localize(request, "Origin ไม่ได้รับอนุญาต")}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
