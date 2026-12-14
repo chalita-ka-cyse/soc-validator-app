@@ -42,7 +42,7 @@ function updateVerdictBadges(verdict, needsReview) {
             badgeFP.querySelector('div').className = "text-sm font-bold text-amber-400 flex items-center gap-1.5";
             badgeFP.querySelector('span').className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
             if (badgeStateText) {
-                badgeStateText.innerText = "รอตรวจสอบ";
+                badgeStateText.innerText = T('รอตรวจสอบ', 'Needs Review');
                 badgeStateText.className = "vchip vchip-rev text-xs font-mono text-amber-400 font-bold";
             }
         }
@@ -113,12 +113,16 @@ function renderReport(data) {
     
     let duplicateBanner = "";
     if (data.is_duplicate) {
-        duplicateBanner = `[WARNING]: Ticket นี้ (${data.incident_id}) เคยถูกวิเคราะห์ไปแล้วเมื่อ ${data.previous_analyzed_at ? formatDateTime(data.previous_analyzed_at) : 'ก่อนหน้านี้'}\nระบบได้ทำการอัปเดตข้อมูลล่าสุดลง Database เรียบร้อยแล้ว\n${data.override_verdict ? `Analyst เคย Override Ticket นี้เป็น ${data.override_verdict} (Internal Severity ยึดตามคำตัดสินของ Analyst)\n` : ''}--------------------------------------------------\n`;
+        const prevAt = data.previous_analyzed_at ? formatDateTime(data.previous_analyzed_at) : T('ก่อนหน้านี้', 'earlier');
+        const ovNote = data.override_verdict
+            ? T(`Analyst เคย Override Ticket นี้เป็น ${data.override_verdict} (Internal Severity ยึดตามคำตัดสินของ Analyst)\n`, `An Analyst previously overrode this Ticket to ${data.override_verdict} (Internal Severity follows the Analyst decision)\n`) : '';
+        duplicateBanner = T(`[WARNING]: Ticket นี้ (${data.incident_id}) เคยถูกวิเคราะห์ไปแล้วเมื่อ ${prevAt}\nระบบได้ทำการอัปเดตข้อมูลล่าสุดลง Database เรียบร้อยแล้ว\n`, `[WARNING]: This Ticket (${data.incident_id}) was already analyzed at ${prevAt}\nThe latest data has been updated in the Database\n`)
+            + `${ovNote}--------------------------------------------------\n`;
     }
 
     // 🎯 จัดฟอร์แมตรายงานบรรทัดต่อบรรทัด ป้องกันคำขยะหรือบรรทัดหลุด
     const reviewBanner = data.needs_review
-        ? `[ต้องตรวจสอบด้วยตนเอง] ${data.review_reasons || ''}\n\n`
+        ? `${T('[ต้องตรวจสอบด้วยตนเอง]', '[Manual review required]')} ${data.review_reasons || ''}\n\n`
         : '';
     const reportText = `${duplicateBanner}${reviewBanner}Incident ID: ${data.incident_id || 'N/A'}
 Severity: ${data.vendor_severity || 'Medium'}
@@ -135,16 +139,16 @@ Hash: ${String(data.hash_display || 'N/A').split('\n').join('\n' + ' '.repeat('H
 
 ${data.analysis || ''}
 
-คำแนะนำเพิ่มเติม:
+${T('คำแนะนำเพิ่มเติม', 'Recommendations')}:
 ${recsList}`;
 
     if (reportTextContent) reportTextContent.innerText = reportText.trim();
     if (reportBox) reportBox.classList.remove('hidden');
     if (actionFooter) {
         if (data.is_duplicate) {
-            actionFooter.innerHTML = `<span class="text-xs font-mono text-amber-400 font-semibold flex items-center gap-1.5"><i class="ic ic-refresh"></i> อัปเดตข้อมูล Ticket เดิมลง Database เรียบร้อยแล้ว</span>`;
+            actionFooter.innerHTML = `<span class="text-xs font-mono text-amber-400 font-semibold flex items-center gap-1.5"><i class="ic ic-refresh"></i> ${T('อัปเดตข้อมูล Ticket เดิมลง Database เรียบร้อยแล้ว', 'Existing Ticket updated in the Database')}</span>`;
         } else {
-            actionFooter.innerHTML = `<span class="text-xs font-mono text-emerald-400 font-semibold flex items-center gap-1.5"><i class="ic ic-check"></i> บันทึกลง Database สำเร็จ</span>`;
+            actionFooter.innerHTML = `<span class="text-xs font-mono text-emerald-400 font-semibold flex items-center gap-1.5"><i class="ic ic-check"></i> ${T('บันทึกลง Database สำเร็จ', 'Saved to the Database')}</span>`;
         }
         actionFooter.classList.remove('hidden');
     }
@@ -173,7 +177,7 @@ async function copyReportToClipboard() {
                 <svg class="w-4 h-4 text-emerald-400 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                 </svg>
-                <span class="text-emerald-400 font-bold">คัดลอกสำเร็จ!</span>
+                <span class="text-emerald-400 font-bold">${T('คัดลอกสำเร็จ!', 'Copied!')}</span>
             `;
             copyBtn.className = "px-3 py-1.5 bg-emerald-950/80 border border-emerald-500/50 rounded-lg text-xs font-mono transition-all duration-200 flex items-center gap-1.5";
 
@@ -271,7 +275,7 @@ async function submitOverride() {
                     service_impact: out.service_impact || null
                 });
                 renderPaginatedTable();
-                renderCaseDetail(false, 'เปลี่ยน Verdict แล้ว ✓');
+                renderCaseDetail(false, T('เปลี่ยน Verdict แล้ว ✓', 'Verdict changed ✓'));
             }
         } else {
             let currentText = document.getElementById('reportTextContent').innerText;
@@ -292,7 +296,7 @@ async function submitOverride() {
         closeOverrideModal();
         const sevNote = (out.internal_severity && out.previous_internal_severity && out.internal_severity !== out.previous_internal_severity)
             ? `\nInternal Severity: ${out.previous_internal_severity} → ${out.internal_severity}` : '';
-        alert('เปลี่ยน Verdict & บันทึก Remark เรียบร้อยแล้ว!' + sevNote);
+        alert(T('เปลี่ยน Verdict & บันทึก Remark เรียบร้อยแล้ว!', 'Verdict changed and Remark saved!') + sevNote);
         
         loadInternalDashboardData();
 
@@ -343,7 +347,7 @@ function handleFileSelect(event) {
         window.selectedFile = files[0];
         window.currentTab = 'file';
         if (nameDisplay) {
-            nameDisplay.innerText = `เลือกไฟล์: ${files[0].name} (${(files[0].size / 1024).toFixed(1)} KB)`;
+            nameDisplay.innerText = `${T('เลือกไฟล์', 'Selected file')}: ${files[0].name} (${(files[0].size / 1024).toFixed(1)} KB)`;
             nameDisplay.classList.remove('hidden');
         }
     }
@@ -433,7 +437,9 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ---------- สถานะระบบมุมขวาบน (เรียก /system-status ตอนเปิดหน้าและทุก 2 นาที) ----------
-const SYSTEM_STATUS_LABELS = { db: 'ฐานข้อมูล', intel: 'Threat Intel', ai: 'AI', ocr: 'OCR', secrets: 'ความปลอดภัย' };
+const SYSTEM_STATUS_LABELS = {   // getter = อ่านตามภาษาปัจจุบัน (ข้อความสถานะ message มาจาก backend)
+    get db() { return T('ฐานข้อมูล', 'Database'); }, intel: 'Threat Intel', ai: 'AI', ocr: 'OCR', get secrets() { return T('ความปลอดภัย', 'Security'); }
+};
 
 // แสดงผลสถานะระบบเป็นไอคอนมุมขวาบน
 function applySystemStatus(data, offlineMessage) {
@@ -458,7 +464,7 @@ async function loadSystemStatus() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         applySystemStatus(await res.json(), '');
     } catch (e) {
-        applySystemStatus(null, 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+        applySystemStatus(null, T('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'Cannot reach the server'));
     }
 }
 document.addEventListener('DOMContentLoaded', () => {

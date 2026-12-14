@@ -93,11 +93,11 @@
                 </div>
                 <!-- สลับธีม (ค่าเริ่มต้น Dark) -->
                 <div class="glass-seg" role="group" aria-label="โหมดสีหน้าจอ">
-                    <button id="themeBtnDark" onclick="setTheme('dark')" title="ธีมมืด" aria-label="ธีมมืด"
+                    <button id="themeBtnDark" onclick="setTheme('dark')" title="ธีมมืด" data-en-title="Dark theme" aria-label="ธีมมืด"
                         class="glass-seg-btn is-on">
                         <svg class="glass-ico" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"></path></svg>
                     </button>
-                    <button id="themeBtnLight" onclick="setTheme('light')" title="ธีมสว่าง" aria-label="ธีมสว่าง"
+                    <button id="themeBtnLight" onclick="setTheme('light')" title="ธีมสว่าง" data-en-title="Light theme" aria-label="ธีมสว่าง"
                         class="glass-seg-btn">
                         <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
                     </button>
@@ -112,7 +112,7 @@
                 <!-- เมนูผู้ใช้: ชื่อ/role, เปลี่ยนรหัสผ่าน, จัดการบัญชี (เฉพาะ Admin), ออกจากระบบ (แสดงหลังล็อกอินสำเร็จ) -->
                 <div id="userMenuWrap" class="hidden relative">
                     <div class="glass-seg">
-                        <button id="userMenuBtn" onclick="toggleUserMenu()" title="บัญชีผู้ใช้" aria-label="เมนูบัญชีผู้ใช้"
+                        <button id="userMenuBtn" onclick="toggleUserMenu()" title="บัญชีผู้ใช้" data-en-title="User account" aria-label="เมนูบัญชีผู้ใช้"
                             class="glass-seg-btn" style="width:auto; padding:0 12px; grid-auto-flow:column; gap:8px;">
                             <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"></path></svg>
                             <span id="userMenuLabel" class="text-sm"></span>
@@ -122,11 +122,11 @@
                         class="hidden absolute right-0 top-full mt-2 w-64 bg-[#0b0f19] border border-slate-700 rounded-xl shadow-2xl z-50 p-2 space-y-1">
                         <div id="userMenuInfo" class="px-3 py-2 border-b border-slate-800"></div>
                         <button id="userMenuChangePw" onclick="openChangePassword(false)"
-                            class="w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg">เปลี่ยนรหัสผ่าน</button>
+                            class="w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg" data-en="Change password">เปลี่ยนรหัสผ่าน</button>
                         <button id="userMenuAdmin" onclick="openAdminModal()"
-                            class="hidden w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg">จัดการบัญชี &amp; Audit Log</button>
+                            class="hidden w-full text-left px-3 py-2 text-sm text-slate-200 rounded-lg" data-en="Accounts &amp; Audit Log">จัดการบัญชี &amp; Audit Log</button>
                         <button onclick="doLogout()"
-                            class="w-full text-left px-3 py-2 text-sm text-red-400 rounded-lg">ออกจากระบบ</button>
+                            class="w-full text-left px-3 py-2 text-sm text-red-400 rounded-lg" data-en="Sign out">ออกจากระบบ</button>
                     </div>
                 </div>
             </div>
@@ -206,14 +206,14 @@
                         <label class="block text-xs font-mono text-slate-300 mb-1">Incident ID (Optional):</label>
                         <input type="text" id="customIncId"
                             class="w-full bg-[#030509] border border-slate-700 rounded-lg px-3 py-2 font-mono text-sm text-sky-300 focus:border-sky-400 focus:outline-none"
-                            placeholder="เช่น DTGO-INC-000001">
+                            placeholder="เช่น DTGO-INC-000001" data-en-placeholder="e.g. DTGO-INC-000001">
                     </div>
                     <div>
-                        <label class="block text-xs font-mono text-slate-300 mb-1" title="ระยะเวลา ตั้งแต่พบเคส - ส่งเมล (ดูจากเมลแจ้งเตือนของ vendor)">Vendor SLA (Optional):</label>
+                        <label class="block text-xs font-mono text-slate-300 mb-1" title="ระยะเวลา ตั้งแต่พบเคส - ส่งเมล (ดูจากเมลแจ้งเตือนของ vendor)" data-en-title="Time from detection to email (from the vendor alert email)">Vendor SLA (Optional):</label>
                         <input type="text" id="customVendorNotify" maxlength="60"
-                            title="ระยะเวลา ตั้งแต่พบเคส - ส่งเมล (ดูจากเมลแจ้งเตือนของ vendor)"
+                            title="ระยะเวลา ตั้งแต่พบเคส - ส่งเมล (ดูจากเมลแจ้งเตือนของ vendor)" data-en-title="Time from detection to email (from the vendor alert email)"
                             class="w-full bg-[#030509] border border-slate-700 rounded-lg px-3 py-2 font-mono text-sm text-sky-300 focus:border-sky-400 focus:outline-none"
-                            placeholder="เช่น 3 นาที / 1 ชั่วโมง 20 นาที">
+                            placeholder="เช่น 3 นาที / 1 ชั่วโมง 20 นาที" data-en-placeholder="Minutes as a number, e.g. 3 or 80">
                     </div>
                 </div>
 
@@ -237,7 +237,7 @@
                             </div>
                             <textarea id="rawLogInput"
                                 class="w-full flex-1 bg-[#030509] border border-slate-800 rounded-lg p-3 font-mono text-xs text-sky-300 focus:border-sky-500 focus:outline-none resize-none leading-relaxed"
-                                placeholder="วางข้อความ Log ตรงนี้ได้เลย..."></textarea>
+                                placeholder="วางข้อความ Log ตรงนี้ได้เลย..." data-en-placeholder="Paste log text here..."></textarea>
                         </div>
 
                         <!-- Tab 2: Import File -->
@@ -272,7 +272,7 @@
                             </div>
                             <button type="button" onclick="openBulkImport()"
                                 class="mt-2 shrink-0 w-full py-2 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-sky-300 flex items-center justify-center gap-2">
-                                <i class="ic ic-folder"></i> นำเข้าหลายไฟล์ (Bulk Import PDF)
+                                <i class="ic ic-folder"></i> <span data-en="Bulk Import PDF">นำเข้าหลายไฟล์ (Bulk Import PDF)</span>
                             </button>
                         </div>
 
@@ -304,9 +304,9 @@
                             <div
                                 class="w-14 h-14 rounded-full bg-slate-900 border border-slate-700 flex items-center justify-center mx-auto mb-4 text-slate-400 text-xl">
                                 <i class="ic ic-clipboard"></i> </div>
-                            <h3 class="text-white font-bold text-lg mb-1">พร้อมสำหรับการตรวจเช็คและสร้างรายงานก่อนปิด Ticket
+                            <h3 class="text-white font-bold text-lg mb-1" data-en="Ready to validate and build a report before closing the Ticket">พร้อมสำหรับการตรวจเช็คและสร้างรายงานก่อนปิด Ticket
                             </h3>
-                            <p class="text-sm text-slate-300 max-w-md mx-auto leading-relaxed">วางข้อความ Raw Log,
+                            <p class="text-sm text-slate-300 max-w-md mx-auto leading-relaxed" data-en="Paste raw log text or an image, or drop a vendor image/PDF on the left, then click &quot;Validate &amp; Analyze&quot;.">วางข้อความ Raw Log,
                                 วางรูปภาพ
                                 หรือลากไฟล์ภาพ/PDF ของ Vendor ทางด้านซ้าย จากนั้นกดปุ่ม "Validate & Analyze" ได้เลยครับ
                             </p>
@@ -317,7 +317,7 @@
                             <div
                                 class="inline-block w-9 h-9 border-2 border-sky-400 border-t-transparent rounded-full animate-spin mb-4">
                             </div>
-                            <p class="text-sm font-mono text-sky-300">กำลังวิเคราะห์ และตรวจสอบ Threat Intelligence...
+                            <p class="text-sm font-mono text-sky-300" data-en="Analyzing and checking Threat Intelligence...">กำลังวิเคราะห์ และตรวจสอบ Threat Intelligence...
                             </p>
                         </div>
 
@@ -326,7 +326,7 @@
                             class="hidden bg-slate-900/60 p-5 rounded-xl border border-slate-800 text-slate-200">
                             <div class="flex justify-between items-center mb-4 border-b border-slate-700/80 pb-3">
                                 <h3 class="font-bold text-slate-100 flex items-center gap-2">
-                                    <span><i class="ic ic-clipboard"></i> </span> รายงานผลการตรวจสอบ (Validation Report)
+                                    <span><i class="ic ic-clipboard"></i> </span> <span data-en="Validation Report">รายงานผลการตรวจสอบ (Validation Report)</span>
                                 </h3>
                                 <div class="flex items-center gap-2">
                                     <button onclick="openOverrideModal()"
@@ -353,7 +353,7 @@
                     <div id="actionFooter"
                         class="hidden border-t border-slate-700 pt-4 mt-6 flex justify-between items-center">
                         <span class="text-xs font-mono text-emerald-400 flex items-center gap-1.5 font-semibold">
-                            <i class="ic ic-check"></i> บันทึกลง Database สำเร็จ
+                            <i class="ic ic-check"></i> <span data-en="Saved to database">บันทึกลง Database สำเร็จ</span>
                         </span>
                     </div>
                 </div>
@@ -950,28 +950,28 @@
             <div class="cyber-panel p-5 rounded-xl space-y-4">
                 <div>
                     <h3 class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2"><i class="ic ic-globe"></i> IP Check (AbuseIPDB)</h3>
-                    <p class="text-xs text-slate-400">วาง IP (คั่นด้วยบรรทัด ช่องว่าง หรือคอมมา) หรืออัปโหลดไฟล์ CSV / JSON / TXT ระบบตัด IP ซ้ำ ข้าม IP ภายใน และตรวจครั้งละไม่เกิน 500 IP</p>
+                    <p class="text-xs text-slate-400" data-en="Paste IPs (separated by new lines, spaces or commas) or upload a CSV / JSON / TXT file. Duplicates and internal IPs are skipped; up to 500 IPs per check.">วาง IP (คั่นด้วยบรรทัด ช่องว่าง หรือคอมมา) หรืออัปโหลดไฟล์ CSV / JSON / TXT ระบบตัด IP ซ้ำ ข้าม IP ภายใน และตรวจครั้งละไม่เกิน 500 IP</p>
                 </div>
                 <textarea id="ipInput" rows="6" oninput="ipUpdateCount()" spellcheck="false"
-                    placeholder="เช่น&#10;8.8.8.8&#10;1.1.1.1"
+                    placeholder="เช่น&#10;8.8.8.8&#10;1.1.1.1" data-en-placeholder="e.g.&#10;8.8.8.8&#10;1.1.1.1"
                     class="w-full bg-[#030509] border border-slate-700 rounded-lg p-3 text-sm text-slate-200 font-mono focus:outline-none focus:border-sky-500"></textarea>
                 <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
                     <label class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">
-                        <i class="ic ic-folder"></i> เลือกไฟล์ (CSV / JSON / TXT)
+                        <i class="ic ic-folder"></i> <span data-en="Choose file (CSV / JSON / TXT)">เลือกไฟล์ (CSV / JSON / TXT)</span>
                         <input type="file" id="ipFileInput" accept=".csv,.json,.txt,.log" onchange="ipHandleFile(event)" class="hidden">
                     </label>
-                    <span class="text-slate-400">ย้อนหลัง:</span>
+                    <span class="text-slate-400" data-en="Look back:">ย้อนหลัง:</span>
                     <select id="ipDaysSelect"
                         class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                        <option value="30">30 วัน</option>
-                        <option value="90" selected>90 วัน</option>
-                        <option value="365">365 วัน</option>
+                        <option value="30" data-en="30 days">30 วัน</option>
+                        <option value="90" selected data-en="90 days">90 วัน</option>
+                        <option value="365" data-en="365 days">365 วัน</option>
                     </select>
                     <button id="ipCheckBtn" onclick="ipRun()"
-                        class="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold"><i class="ic ic-search"></i> ตรวจ IP</button>
+                        class="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold"><i class="ic ic-search"></i> <span data-en="Check IPs">ตรวจ IP</span></button>
                     <button onclick="ipClear()"
-                        class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">ล้าง</button>
-                    <span id="ipCountHint" class="text-slate-500">จะตรวจ 0 IP (ไม่ซ้ำ)</span>
+                        class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200" data-en="Clear">ล้าง</button>
+                    <span id="ipCountHint" class="text-slate-500" data-en="0 IPs to check (unique)">จะตรวจ 0 IP (ไม่ซ้ำ)</span>
                 </div>
                 <div id="ipFileMsg" class="text-xs font-mono text-slate-400"></div>
                 <div id="ipCheckMsg" class="text-xs font-mono"></div>
@@ -981,11 +981,11 @@
                 <div id="ipSummary" class="grid grid-cols-2 md:grid-cols-6 gap-3 font-mono"></div>
                 <div id="ipNotes" class="text-xs font-mono text-amber-300 space-y-1"></div>
                 <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
-                    <span class="text-slate-400">แสดงเฉพาะ Score ≥</span>
+                    <span class="text-slate-400" data-en="Show only Score ≥">แสดงเฉพาะ Score ≥</span>
                     <input type="number" id="ipMinScore" min="0" max="100" value="0" oninput="ipRenderTable()"
                         class="w-20 bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
-                    <button onclick="ipExportCsv()" class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">⬇️ ส่งออก CSV (เปิดใน Excel)</button>
-                    <button onclick="ipCopyList()" class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200"><i class="ic ic-clipboard"></i> คัดลอกรายการ IP</button>
+                    <button onclick="ipExportCsv()" class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200" data-en="⬇️ Export CSV (opens in Excel)">⬇️ ส่งออก CSV (เปิดใน Excel)</button>
+                    <button onclick="ipCopyList()" class="px-3 py-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200"><i class="ic ic-clipboard"></i> <span data-en="Copy IP list">คัดลอกรายการ IP</span></button>
                     <span id="ipShownCount" class="text-slate-500"></span>
                 </div>
                 <div class="overflow-x-auto">
@@ -997,14 +997,14 @@
                         <thead>
                             <tr class="border-b border-slate-700 text-slate-400">
                                 <th class="p-2.5">IP</th>
-                                <th class="p-2.5">ประเทศ</th>
+                                <th class="p-2.5" data-en="Country">ประเทศ</th>
                                 <th class="p-2.5">Score</th>
                                 <th class="p-2.5">Reports</th>
-                                <th class="p-2.5">ประเภทที่ถูกรายงาน</th>
+                                <th class="p-2.5" data-en="Reported categories">ประเภทที่ถูกรายงาน</th>
                                 <th class="p-2.5">ISP</th>
                                 <th class="p-2.5">Domain</th>
                                 <th class="p-2.5">Usage Type</th>
-                                <th class="p-2.5">รายงานล่าสุด (UTC+7)</th>
+                                <th class="p-2.5" data-en="Last reported (UTC+7)">รายงานล่าสุด (UTC+7)</th>
                             </tr>
                         </thead>
                         <tbody id="ipTableBody"></tbody>
@@ -1155,39 +1155,39 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl">
             <div class="sticky top-0 z-10 px-6 pt-6 pb-3 bg-[#0b0f19] flex justify-between items-center border-b border-slate-800">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-folder"></i> นำเข้า PDF หลายไฟล์</h3>
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-folder"></i> <span data-en="Bulk PDF import">นำเข้า PDF หลายไฟล์</span></h3>
                 <button onclick="closeBulkImport()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
             <div class="p-6 space-y-4">
                 <!-- ขั้นที่ 1: เลือกไฟล์ -->
                 <div id="bulkSetup" class="space-y-4">
-                    <div class="text-xs font-mono text-slate-400">
+                    <div class="text-xs font-mono text-slate-400" data-en="Choose vendor PDF reports (up to 500 files per run). Files are analyzed 2 at a time; existing Tickets are skipped, the latest -v2 file is used, and the DB is backed up first. You can close this window while it runs; the job continues.">
                         เลือกไฟล์รายงาน PDF ของ vendor (ไม่เกิน 500 ไฟล์ต่อครั้ง) ระบบวิเคราะห์ทีละ 2 ไฟล์ ข้าม Ticket ที่มีอยู่แล้ว ใช้ไฟล์ฉบับ -v2 ล่าสุด
                         และสำรอง DB ก่อนเริ่ม ปิดหน้าต่างนี้ระหว่างทำงานได้ งานยังทำต่อ
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <button type="button" onclick="document.getElementById('bulkFileInput').click()"
-                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-slate-200">เลือกไฟล์ PDF</button>
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-slate-200" data-en="Choose PDF files">เลือกไฟล์ PDF</button>
                         <button type="button" onclick="document.getElementById('bulkFolderInput').click()"
-                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-slate-200">เลือกทั้งโฟลเดอร์</button>
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-mono text-slate-200" data-en="Choose a whole folder">เลือกทั้งโฟลเดอร์</button>
                         <input type="file" id="bulkFileInput" class="hidden" multiple accept=".pdf" onchange="bulkPickFiles(this)">
                         <input type="file" id="bulkFolderInput" class="hidden" webkitdirectory multiple onchange="bulkPickFiles(this)">
                     </div>
                     <div id="bulkPickSummary" class="text-xs font-mono text-sky-300"></div>
                     <div>
-                        <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่าน PDF (ถ้ามี ระบบไม่บันทึกรหัสนี้):</label>
+                        <label class="block text-xs font-mono text-slate-300 mb-1" data-en="PDF password (if any; not stored):">รหัสผ่าน PDF (ถ้ามี ระบบไม่บันทึกรหัสนี้):</label>
                         <input type="password" id="bulkPassword" autocomplete="off"
                             class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                     </div>
                     <label class="flex items-start gap-2 text-xs font-mono text-slate-300">
                         <input type="checkbox" id="bulkForce" class="mt-0.5">
-                        <span>วิเคราะห์ซ้ำและทับ Ticket ที่มีอยู่แล้ว (เสียค่า AI และโควตา Threat Intel ซ้ำ; สถานะ ทีม Override และค่าที่ Analyst แก้ไม่ถูกทับ)</span>
+                        <span data-en="Re-analyze and overwrite existing Tickets (costs AI and Threat Intel quota again; status, team, Override and analyst edits are kept)">วิเคราะห์ซ้ำและทับ Ticket ที่มีอยู่แล้ว (เสียค่า AI และโควตา Threat Intel ซ้ำ; สถานะ ทีม Override และค่าที่ Analyst แก้ไม่ถูกทับ)</span>
                     </label>
                     <div class="flex justify-end gap-2">
                         <button onclick="closeBulkImport()"
                             class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
                         <button id="bulkStartBtn" onclick="startBulkImport()"
-                            class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">เริ่มนำเข้า</button>
+                            class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold" data-en="Start import">เริ่มนำเข้า</button>
                     </div>
                 </div>
 
@@ -1203,8 +1203,8 @@
                     <div class="overflow-x-auto border border-slate-800 rounded-lg max-h-[40vh] overflow-y-auto">
                         <table class="w-full text-xs font-mono">
                             <thead class="text-slate-400 border-b border-slate-800">
-                                <tr><th class="text-left p-2">ไฟล์</th><th class="text-left p-2">ผล</th><th class="text-left p-2">Incident ID</th>
-                                    <th class="text-left p-2">Verdict</th><th class="text-left p-2">Internal</th><th class="text-left p-2">หมายเหตุ</th></tr>
+                                <tr><th class="text-left p-2" data-en="File">ไฟล์</th><th class="text-left p-2" data-en="Result">ผล</th><th class="text-left p-2">Incident ID</th>
+                                    <th class="text-left p-2">Verdict</th><th class="text-left p-2">Internal</th><th class="text-left p-2" data-en="Note">หมายเหตุ</th></tr>
                             </thead>
                             <tbody id="bulkRows" class="text-slate-200"></tbody>
                         </table>
@@ -1212,11 +1212,11 @@
                     <div id="bulkMsg" class="text-xs font-mono text-slate-400"></div>
                     <div class="flex flex-wrap justify-end gap-2">
                         <button id="bulkCancelBtn" onclick="cancelBulkImport()"
-                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-lg text-xs font-mono">หยุดนำเข้า</button>
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-lg text-xs font-mono" data-en="Stop import">หยุดนำเข้า</button>
                         <button id="bulkCsvBtn" onclick="bulkExportCsv()"
-                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono">ดาวน์โหลดผล (CSV)</button>
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono" data-en="Download results (CSV)">ดาวน์โหลดผล (CSV)</button>
                         <button id="bulkNewBtn" onclick="bulkShowSetup()"
-                            class="hidden px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">นำเข้าชุดใหม่</button>
+                            class="hidden px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold" data-en="New import">นำเข้าชุดใหม่</button>
                     </div>
                 </div>
             </div>
@@ -1263,12 +1263,12 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md shadow-2xl space-y-4">
             <div class="flex justify-between items-center border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> PDF มีรหัสผ่าน</h3>
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> <span data-en="Password-protected PDF">PDF มีรหัสผ่าน</span></h3>
                 <button onclick="closePdfPassword(null)" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
             <div id="pdfPwFile" class="text-xs font-mono text-slate-400 break-all"></div>
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่าน PDF (ระบบไม่บันทึกรหัสนี้):</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="PDF password (not stored):">รหัสผ่าน PDF (ระบบไม่บันทึกรหัสนี้):</label>
                 <input type="password" id="pdfPwInput" autocomplete="off" onkeydown="if (event.key === 'Enter') closePdfPassword(this.value); if (event.key === 'Escape') closePdfPassword(null)"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
             </div>
@@ -1277,7 +1277,7 @@
                 <button onclick="closePdfPassword(null)"
                     class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
                 <button onclick="closePdfPassword(document.getElementById('pdfPwInput').value)"
-                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">วิเคราะห์ต่อ</button>
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold" data-en="Continue analysis">วิเคราะห์ต่อ</button>
             </div>
         </div>
     </div>
@@ -1287,22 +1287,22 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md shadow-2xl space-y-4">
             <div class="flex justify-between items-center border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> เปลี่ยนรหัสผ่าน</h3>
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> <span data-en="Change password">เปลี่ยนรหัสผ่าน</span></h3>
                 <button id="cpCloseBtn" onclick="closeChangePassword()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
-            <div id="cpForcedHint" class="hidden text-xs font-mono text-amber-300">บัญชีนี้ใช้รหัสผ่านชั่วคราว กรุณาตั้งรหัสผ่านใหม่ก่อนเริ่มใช้งาน</div>
+            <div id="cpForcedHint" class="hidden text-xs font-mono text-amber-300" data-en="This account uses a temporary password. Please set a new password before you start.">บัญชีนี้ใช้รหัสผ่านชั่วคราว กรุณาตั้งรหัสผ่านใหม่ก่อนเริ่มใช้งาน</div>
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่านเดิม:</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Current password:">รหัสผ่านเดิม:</label>
                 <input type="password" id="cpCurrent" autocomplete="current-password"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
             </div>
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่านใหม่ (ยาวอย่างน้อย 12 ตัวอักษร ไม่มีชื่อผู้ใช้อยู่ในนั้น):</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="New password (at least 12 characters, must not contain your username):">รหัสผ่านใหม่ (ยาวอย่างน้อย 12 ตัวอักษร ไม่มีชื่อผู้ใช้อยู่ในนั้น):</label>
                 <input type="password" id="cpNew" autocomplete="new-password"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
             </div>
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">พิมพ์รหัสผ่านใหม่อีกครั้ง:</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Re-type new password:">พิมพ์รหัสผ่านใหม่อีกครั้ง:</label>
                 <input type="password" id="cpNew2" autocomplete="new-password" onkeydown="if (event.key === 'Enter') submitChangePassword()"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
             </div>
@@ -1311,7 +1311,7 @@
                 <button id="cpCancelBtn" onclick="closeChangePassword()"
                     class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">Cancel</button>
                 <button id="cpSubmitBtn" onclick="submitChangePassword()"
-                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">บันทึกรหัสผ่านใหม่</button>
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold" data-en="Save new password">บันทึกรหัสผ่านใหม่</button>
             </div>
         </div>
     </div>
@@ -1321,13 +1321,13 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl w-full max-w-5xl max-h-[90vh] overflow-y-auto shadow-2xl">
             <div class="sticky top-0 z-10 px-6 pt-6 bg-[#0b0f19] flex justify-between items-center border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-users"></i> จัดการบัญชี &amp; Audit Log</h3>
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-users"></i> <span data-en="Accounts &amp; Audit Log">จัดการบัญชี &amp; Audit Log</span></h3>
                 <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
             <div class="px-6 pt-4 pb-6 space-y-4">
                 <div class="flex gap-2">
                     <button id="adminTabUsers" onclick="adminSwitchTab('users')"
-                        class="px-4 py-2 rounded-lg text-xs font-mono font-bold bg-sky-600 text-white">บัญชีผู้ใช้</button>
+                        class="px-4 py-2 rounded-lg text-xs font-mono font-bold bg-sky-600 text-white" data-en="User accounts">บัญชีผู้ใช้</button>
                     <button id="adminTabAudit" onclick="adminSwitchTab('audit')"
                         class="px-4 py-2 rounded-lg text-xs font-mono bg-slate-800 text-slate-300">Audit Log</button>
                 </div>
@@ -1338,12 +1338,12 @@
                         <table class="w-full text-xs font-mono text-left">
                             <thead>
                                 <tr class="border-b border-slate-700 text-slate-400">
-                                    <th class="py-2 pr-2">ชื่อผู้ใช้</th>
-                                    <th class="py-2 pr-2">ชื่อที่แสดง</th>
+                                    <th class="py-2 pr-2" data-en="Username">ชื่อผู้ใช้</th>
+                                    <th class="py-2 pr-2" data-en="Display name">ชื่อที่แสดง</th>
                                     <th class="py-2 pr-2">Role</th>
-                                    <th class="py-2 pr-2">สถานะ</th>
-                                    <th class="py-2 pr-2">เข้าสู่ระบบล่าสุด</th>
-                                    <th class="py-2 text-right">การทำงาน</th>
+                                    <th class="py-2 pr-2" data-en="Status">สถานะ</th>
+                                    <th class="py-2 pr-2" data-en="Last sign-in">เข้าสู่ระบบล่าสุด</th>
+                                    <th class="py-2 text-right" data-en="Actions">การทำงาน</th>
                                 </tr>
                             </thead>
                             <tbody id="adminUsersBody"></tbody>
@@ -1351,13 +1351,13 @@
                     </div>
 
                     <div class="border-t border-slate-800 pt-4 space-y-3">
-                        <div class="text-sm font-bold text-slate-100"><i class="ic ic-plus"></i> เพิ่มบัญชีใหม่</div>
+                        <div class="text-sm font-bold text-slate-100"><i class="ic ic-plus"></i> <span data-en="Add account">เพิ่มบัญชีใหม่</span></div>
                         <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
-                            <input type="text" id="adminNewUsername" placeholder="ชื่อผู้ใช้ (a-z 0-9 . _ -)" autocomplete="off"
+                            <input type="text" id="adminNewUsername" placeholder="ชื่อผู้ใช้ (a-z 0-9 . _ -)" data-en-placeholder="Username (a-z 0-9 . _ -)" autocomplete="off"
                                 class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
-                            <input type="text" id="adminNewDisplay" placeholder="ชื่อที่แสดง" autocomplete="off"
+                            <input type="text" id="adminNewDisplay" placeholder="ชื่อที่แสดง" data-en-placeholder="Display name" autocomplete="off"
                                 class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
-                            <input type="email" id="adminNewEmail" placeholder="อีเมล Microsoft (เช่น name@dtgo.com)" autocomplete="off"
+                            <input type="email" id="adminNewEmail" placeholder="อีเมล Microsoft (เช่น name@dtgo.com)" data-en-placeholder="Microsoft email (e.g. name@dtgo.com)" autocomplete="off"
                                 class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                             <select id="adminNewRole"
                                 class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
@@ -1367,9 +1367,9 @@
                                 <option value="admin">Admin</option>
                             </select>
                             <button onclick="adminCreateUser()"
-                                class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold">สร้างบัญชี</button>
+                                class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold" data-en="Create account">สร้างบัญชี</button>
                         </div>
-                        <div class="text-[11px] font-mono text-slate-400 leading-relaxed">
+                        <div class="text-[11px] font-mono text-slate-400 leading-relaxed" data-en="Admin = everything + accounts/Audit Log · Manager = everything an Analyst can do + edit Dashboard/Executive/event description text · Analyst = analyze logs, set status/edit Tickets, Override, IP Check, Export · Viewer = view only. A one-time temporary password is generated and the owner must set a new one at first sign-in. Microsoft email = used for company Microsoft sign-in (SSO); with SSO on, accounts without an email cannot sign in (except Admin emergency access).">
                             Admin = ทุกอย่าง + จัดการบัญชี/Audit Log · Manager = ทุกอย่างของ Analyst + แก้ข้อความ Dashboard/Executive/คำอธิบายเหตุการณ์ ·
                             Analyst = วิเคราะห์ Log, ตั้งสถานะ/แก้ Ticket, Override, IP Check, Export · Viewer = ดูอย่างเดียว.
                             ระบบสุ่มรหัสผ่านชั่วคราวให้ (แสดงครั้งเดียว) และบังคับให้เจ้าของบัญชีตั้งรหัสใหม่ตอนเข้าครั้งแรก.
@@ -1382,26 +1382,26 @@
                     <div class="flex flex-wrap items-center gap-3">
                         <select id="adminAuditAction" onchange="adminAuditFilterChanged()"
                             class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
-                            <option value="">ทุกการกระทำ</option>
+                            <option value="" data-en="All actions">ทุกการกระทำ</option>
                         </select>
-                        <input type="text" id="adminAuditUser" placeholder="กรองตามชื่อผู้ใช้" oninput="adminAuditFilterChanged()" autocomplete="off"
+                        <input type="text" id="adminAuditUser" placeholder="กรองตามชื่อผู้ใช้" data-en-placeholder="Filter by username" oninput="adminAuditFilterChanged()" autocomplete="off"
                             class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
-                        <button onclick="adminLoadAudit()" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono"><i class="ic ic-refresh"></i> รีเฟรช</button>
+                        <button onclick="adminLoadAudit()" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono"><i class="ic ic-refresh"></i> <span data-en="Refresh">รีเฟรช</span></button>
                         <span id="adminAuditInfo" class="text-xs font-mono text-slate-400"></span>
                         <div class="ml-auto flex gap-2">
-                            <button onclick="adminAuditPage(-1)" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ก่อนหน้า</button>
-                            <button onclick="adminAuditPage(1)" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ถัดไป</button>
+                            <button onclick="adminAuditPage(-1)" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono" data-en="Previous">ก่อนหน้า</button>
+                            <button onclick="adminAuditPage(1)" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono" data-en="Next">ถัดไป</button>
                         </div>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-xs font-mono text-left">
                             <thead>
                                 <tr class="border-b border-slate-700 text-slate-400">
-                                    <th class="py-2 pr-2">เวลา</th>
-                                    <th class="py-2 pr-2">ผู้ใช้</th>
-                                    <th class="py-2 pr-2">การกระทำ</th>
-                                    <th class="py-2 pr-2">เป้าหมาย</th>
-                                    <th class="py-2 pr-2">รายละเอียด</th>
+                                    <th class="py-2 pr-2" data-en="Time">เวลา</th>
+                                    <th class="py-2 pr-2" data-en="User">ผู้ใช้</th>
+                                    <th class="py-2 pr-2" data-en="Action">การกระทำ</th>
+                                    <th class="py-2 pr-2" data-en="Target">เป้าหมาย</th>
+                                    <th class="py-2 pr-2" data-en="Details">รายละเอียด</th>
                                     <th class="py-2">IP</th>
                                 </tr>
                             </thead>
@@ -1420,43 +1420,43 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl space-y-4">
             <div class="border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> ตั้งค่ายืนยันตัวตนสองชั้น (2FA)</h3>
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-gear"></i> <span data-en="Set up two-factor authentication (2FA)">ตั้งค่ายืนยันตัวตนสองชั้น (2FA)</span></h3>
             </div>
 
             <div id="tfSetupBox" class="space-y-4">
                 <ol class="text-xs font-mono text-slate-300 leading-relaxed list-decimal pl-5 space-y-1">
-                    <li>ติดตั้งแอป <span class="text-sky-300">Google Authenticator</span> (หรือ Microsoft Authenticator) บนโทรศัพท์</li>
-                    <li>ในแอปกด "+" แล้วสแกน QR ด้านล่าง (สแกนไม่ได้ ให้เลือก "ป้อนรหัสตั้งค่า" แล้วพิมพ์รหัสด้านล่าง ประเภท: ตามเวลา)</li>
-                    <li>พิมพ์รหัส 6 หลักที่แอปแสดง แล้วกดยืนยัน</li>
+                    <li data-en="Install Google Authenticator (or Microsoft Authenticator) on your phone">ติดตั้งแอป <span class="text-sky-300">Google Authenticator</span> (หรือ Microsoft Authenticator) บนโทรศัพท์</li>
+                    <li data-en="In the app tap &quot;+&quot; and scan the QR code below (if you cannot scan, choose &quot;Enter a setup key&quot; and type the key below, type: time-based)">ในแอปกด "+" แล้วสแกน QR ด้านล่าง (สแกนไม่ได้ ให้เลือก "ป้อนรหัสตั้งค่า" แล้วพิมพ์รหัสด้านล่าง ประเภท: ตามเวลา)</li>
+                    <li data-en="Type the 6-digit code shown in the app and confirm">พิมพ์รหัส 6 หลักที่แอปแสดง แล้วกดยืนยัน</li>
                 </ol>
                 <img id="tfQr" alt="QR สำหรับตั้งค่า 2FA" class="hidden mx-auto w-48 h-48 rounded-lg p-2" style="background:#ffffff;">
-                <div id="tfNoQr" class="hidden text-[11px] font-mono text-slate-400 leading-relaxed">ระบบยังไม่ได้ติดตั้งตัวสร้าง QR (pip install qrcode) ให้ใช้รหัสตั้งค่าด้านล่างพิมพ์ลงแอปแทน</div>
+                <div id="tfNoQr" class="hidden text-[11px] font-mono text-slate-400 leading-relaxed" data-en="The QR generator is not installed (pip install qrcode). Type the setup key below into the app instead.">ระบบยังไม่ได้ติดตั้งตัวสร้าง QR (pip install qrcode) ให้ใช้รหัสตั้งค่าด้านล่างพิมพ์ลงแอปแทน</div>
                 <div>
-                    <div class="text-[11px] font-mono text-slate-400 mb-1">รหัสตั้งค่า (สำหรับพิมพ์เอง):</div>
+                    <div class="text-[11px] font-mono text-slate-400 mb-1" data-en="Setup key (to type manually):">รหัสตั้งค่า (สำหรับพิมพ์เอง):</div>
                     <div id="tfSecret" class="select-all text-sm font-mono font-bold text-sky-300 break-all"></div>
                 </div>
                 <div>
-                    <label class="block text-xs font-mono text-slate-300 mb-1">รหัส 6 หลักจากแอป:</label>
+                    <label class="block text-xs font-mono text-slate-300 mb-1" data-en="6-digit code from the app:">รหัส 6 หลักจากแอป:</label>
                     <input type="text" id="tfCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
                         onkeydown="if (event.key === 'Enter') submitTwofaConfirm()"
                         class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                 </div>
                 <button id="tfConfirmBtn" onclick="submitTwofaConfirm()"
-                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">ยืนยันและเปิดใช้ 2FA</button>
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold" data-en="Confirm and enable 2FA">ยืนยันและเปิดใช้ 2FA</button>
                 <button onclick="openTwofaSetup()"
-                    class="w-full px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">สร้างรหัสตั้งค่าใหม่</button>
+                    class="w-full px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono" data-en="Generate a new setup key">สร้างรหัสตั้งค่าใหม่</button>
             </div>
 
             <div id="tfBackupBox" class="hidden space-y-4">
-                <div class="text-xs font-mono text-amber-300 leading-relaxed">เปิดใช้ 2FA แล้ว กรุณาบันทึกรหัสสำรองด้านล่างไว้ในที่ปลอดภัย (แสดงครั้งนี้ครั้งเดียว)
+                <div class="text-xs font-mono text-amber-300 leading-relaxed" data-en="2FA is on. Save the backup codes below somewhere safe (shown only this once). If you lose your phone, each backup code can be used once instead of the app code; when they run out, ask an Admin to reset 2FA.">เปิดใช้ 2FA แล้ว กรุณาบันทึกรหัสสำรองด้านล่างไว้ในที่ปลอดภัย (แสดงครั้งนี้ครั้งเดียว)
                     ถ้าโทรศัพท์หาย ใช้รหัสสำรองแทนรหัสจากแอปได้ชุดละ 1 ครั้ง ถ้าสำรองก็หมด ให้ Admin รีเซ็ต 2FA ให้</div>
                 <div id="tfBackupList" class="grid grid-cols-2 gap-2 text-sm font-mono text-sky-300 border border-slate-700 rounded-lg p-3"></div>
                 <div class="flex items-center gap-3">
-                    <button onclick="twofaCopyCodes()" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">คัดลอกทั้งหมด</button>
+                    <button onclick="twofaCopyCodes()" class="px-3 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono" data-en="Copy all">คัดลอกทั้งหมด</button>
                     <span id="tfCopyMsg" class="text-xs font-mono text-emerald-400"></span>
                 </div>
                 <button onclick="twofaDone()"
-                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">ฉันบันทึกรหัสสำรองแล้ว เริ่มใช้งาน</button>
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold" data-en="I have saved my backup codes, start">ฉันบันทึกรหัสสำรองแล้ว เริ่มใช้งาน</button>
             </div>
 
             <div id="tfError" class="text-xs font-mono text-red-400 leading-relaxed"></div>
@@ -1467,45 +1467,45 @@
     <div id="loginOverlay" class="fixed inset-0 z-[100] flex items-center justify-center p-4" style="background: var(--page);">
         <div id="loginCard" class="hidden bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-sm shadow-2xl space-y-4">
             <div class="border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-user"></i> เข้าสู่ระบบ</h3>
-                <p class="text-xs font-mono text-slate-400 mt-1">Log Validation &amp; Summary (SOC ภายใน)</p>
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-user"></i> <span data-en="Sign in">เข้าสู่ระบบ</span></h3>
+                <p class="text-xs font-mono text-slate-400 mt-1" data-en="Log Validation &amp; Summary (internal SOC)">Log Validation &amp; Summary (SOC ภายใน)</p>
             </div>
             <!-- ล็อกอินด้วยบัญชี Microsoft (แสดงเมื่อตั้งค่า SSO ใน .env แล้ว) -->
             <div id="loginSsoBox" class="hidden space-y-3">
                 <button id="loginSsoBtn" onclick="startSsoLogin()"
-                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">เข้าสู่ระบบด้วย Microsoft</button>
-                <div id="loginSsoDivider" class="hidden text-center text-xs font-mono text-slate-400">หรือใช้รหัสผ่าน (ทางฉุกเฉิน เฉพาะ Admin)</div>
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold" data-en="Sign in with Microsoft">เข้าสู่ระบบด้วย Microsoft</button>
+                <div id="loginSsoDivider" class="hidden text-center text-xs font-mono text-slate-400" data-en="Or use a password (emergency, Admin only)">หรือใช้รหัสผ่าน (ทางฉุกเฉิน เฉพาะ Admin)</div>
             </div>
             <div id="loginStep1" class="space-y-4">
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">ชื่อผู้ใช้:</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Username:">ชื่อผู้ใช้:</label>
                 <input type="text" id="loginUsername" autocomplete="username" onkeydown="if (event.key === 'Enter') document.getElementById('loginPassword').focus()"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
             </div>
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">รหัสผ่าน:</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Password:">รหัสผ่าน:</label>
                 <input type="password" id="loginPassword" autocomplete="current-password" onkeydown="if (event.key === 'Enter') submitLogin()"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
             </div>
             <button id="loginBtn" onclick="submitLogin()"
-                class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">เข้าสู่ระบบ</button>
+                class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold" data-en="Sign in">เข้าสู่ระบบ</button>
             </div>
             <!-- ขั้นที่ 2: รหัสยืนยันสองชั้น (แสดงเมื่อรหัสผ่านถูกและบัญชีเปิด 2FA) -->
             <div id="loginStep2" class="hidden space-y-4">
-                <div class="text-xs font-mono text-slate-300 leading-relaxed">ยืนยันตัวตนสองชั้น: เปิดแอป Google Authenticator แล้วกรอกรหัส 6 หลักของบัญชีนี้
+                <div class="text-xs font-mono text-slate-300 leading-relaxed" data-en="Two-factor authentication: open Google Authenticator and enter the 6-digit code for this account (lost your phone? use one backup code instead)">ยืนยันตัวตนสองชั้น: เปิดแอป Google Authenticator แล้วกรอกรหัส 6 หลักของบัญชีนี้
                     (ถ้าโทรศัพท์หาย ใช้รหัสสำรอง 1 ชุดแทนได้)</div>
                 <div>
-                    <label class="block text-xs font-mono text-slate-300 mb-1">รหัส 6 หลัก หรือรหัสสำรอง:</label>
+                    <label class="block text-xs font-mono text-slate-300 mb-1" data-en="6-digit code or backup code:">รหัส 6 หลัก หรือรหัสสำรอง:</label>
                     <input type="text" id="loginCode" autocomplete="one-time-code" onkeydown="if (event.key === 'Enter') submitLogin2fa()"
                         class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                 </div>
                 <button id="loginBtn2" onclick="submitLogin2fa()"
-                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold">ยืนยัน</button>
+                    class="w-full px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-mono font-bold" data-en="Confirm">ยืนยัน</button>
                 <button onclick="backToLoginStep1()"
-                    class="w-full px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">กลับ / ใช้บัญชีอื่น</button>
+                    class="w-full px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono" data-en="Back / use another account">กลับ / ใช้บัญชีอื่น</button>
             </div>
             <div id="loginError" class="text-xs font-mono text-red-400 leading-relaxed"></div>
-            <div id="loginPwHint" class="text-[11px] font-mono text-slate-500">ลืมรหัสผ่านให้ติดต่อ Admin เพื่อรีเซ็ตให้</div>
+            <div id="loginPwHint" class="text-[11px] font-mono text-slate-500" data-en="Forgot your password? Ask an Admin to reset it.">ลืมรหัสผ่านให้ติดต่อ Admin เพื่อรีเซ็ตให้</div>
         </div>
     </div>
 

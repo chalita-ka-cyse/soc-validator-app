@@ -48,6 +48,13 @@ function setLang(lang) {
     if (dashPage && !dashPage.classList.contains('hidden') && typeof loadInternalDashboardData === 'function') loadInternalDashboardData();
     const histPage = document.getElementById('mainPage-history');
     if (histPage && !histPage.classList.contains('hidden') && typeof filterHistoryTable === 'function') filterHistoryTable();
+    const ipPage = document.getElementById('mainPage-ipcheck');
+    if (ipPage && !ipPage.classList.contains('hidden')) {
+        if (typeof ipUpdateCount === 'function') ipUpdateCount();
+        if (typeof ipRenderTable === 'function') ipRenderTable();
+    }
+    const adminModal = document.getElementById('adminModal');
+    if (adminModal && !adminModal.classList.contains('hidden') && typeof adminLoadUsers === 'function') adminLoadUsers();
     const caseModal = document.getElementById('caseDetailModal');
     if (caseModal && !caseModal.classList.contains('hidden') && !caseModal.querySelector('[id^="cdf_"]') && typeof renderCaseDetail === 'function') renderCaseDetail(false);
 }

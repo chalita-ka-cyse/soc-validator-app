@@ -3111,7 +3111,7 @@ def main():
         finally:
             _ss.SSO_SECRET_EXPIRES, _sso_m.enabled, _ss.ENV_PATH = _saved_ss
         check("หน้าเว็บ: ไอคอนสถานะระบบ 5 ตัว (db/intel/ai/ocr/secrets) ต่อกับ /system-status และไม่ใช่ข้อความคงที่ READY/ACTIVE",
-              all(f'id="status-{k}"' in html and f"{k}:" in ui_js for k in ("db", "intel", "ai", "ocr", "secrets"))
+              all(f'id="status-{k}"' in html and (f"{k}:" in ui_js or f"get {k}()" in ui_js) for k in ("db", "intel", "ai", "ocr", "secrets"))
               and "/system-status" in ui_js and "loadSystemStatus" in ui_js
               and "INTEL APIS: READY" not in html and "OCR ENGINE: ACTIVE" not in html)
         check("Tab IP Quick Check (html + ipcheck.js + switchMainTab รู้จักแท็บ ipcheck)",
@@ -3189,7 +3189,7 @@ def main():
         check("หน้าเว็บ SSO: ปุ่มเข้าสู่ระบบด้วย Microsoft (loginSsoBtn -> /auth/sso/start), แปลง ?sso_error เป็นข้อความไทยครบทุกรหัสของ SsoDenied, ซ่อนช่องรหัสผ่านตาม password_login, Admin ใส่อีเมล Microsoft ได้",
               all(f'id="{i}"' in html for i in ("loginSsoBox", "loginSsoBtn", "loginSsoDivider", "loginPwHint", "adminNewEmail", "userMenuChangePw"))
               and 'onclick="startSsoLogin()"' in html and "/auth/sso/start" in auth_js and "sso_error" in auth_js
-              and all(f"{k}:" in auth_js for k in ("no_account", "disabled", "mismatch", "external", "domain", "expired", "ms_error", "failed", "not_configured"))
+              and all((f"{k}:" in auth_js or f"get {k}()" in auth_js) for k in ("no_account", "disabled", "mismatch", "external", "domain", "expired", "ms_error", "failed", "not_configured"))
               and "password_login" in auth_js and "history.replaceState" in auth_js
               and all(p in admin_js for p in ("adminNewEmail", "function adminEditEmail", "escapeHtml(u.email)", "login_sso:", "login_sso_failed:", "email_set_cli:", "sso_bind:")))
         check("หน้าเว็บ 2FA: ถูกบังคับตั้ง 2FA แล้วปิดหน้าต่างไม่ได้ (ไม่มีปุ่มปิด/Cancel ใน twofaModal) และ Admin มีปุ่มรีเซ็ต 2FA ต่อบัญชี + ชื่อไทยของเหตุการณ์ใน Audit",
@@ -3437,7 +3437,7 @@ def main():
     check("Tab 1: ป้าย FP ที่ติดธงเป็นสีเหลือง 'รอตรวจสอบ' (ส่ง needs_review เข้า updateVerdictBadges)",
           "function updateVerdictBadges(verdict, needsReview)" in ui_src
           and "updateVerdictBadges(data.verdict, !!data.needs_review)" in ui_src
-          and 'innerText = "รอตรวจสอบ"' in ui_src)
+          and "innerText = T('รอตรวจสอบ'" in ui_src)
 
     # --- db_manager: ทุกฟังก์ชันที่เปิดการเชื่อมต่อ DB ต้องปิดใน finally (กันการเชื่อมต่อค้างเมื่อเกิด error) ---
     import ast

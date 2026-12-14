@@ -58,14 +58,14 @@ function ipExtractFromFile(name, text) {
         try {
             const found = [];
             ipCollectJsonIps(JSON.parse(text), found);
-            if (found.length) return { ips: found, how: 'คีย์ ipAddress' };
+            if (found.length) return { ips: found, how: T('คีย์ ipAddress', 'the ipAddress key') };
         } catch (e) { /* ไม่ใช่ JSON ที่อ่านได้ ใช้วิธีดึงจากข้อความ */ }
     } else if (lower.endsWith('.csv')) {
         const rows = ipParseCsv(text);
         const col = rows.length ? rows[0].findIndex(h => /^ip_?address$/i.test(h.trim())) : -1;
-        if (col >= 0) return { ips: rows.slice(1).map(r => (r[col] || '').trim()).filter(Boolean), how: 'คอลัมน์ ipAddress' };
+        if (col >= 0) return { ips: rows.slice(1).map(r => (r[col] || '').trim()).filter(Boolean), how: T('คอลัมน์ ipAddress', 'the ipAddress column') };
     }
-    return { ips: ipExtractFromPlainText(text), how: 'ค้นหารูปแบบ IP ในไฟล์' };
+    return { ips: ipExtractFromPlainText(text), how: T('ค้นหารูปแบบ IP ในไฟล์', 'IP pattern search in the file') };
 }
 
 // อ่านไฟล์ที่ผู้ใช้เลือก (txt/csv/json) แล้วดึงรายการ IP ใส่ช่อง
@@ -73,17 +73,17 @@ function ipHandleFile(event) {
     const file = event.target.files && event.target.files[0];
     const msg = document.getElementById('ipFileMsg');
     if (!file) return;
-    if (file.size > 20 * 1024 * 1024) { msg.textContent = 'ไฟล์ใหญ่เกิน 20 MB'; return; }
+    if (file.size > 20 * 1024 * 1024) { msg.textContent = T('ไฟล์ใหญ่เกิน 20 MB', 'File is larger than 20 MB'); return; }
     const reader = new FileReader();
     reader.onload = () => {
         const { ips, how } = ipExtractFromFile(file.name, String(reader.result));
         const unique = [...new Set(ips)];
         const box = document.getElementById('ipInput');
         box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + unique.join('\n');
-        msg.textContent = `จากไฟล์ ${file.name}: พบ ${unique.length} IP (ไม่ซ้ำ) โดยใช้ ${how}`;
+        msg.textContent = T(`จากไฟล์ ${file.name}: พบ ${unique.length} IP (ไม่ซ้ำ) โดยใช้ ${how}`, `From ${file.name}: found ${unique.length} unique IPs using ${how}`);
         ipUpdateCount();
     };
-    reader.onerror = () => { msg.textContent = 'อ่านไฟล์ไม่สำเร็จ'; };
+    reader.onerror = () => { msg.textContent = T('อ่านไฟล์ไม่สำเร็จ', 'Could not read the file'); };
     reader.readAsText(file);
     event.target.value = '';   // เลือกไฟล์เดิมซ้ำได้
 }
@@ -100,20 +100,20 @@ function ipTextToList() {
 // อัปเดตตัวนับจำนวน IP ในช่องกรอก
 function ipUpdateCount() {
     const el = document.getElementById('ipCountHint');
-    if (el) el.textContent = `จะตรวจ ${ipTextToList().length} IP (ไม่ซ้ำ)`;
+    if (el) el.textContent = T(`จะตรวจ ${ipTextToList().length} IP (ไม่ซ้ำ)`, `Will check ${ipTextToList().length} unique IPs`);
 }
 
 // ---------- เรียกตรวจ ----------
 async function ipRun() {
     const msg = document.getElementById('ipCheckMsg');
     const list = ipTextToList();
-    if (!list.length) { msg.className = 'text-xs font-mono text-amber-300'; msg.textContent = 'กรุณาวาง IP หรือเลือกไฟล์ก่อน'; return; }
-    if (list.length > IP_CONFIRM_OVER && !confirm(`จะตรวจ ${list.length} IP (AbuseIPDB แบบฟรีตรวจได้ 1,000 ครั้ง/วัน) ยืนยัน?`)) return;
+    if (!list.length) { msg.className = 'text-xs font-mono text-amber-300'; msg.textContent = T('กรุณาวาง IP หรือเลือกไฟล์ก่อน', 'Paste IPs or choose a file first'); return; }
+    if (list.length > IP_CONFIRM_OVER && !confirm(T(`จะตรวจ ${list.length} IP (AbuseIPDB แบบฟรีตรวจได้ 1,000 ครั้ง/วัน) ยืนยัน?`, `Check ${list.length} IPs? (free AbuseIPDB allows 1,000 checks/day)`))) return;
 
     const btn = document.getElementById('ipCheckBtn');
     btn.disabled = true;
     msg.className = 'text-xs font-mono text-slate-400';
-    msg.textContent = `กำลังตรวจ ${list.length} IP ...`;
+    msg.textContent = T(`กำลังตรวจ ${list.length} IP ...`, `Checking ${list.length} IPs ...`);
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/ip-check`, {
             method: 'POST',
@@ -128,7 +128,7 @@ async function ipRun() {
         ipRenderResults();
     } catch (e) {
         msg.className = 'text-xs font-mono text-red-400';
-        msg.textContent = `ตรวจไม่สำเร็จ: ${e.message}`;
+        msg.textContent = `${T('ตรวจไม่สำเร็จ', 'Check failed')}: ${e.message}`;
     } finally {
         btn.disabled = false;
     }
@@ -169,17 +169,17 @@ function ipRenderResults() {
     const chip = (n, label, cls) => `<div class="cyber-panel rounded-lg px-3 py-2 border border-slate-700"><span class="text-xl font-bold ${cls}">${n}</span> <span class="text-xs text-slate-300">${label}</span></div>`;
 
     document.getElementById('ipSummary').innerHTML =
-        chip(ipResults.length, 'IP ทั้งหมด', 'text-sky-300')
+        chip(ipResults.length, T('IP ทั้งหมด', 'All IPs'), 'text-sky-300')
         + chip(high, 'Score ≥ 75', 'text-red-400')
         + chip(mid, 'Score 25–74', 'text-amber-400')
         + chip(low, 'Score < 25', 'text-emerald-400')
-        + chip(priv, 'IP ภายใน (ข้าม)', 'text-slate-300')
-        + chip(bad, 'ตรวจไม่สำเร็จ', bad ? 'text-red-400' : 'text-slate-300');
+        + chip(priv, T('IP ภายใน (ข้าม)', 'Internal IPs (skipped)'), 'text-slate-300')
+        + chip(bad, T('ตรวจไม่สำเร็จ', 'Failed'), bad ? 'text-red-400' : 'text-slate-300');
 
     const notes = [];
-    if (ipMeta && ipMeta.remaining_quota !== null && ipMeta.remaining_quota !== undefined) notes.push(`โควตา AbuseIPDB ที่เหลือวันนี้: ${ipMeta.remaining_quota} ครั้ง`);
-    if (ipMeta && ipMeta.invalid && ipMeta.invalid.length) notes.push(`ข้อความที่ไม่ใช่ IP (ไม่ได้ตรวจ ${ipMeta.invalid.length}): ${ipMeta.invalid.slice(0, 5).join(', ')}${ipMeta.invalid.length > 5 ? ' ...' : ''}`);
-    if (ipMeta && ipMeta.rate_limited) notes.push('โควตา/ความถี่ของ AbuseIPDB ถูกจำกัด IP ที่เหลือไม่ได้ตรวจ ลองใหม่ภายหลัง');
+    if (ipMeta && ipMeta.remaining_quota !== null && ipMeta.remaining_quota !== undefined) notes.push(T(`โควตา AbuseIPDB ที่เหลือวันนี้: ${ipMeta.remaining_quota} ครั้ง`, `AbuseIPDB quota left today: ${ipMeta.remaining_quota}`));
+    if (ipMeta && ipMeta.invalid && ipMeta.invalid.length) notes.push(`${T('ข้อความที่ไม่ใช่ IP (ไม่ได้ตรวจ', 'Not IPs (not checked,')} ${ipMeta.invalid.length}): ${ipMeta.invalid.slice(0, 5).join(', ')}${ipMeta.invalid.length > 5 ? ' ...' : ''}`);
+    if (ipMeta && ipMeta.rate_limited) notes.push(T('โควตา/ความถี่ของ AbuseIPDB ถูกจำกัด IP ที่เหลือไม่ได้ตรวจ ลองใหม่ภายหลัง', 'AbuseIPDB quota/rate limit reached; remaining IPs were not checked. Try again later.'));
     document.getElementById('ipNotes').innerHTML = notes.map(n => `<div>${escapeHtml(n)}</div>`).join('');
 
     ipRenderTable();
@@ -189,9 +189,9 @@ function ipRenderResults() {
 function ipRenderTable() {
     const rows = ipVisibleRows();
     const body = document.getElementById('ipTableBody');
-    document.getElementById('ipShownCount').textContent = `แสดง ${rows.length} จาก ${ipResults.length} IP`;
+    document.getElementById('ipShownCount').textContent = T(`แสดง ${rows.length} จาก ${ipResults.length} IP`, `Showing ${rows.length} of ${ipResults.length} IPs`);
     if (!rows.length) {
-        body.innerHTML = '<tr><td colspan="9" class="p-4 text-center text-slate-500">ไม่มีรายการตามเงื่อนไข</td></tr>';
+        body.innerHTML = `<tr><td colspan="9" class="p-4 text-center text-slate-500">${T('ไม่มีรายการตามเงื่อนไข', 'No matching rows')}</td></tr>`;
         return;
     }
     body.innerHTML = rows.map(r => {
@@ -250,9 +250,9 @@ async function ipCopyList() {
     try {
         await navigator.clipboard.writeText(text);
         msg.className = 'text-xs font-mono text-emerald-400';
-        msg.textContent = `คัดลอก ${text.split('\n').length} IP แล้ว`;
+        msg.textContent = T(`คัดลอก ${text.split('\n').length} IP แล้ว`, `Copied ${text.split('\n').length} IPs`);
     } catch (e) {
         msg.className = 'text-xs font-mono text-amber-300';
-        msg.textContent = 'คัดลอกอัตโนมัติไม่ได้ (เบราว์เซอร์ไม่อนุญาต) ใช้ปุ่มส่งออก CSV แทน';
+        msg.textContent = T('คัดลอกอัตโนมัติไม่ได้ (เบราว์เซอร์ไม่อนุญาต) ใช้ปุ่มส่งออก CSV แทน', 'Automatic copy is blocked by the browser; use Export CSV instead');
     }
 }

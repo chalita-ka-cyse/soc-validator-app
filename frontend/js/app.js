@@ -13,7 +13,7 @@ async function processValidation() {
     const hasText = rawLog && rawLog.length > 0;
 
     if (!hasFile && !hasText) {
-        alert('กรุณากรอก Raw Log หรืออัปโหลดไฟล์ก่อนทำการวิเคราะห์ครับ');
+        alert(T('กรุณากรอก Raw Log หรืออัปโหลดไฟล์ก่อนทำการวิเคราะห์ครับ', 'Please paste a Raw Log or upload a file before analyzing.'));
         return;
     }
 
@@ -78,7 +78,7 @@ async function processValidation() {
                 const errorData = await response.json();
                 errMsg = typeof errorData.detail === 'string' ? errorData.detail : '';
             } catch (_) { /* ตัวตอบไม่ใช่ JSON */ }
-            throw new Error(errMsg || `เซิร์ฟเวอร์ตอบผิดพลาด (HTTP ${response.status}) ดูรายละเอียดในหน้าต่างเทอร์มินัลที่รัน python main.py`);
+            throw new Error(errMsg || `${T('เซิร์ฟเวอร์ตอบผิดพลาด', 'Server error')} (HTTP ${response.status}) ${T('ดูรายละเอียดในหน้าต่างเทอร์มินัลที่รัน python main.py', 'see details in the server log')}`);
         }
 
         const data = await response.json();
@@ -100,7 +100,7 @@ function askPdfPassword(fileName, wrong) {
     const input = document.getElementById('pdfPwInput');
     if (!modal || !input) return Promise.resolve(null);
     document.getElementById('pdfPwFile').textContent = fileName || '';
-    document.getElementById('pdfPwError').textContent = wrong ? 'รหัสผ่านไม่ถูกต้อง ลองใหม่อีกครั้ง' : '';
+    document.getElementById('pdfPwError').textContent = wrong ? T('รหัสผ่านไม่ถูกต้อง ลองใหม่อีกครั้ง', 'Wrong password, try again') : '';
     input.value = '';
     modal.classList.remove('hidden');
     setTimeout(() => input.focus(), 0);

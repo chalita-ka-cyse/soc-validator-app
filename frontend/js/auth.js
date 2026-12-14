@@ -9,15 +9,15 @@ window.AUTH_OPTIONS = null;   // จาก /auth/status: { has_users, sso_enable
 
 // ข้อความเมื่อล็อกอินด้วย Microsoft ไม่ผ่าน (เซิร์ฟเวอร์ส่งกลับมาเป็น ?sso_error=รหัส ตรงกับ SsoDenied ใน auth.py)
 const SSO_ERROR_TH = {
-    no_account: 'บัญชี Microsoft นี้ยังไม่มีสิทธิ์เข้าระบบ ให้ Admin เพิ่มอีเมลของคุณในหน้าจัดการบัญชีก่อน',
-    disabled: 'บัญชีนี้ถูกปิดการใช้งาน กรุณาติดต่อ Admin',
-    mismatch: 'อีเมลนี้ผูกกับบัญชี Microsoft อื่นอยู่แล้ว กรุณาติดต่อ Admin',
-    external: 'บัญชี Microsoft นี้เป็นบัญชีผู้เยี่ยมชม (guest) หรือขององค์กรภายนอก ใช้ผูกบัญชีในระบบนี้ไม่ได้ กรุณาใช้บัญชีของบริษัท',
-    domain: 'อีเมลของบัญชี Microsoft นี้ไม่ใช่โดเมนที่ระบบอนุญาต กรุณาใช้บัญชีของบริษัท หรือติดต่อ Admin',
-    expired: 'การเข้าสู่ระบบหมดเวลาหรือไม่สมบูรณ์ กรุณากดปุ่ม "เข้าสู่ระบบด้วย Microsoft" อีกครั้ง',
-    ms_error: 'Microsoft ไม่อนุญาตให้เข้าสู่ระบบ (อาจกดยกเลิก หรือบัญชียังไม่ถูกเพิ่มในแอปบน Azure) กรุณาติดต่อ Admin',
-    failed: 'ตรวจสอบผลการเข้าสู่ระบบจาก Microsoft ไม่สำเร็จ ลองใหม่อีกครั้ง ถ้ายังไม่ได้ให้ติดต่อ Admin',
-    not_configured: 'ยังไม่ได้ตั้งค่าการเข้าสู่ระบบด้วย Microsoft'
+    get no_account() { return T('บัญชี Microsoft นี้ยังไม่มีสิทธิ์เข้าระบบ ให้ Admin เพิ่มอีเมลของคุณในหน้าจัดการบัญชีก่อน', 'This Microsoft account has no access yet. Ask an Admin to add your email on the account management page first.'); },
+    get disabled() { return T('บัญชีนี้ถูกปิดการใช้งาน กรุณาติดต่อ Admin', 'This account is disabled. Please contact an Admin.'); },
+    get mismatch() { return T('อีเมลนี้ผูกกับบัญชี Microsoft อื่นอยู่แล้ว กรุณาติดต่อ Admin', 'This email is already linked to another Microsoft account. Please contact an Admin.'); },
+    get external() { return T('บัญชี Microsoft นี้เป็นบัญชีผู้เยี่ยมชม (guest) หรือขององค์กรภายนอก ใช้ผูกบัญชีในระบบนี้ไม่ได้ กรุณาใช้บัญชีของบริษัท', 'This Microsoft account is a guest or external organization account and cannot be linked. Please use your company account.'); },
+    get domain() { return T('อีเมลของบัญชี Microsoft นี้ไม่ใช่โดเมนที่ระบบอนุญาต กรุณาใช้บัญชีของบริษัท หรือติดต่อ Admin', 'The email domain of this Microsoft account is not allowed. Please use your company account or contact an Admin.'); },
+    get expired() { return T('การเข้าสู่ระบบหมดเวลาหรือไม่สมบูรณ์ กรุณากดปุ่ม "เข้าสู่ระบบด้วย Microsoft" อีกครั้ง', 'Sign-in timed out or was incomplete. Please click "Sign in with Microsoft" again.'); },
+    get ms_error() { return T('Microsoft ไม่อนุญาตให้เข้าสู่ระบบ (อาจกดยกเลิก หรือบัญชียังไม่ถูกเพิ่มในแอปบน Azure) กรุณาติดต่อ Admin', 'Microsoft did not allow the sign-in (it may have been cancelled, or the account is not assigned to the app in Azure). Please contact an Admin.'); },
+    get failed() { return T('ตรวจสอบผลการเข้าสู่ระบบจาก Microsoft ไม่สำเร็จ ลองใหม่อีกครั้ง ถ้ายังไม่ได้ให้ติดต่อ Admin', 'Could not verify the Microsoft sign-in. Try again; if it still fails, contact an Admin.'); },
+    get not_configured() { return T('ยังไม่ได้ตั้งค่าการเข้าสู่ระบบด้วย Microsoft', 'Microsoft sign-in is not configured.'); }
 };
 
 // ครอบ fetch: ถ้า API ตอบ 401 (ยังไม่ล็อกอิน / session หมดอายุ) ให้เด้งหน้าล็อกอินทับ โดยไม่ล้างสิ่งที่ผู้ใช้กำลังพิมพ์อยู่
@@ -31,7 +31,7 @@ const SSO_ERROR_TH = {
             const isAuthProbe = url.startsWith(api + '/auth/');
             if (res.status === 401 && url.startsWith(api) && !isAuthProbe) {
                 // ข้อความขึ้นเฉพาะเมื่อเคยล็อกอินอยู่แล้ว session หมดอายุ (เปิดหน้าเว็บครั้งแรก ส่วนอื่นของหน้าก็ได้ 401 เป็นปกติ ไม่ต้องเตือน)
-                showLoginOverlay(window.AUTH_USER ? 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง' : '');
+                showLoginOverlay(window.AUTH_USER ? T('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', 'Session expired. Please sign in again.') : '');
             }
         } catch (e) { /* ไม่ให้การตรวจนี้ทำให้คำขอเดิมพัง */ }
         return res;
@@ -133,7 +133,7 @@ async function submitLogin() {
     const err = document.getElementById('loginError');
     const btn = document.getElementById('loginBtn');
     if (!username || !password) {
-        if (err) err.textContent = 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน';
+        if (err) err.textContent = T('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน', 'Please enter your username and password.');
         return;
     }
     if (btn) btn.disabled = true;
@@ -178,7 +178,7 @@ async function submitLogin2fa() {
     const err = document.getElementById('loginError');
     const btn = document.getElementById('loginBtn2');
     if (!window.mfaToken) { backToLoginStep1(); return; }
-    if (!code) { if (err) err.textContent = 'กรุณากรอกรหัส 6 หลักจากแอป Authenticator (หรือรหัสสำรอง)'; return; }
+    if (!code) { if (err) err.textContent = T('กรุณากรอกรหัส 6 หลักจากแอป Authenticator (หรือรหัสสำรอง)', 'Please enter the 6-digit code from your Authenticator app (or a backup code).'); return; }
     if (btn) btn.disabled = true;
     if (err) err.textContent = '';
     try {
@@ -242,7 +242,7 @@ async function initAuth() {
         }
     } catch (e) { /* เซิร์ฟเวอร์ไม่ตอบ: แสดงหน้าล็อกอินพร้อมข้อความ */ }
     const hasUsers = !window.AUTH_OPTIONS || window.AUTH_OPTIONS.has_users !== false;
-    showLoginOverlay(ssoError || (hasUsers ? '' : 'ยังไม่มีบัญชีผู้ใช้ในระบบ ให้รัน python create_admin.py บนเครื่องที่รันแอปเพื่อสร้าง Admin คนแรก'));
+    showLoginOverlay(ssoError || (hasUsers ? '' : T('ยังไม่มีบัญชีผู้ใช้ในระบบ ให้รัน python create_admin.py บนเครื่องที่รันแอปเพื่อสร้าง Admin คนแรก', 'No user accounts yet. Run python create_admin.py on the app server to create the first Admin.')));
 }
 
 // ---------- เมนูผู้ใช้ (มุมขวาบน) ----------
@@ -304,8 +304,8 @@ async function submitChangePassword() {
     const err = document.getElementById('cpError');
     const btn = document.getElementById('cpSubmitBtn');
     if (err) err.textContent = '';
-    if (!current || !next) { if (err) err.textContent = 'กรุณากรอกรหัสผ่านเดิมและรหัสผ่านใหม่'; return; }
-    if (next !== again) { if (err) err.textContent = 'รหัสผ่านใหม่สองช่องไม่ตรงกัน'; return; }
+    if (!current || !next) { if (err) err.textContent = T('กรุณากรอกรหัสผ่านเดิมและรหัสผ่านใหม่', 'Please enter your current and new password.'); return; }
+    if (next !== again) { if (err) err.textContent = T('รหัสผ่านใหม่สองช่องไม่ตรงกัน', 'The two new passwords do not match.'); return; }
     if (btn) btn.disabled = true;
     try {
         const res = await fetch(authUrl('/auth/change-password'), {
@@ -319,7 +319,7 @@ async function submitChangePassword() {
         window.cpForced = false;
         document.getElementById('changePwModal')?.classList.add('hidden');
         if (wasForced) location.reload();          // เปลี่ยนเสร็จ โหลดหน้าใหม่เพื่อดึงข้อมูลตามปกติ
-        else alert('เปลี่ยนรหัสผ่านเรียบร้อย (อุปกรณ์/เบราว์เซอร์อื่นที่ล็อกอินบัญชีนี้ไว้ถูกออกจากระบบแล้ว)');
+        else alert(T('เปลี่ยนรหัสผ่านเรียบร้อย (อุปกรณ์/เบราว์เซอร์อื่นที่ล็อกอินบัญชีนี้ไว้ถูกออกจากระบบแล้ว)', 'Password changed (other devices/browsers signed in to this account have been signed out).'));
     } catch (e) {
         if (err) err.textContent = e.message;
     } finally {
@@ -347,7 +347,7 @@ async function openTwofaSetup() {
     if (code) code.value = '';
     twofaSetErr('');
     const secretEl = document.getElementById('tfSecret');
-    if (secretEl) secretEl.textContent = 'กำลังสร้างรหัส...';
+    if (secretEl) secretEl.textContent = T('กำลังสร้างรหัส...', 'Generating key...');
     try {
         const res = await fetch(authUrl('/auth/2fa/setup'), { method: 'POST' });
         const data = await res.json().catch(() => ({}));
@@ -371,7 +371,7 @@ async function submitTwofaConfirm() {
     const code = document.getElementById('tfCode')?.value.trim() || '';
     const btn = document.getElementById('tfConfirmBtn');
     twofaSetErr('');
-    if (!/^\d{6}$/.test(code)) { twofaSetErr('กรุณากรอกรหัส 6 หลักที่แอปแสดงอยู่'); return; }
+    if (!/^\d{6}$/.test(code)) { twofaSetErr(T('กรุณากรอกรหัส 6 หลักที่แอปแสดงอยู่', 'Please enter the 6-digit code shown in the app.')); return; }
     if (btn) btn.disabled = true;
     try {
         const res = await fetch(authUrl('/auth/2fa/confirm'), {
@@ -399,10 +399,10 @@ async function twofaCopyCodes() {
         await navigator.clipboard.writeText(twofaCodes.join('\n'));
         twofaSetErr('');
         const msg = document.getElementById('tfCopyMsg');
-        if (msg) msg.textContent = 'คัดลอกแล้ว';
+        if (msg) msg.textContent = T('คัดลอกแล้ว', 'Copied');
     } catch (e) {
         const msg = document.getElementById('tfCopyMsg');
-        if (msg) msg.textContent = 'คัดลอกไม่ได้ ให้คลิกที่รหัสแล้วคัดลอกเอง';
+        if (msg) msg.textContent = T('คัดลอกไม่ได้ ให้คลิกที่รหัสแล้วคัดลอกเอง', 'Could not copy. Click the codes and copy them manually.');
     }
 }
 
