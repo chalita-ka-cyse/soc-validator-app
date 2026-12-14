@@ -110,27 +110,37 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     const changePct = prevTotal > 0 ? (total - prevTotal) / prevTotal * 100 : null;
     const hasTrend = prevRange && prevTotal >= R.spikeMinPrev && changePct !== null;
 
-    // ============ Summary ============
-    const period = (start || end) ? `ในช่วงเวลาที่เลือก (${start || 'เริ่มต้น'} ถึง ${end || 'ปัจจุบัน'}) ` : 'ในช่วงที่ผ่านมา ';
+    // ============ Summary ============ (ภาษาตามปุ่ม TH/EN; ป้ายหน้าบรรทัดต้องตรง DASH_SUMMARY_LABEL_RE ใน dashnotes.js)
+    const pStart = start || T('เริ่มต้น', 'start'), pEnd = end || T('ปัจจุบัน', 'today');
+    const period = (start || end) ? T(`ในช่วงเวลาที่เลือก (${pStart} ถึง ${pEnd}) `, `In the selected period (${pStart} to ${pEnd}), `) : T('ในช่วงที่ผ่านมา ', 'Over the period, ');
     const lines = [];
+    const nTotal = fmtNum(total), nTp = fmtNum(tp), nFp = fmtNum(fp), pTp = insPct(tp, total), pFp = insPct(fp, total);
 
-    let l1 = `ภาพรวม: ${period}ระบบวิเคราะห์ Log ทั้งหมด ${fmtNum(total)} Ticket เป็นภัยคุกคามจริง (True Positive) ${fmtNum(tp)} Ticket (${insPct(tp, total)}%) และสัญญาณรบกวน (False Positive) ${fmtNum(fp)} Ticket (${insPct(fp, total)}%)`;
+    let l1 = T(`ภาพรวม: ${period}ระบบวิเคราะห์ Log ทั้งหมด ${nTotal} Ticket เป็นภัยคุกคามจริง (True Positive) ${nTp} Ticket (${pTp}%) และสัญญาณรบกวน (False Positive) ${nFp} Ticket (${pFp}%)`,
+        `Overview: ${period}the system analyzed ${nTotal} Tickets: ${nTp} real threats (True Positive, ${pTp}%) and ${nFp} noise (False Positive, ${pFp}%).`);
     if (prevRange && prevTotal > 0) {
-        const tpPrev = prevItems.filter(insIsTP).length;
-        const sign = changePct >= 0 ? 'เพิ่มขึ้น' : 'ลดลง';
-        l1 += ` เทียบกับช่วงก่อนหน้า (${prevRange.start} ถึง ${prevRange.end}, ${fmtNum(prevTotal)} Ticket) ปริมาณ${sign} ${fmtNum(Math.abs(changePct).toFixed(0))}% และ True Positive จาก ${fmtNum(tpPrev)} เป็น ${fmtNum(tp)} Ticket`;
+        const tpPrev = fmtNum(prevItems.filter(insIsTP).length);
+        const up = changePct >= 0;
+        const chg = fmtNum(Math.abs(changePct).toFixed(0)), nPrev = fmtNum(prevTotal), ps = prevRange.start, pe = prevRange.end;
+        l1 += T(` เทียบกับช่วงก่อนหน้า (${ps} ถึง ${pe}, ${nPrev} Ticket) ปริมาณ${up ? 'เพิ่มขึ้น' : 'ลดลง'} ${chg}% และ True Positive จาก ${tpPrev} เป็น ${nTp} Ticket`,
+            ` Compared with the previous period (${ps} to ${pe}, ${nPrev} Tickets), volume ${up ? 'rose' : 'fell'} ${chg}% and True Positives went from ${tpPrev} to ${nTp}.`);
     }
     lines.push(l1 + ' ');
 
     // ความเสี่ยง: เคสเร่งด่วนขึ้นก่อนเสมอ
     if (openHigh.length > 0) {
-        lines.unshift(`⚠️ เร่งด่วน: มี Ticket Critical/High ที่ยืนยันแล้วและยังไม่ปิด ${fmtNum(openHigh.length)} Ticket (Critical ${fmtNum(sevCnt(openHigh, 'critical'))}, High ${fmtNum(sevCnt(openHigh, 'high'))}) ต้องรายงาน Technology C-Cell ภายใน 1 ชม. และปิดให้ทันตาม SLA (Critical 4 ชม. / High 8 ชม.)`);
+        const nOpen = fmtNum(openHigh.length), nC = fmtNum(sevCnt(openHigh, 'critical')), nH = fmtNum(sevCnt(openHigh, 'high'));
+        lines.unshift(T(`⚠️ เร่งด่วน: มี Ticket Critical/High ที่ยืนยันแล้วและยังไม่ปิด ${nOpen} Ticket (Critical ${nC}, High ${nH}) ต้องรายงาน Technology C-Cell ภายใน 1 ชม. และปิดให้ทันตาม SLA (Critical 4 ชม. / High 8 ชม.)`,
+            `⚠️ Urgent: ${nOpen} confirmed Critical/High Tickets are still open (Critical ${nC}, High ${nH}). Report to Technology C-Cell within 1 hour and close within SLA (Critical 4 h / High 8 h).`));
     } else if (highRisk > 0) {
-        lines.push(`ความเสี่ยง: มี Ticket Critical/High ที่ยืนยันแล้ว ${fmtNum(highRisk)} Ticket และดำเนินการปิดครบแล้ว`);
+        lines.push(T(`ความเสี่ยง: มี Ticket Critical/High ที่ยืนยันแล้ว ${fmtNum(highRisk)} Ticket และดำเนินการปิดครบแล้ว`,
+            `Risk: ${fmtNum(highRisk)} confirmed Critical/High Tickets, all closed.`));
     } else if (tp > 0) {
-        lines.push(`ความเสี่ยง: ไม่พบ Ticket ระดับ High/Critical ที่ยืนยันแล้ว ภัยจริง ${fmtNum(tp)} Ticket อยู่ในระดับที่ระบบเสนอ (Medium ${fmtNum(mediumTp)} Ticket) ระดับ High/Critical ต้องให้ Analyst ยืนยันผลกระทบต่อบริการก่อน`);
+        lines.push(T(`ความเสี่ยง: ไม่พบ Ticket ระดับ High/Critical ที่ยืนยันแล้ว ภัยจริง ${nTp} Ticket อยู่ในระดับที่ระบบเสนอ (Medium ${fmtNum(mediumTp)} Ticket) ระดับ High/Critical ต้องให้ Analyst ยืนยันผลกระทบต่อบริการก่อน`,
+            `Risk: no confirmed High/Critical Tickets. The ${nTp} real threats are at the system-proposed level (Medium ${fmtNum(mediumTp)}); High/Critical requires an Analyst to confirm service impact.`));
     } else {
-        lines.push('ความเสี่ยง: ไม่พบภัยคุกคามจริงในช่วงนี้ ผลวิเคราะห์ส่วนใหญ่เป็นสัญญาณรบกวนที่ระบบคัดกรองออกได้');
+        lines.push(T('ความเสี่ยง: ไม่พบภัยคุกคามจริงในช่วงนี้ ผลวิเคราะห์ส่วนใหญ่เป็นสัญญาณรบกวนที่ระบบคัดกรองออกได้',
+            'Risk: no real threats in this period; most results were noise filtered out by the system.'));
     }
 
     // สิ่งที่ต้องจับตา (จากเคสที่เป็นภัยจริงเท่านั้น)
@@ -138,37 +148,48 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
         const topTactic = insCountBy(tpItems, x => x.mitre_tactic)[0];
         const topPolicy = insCountBy(tpItems, x => x.policy_name)[0];
         const watch = [];
-        if (topTactic) watch.push(`tactic ที่พบบ่อยที่สุดในภัยจริงคือ ${topTactic[0]} (${fmtNum(topTactic[1])} Ticket)`);
-        if (topPolicy) watch.push(`เหตุการณ์หลักคือ "${topPolicy[0]}" (${fmtNum(topPolicy[1])} Ticket)`);
-        if (watch.length) lines.push('สิ่งที่ควรจับตา: ' + watch.join(' และ ') + ' ');
+        if (topTactic) watch.push(T(`tactic ที่พบบ่อยที่สุดในภัยจริงคือ ${topTactic[0]} (${fmtNum(topTactic[1])} Ticket)`, `the most common tactic among real threats is ${topTactic[0]} (${fmtNum(topTactic[1])} Tickets)`));
+        if (topPolicy) watch.push(T(`เหตุการณ์หลักคือ "${topPolicy[0]}" (${fmtNum(topPolicy[1])} Ticket)`, `the main event is "${topPolicy[0]}" (${fmtNum(topPolicy[1])} Tickets)`));
+        if (watch.length) lines.push(T('สิ่งที่ควรจับตา: ', 'Watch: ') + watch.join(T(' และ ', ' and ')) + ' ');
         // สถานะงาน
+        const nOpenTp = fmtNum(openTp.length), nPend = fmtNum(pendingTp), nProg = fmtNum(inProgTp), nNoTeam = fmtNum(noTeamTp);
         lines.push(openTp.length > 0
-            ? `สถานะงาน: Ticket ภัยจริงที่ยังไม่ปิด ${fmtNum(openTp.length)} จาก ${fmtNum(tp)} Ticket (รอดำเนินการ ${fmtNum(pendingTp)}, กำลังดำเนินการ ${fmtNum(inProgTp)}, ยังไม่ระบุทีม ${fmtNum(noTeamTp)})`
-            : `สถานะงาน: Ticket ภัยจริงทั้ง ${fmtNum(tp)} Ticket ปิดครบแล้ว`);
+            ? T(`สถานะงาน: Ticket ภัยจริงที่ยังไม่ปิด ${nOpenTp} จาก ${nTp} Ticket (รอดำเนินการ ${nPend}, กำลังดำเนินการ ${nProg}, ยังไม่ระบุทีม ${nNoTeam})`,
+                `Work Status: ${nOpenTp} of ${nTp} real-threat Tickets are still open (Pending ${nPend}, In Progress ${nProg}, no team ${nNoTeam}).`)
+            : T(`สถานะงาน: Ticket ภัยจริงทั้ง ${nTp} Ticket ปิดครบแล้ว`, `Work Status: all ${nTp} real-threat Tickets are closed.`));
     }
 
     // คุณภาพข้อมูล: บอกตรงๆ ว่าตัวเลขเชื่อถือได้แค่ไหน
+    const reviewText = () => T(`${fmtNum(reviewCnt)} Ticket (${insPct(reviewCnt, total)}%) ติดธงรอตรวจสอบ`, `${fmtNum(reviewCnt)} Tickets (${insPct(reviewCnt, total)}%) flagged for review`);
+    const badHostText = () => T(`${fmtNum(badHostCnt)} Ticket (${insPct(badHostCnt, total)}%) ไม่พบชื่อเครื่อง`, `${fmtNum(badHostCnt)} Tickets (${insPct(badHostCnt, total)}%) have no hostname`);
     if (reviewCnt > 0 || badHostCnt > 0) {
         const dq = [];
-        if (reviewCnt > 0) dq.push(`${fmtNum(reviewCnt)} Ticket (${insPct(reviewCnt, total)}%) ติดธงรอตรวจสอบ`);
-        if (badHostCnt > 0) dq.push(`${fmtNum(badHostCnt)} Ticket (${insPct(badHostCnt, total)}%) ไม่พบชื่อเครื่อง`);
-        lines.push(`ข้อควรระวังข้อมูล: ${dq.join(' และ ')} ตัวเลขรายเครื่อง/รายบัญชีอาจคลาดเคลื่อนจนกว่าจะตรวจสอบหรือนำเข้าข้อมูลใหม่`);
+        if (reviewCnt > 0) dq.push(reviewText());
+        if (badHostCnt > 0) dq.push(badHostText());
+        const dqText = dq.join(T(' และ ', ' and '));
+        lines.push(T(`ข้อควรระวังข้อมูล: ${dqText} ตัวเลขรายเครื่อง/รายบัญชีอาจคลาดเคลื่อนจนกว่าจะตรวจสอบหรือนำเข้าข้อมูลใหม่`,
+            `Data Caveat: ${dqText}. Per-host/per-account figures may be off until reviewed or re-imported.`));
     }
     const summary = lines.join('\n').trim();
 
     // ============ การ์ดข้อเสนอแนะ (เฉพาะที่เข้าเงื่อนไข เรียงตามความสำคัญ) ============
+    // ส่วนข้อเสนอขึ้นต้น "ข้อเสนอ:" / "Recommendation:" (dashSplitProposal ใน dashnotes.js แยกตรงคำนี้)
+    const REC = T(' ข้อเสนอ: ', ' Recommendation: ');
     const cards = [];   // {priority, title, color, html, text}
     const add = (priority, title, color, seg) => cards.push({ priority, title, color, html: seg.html, text: seg.text });
 
     // 1) งานค้าง / การยกระดับ
     if (openTp.length > 0) {
         const urgent = openHigh.length > 0;
-        const evBack = [`ภัยจริงที่ยังไม่ปิด `, { b: `${fmtNum(openTp.length)} Ticket` },
-            ` (รอดำเนินการ ${fmtNum(pendingTp)}, กำลังดำเนินการ ${fmtNum(inProgTp)}, ยังไม่ระบุทีม ${fmtNum(noTeamTp)})`];
-        if (urgent) evBack.push(` โดยเป็น Critical/High ${fmtNum(openHigh.length)} Ticket`);
+        const nPend = fmtNum(pendingTp), nProg = fmtNum(inProgTp), nNoTeam = fmtNum(noTeamTp);
+        const evBack = [T('ภัยจริงที่ยังไม่ปิด ', 'Open real threats: '), { b: T(`${fmtNum(openTp.length)} Ticket`, `${fmtNum(openTp.length)} Tickets`) },
+            T(` (รอดำเนินการ ${nPend}, กำลังดำเนินการ ${nProg}, ยังไม่ระบุทีม ${nNoTeam})`, ` (Pending ${nPend}, In Progress ${nProg}, no team ${nNoTeam})`)];
+        if (urgent) evBack.push(T(` โดยเป็น Critical/High ${fmtNum(openHigh.length)} Ticket`, `, of which ${fmtNum(openHigh.length)} are Critical/High.`));
         evBack.push(urgent
-            ? ' ควรรายงาน Technology C-Cell ภายใน 1 ชม. มอบหมายทีม Security/Infra ทันที และติดตามให้ปิดตาม SLA (Critical 4 ชม. / High 8 ชม.)'
-            : ' ควรมอบหมายทีมรับผิดชอบ (Security/Infra) ให้ครบ และติดตามให้ปิดตาม SLA ของระดับ Ticket (Medium 24 ชม. / Low 48 ชม.)');
+            ? T(' ควรรายงาน Technology C-Cell ภายใน 1 ชม. มอบหมายทีม Security/Infra ทันที และติดตามให้ปิดตาม SLA (Critical 4 ชม. / High 8 ชม.)',
+                ' Report to Technology C-Cell within 1 hour, assign Security/Infra immediately, and track closure within SLA (Critical 4 h / High 8 h).')
+            : T(' ควรมอบหมายทีมรับผิดชอบ (Security/Infra) ให้ครบ และติดตามให้ปิดตาม SLA ของระดับ Ticket (Medium 24 ชม. / Low 48 ชม.)',
+                ' Assign an owning team (Security/Infra) to every Ticket and track closure within SLA (Medium 24 h / Low 48 h).'));
         add(urgent ? 1 : 3, 'Case Backlog & Escalation', urgent ? 'red' : 'amber', insSeg(...evBack));
     }
 
@@ -178,17 +199,17 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     const repAcct = insCountBy(tpItems, x => x.account_name).filter(e => e[1] >= R.repeatTp);
     const repIp = insCountBy(tpItems, ipOf).filter(e => e[1] >= R.repeatTp);
     if (repHost.length || repAcct.length || repIp.length) {
-        const evRep = ['ภัยจริงเกิดซ้ำที่ '];
+        const evRep = [T('ภัยจริงเกิดซ้ำที่ ', 'Real threats repeat at ')];
         const acts = [];
         const groups = [];
-        if (repHost.length) { groups.push(['เครื่อง ', repHost]); acts.push('ตรวจ Process/Patch ของเครื่อง'); }
-        if (repAcct.length) { groups.push(['บัญชี ', repAcct]); acts.push('ตรวจสอบ/รีเซ็ตรหัสผ่านและบังคับ MFA หรือ Account Lockout'); }
-        if (repIp.length) { groups.push(['IP ', repIp]); acts.push('พิจารณาบล็อก IP ต้นทางที่ Firewall'); }
+        if (repHost.length) { groups.push([T('เครื่อง ', 'host '), repHost]); acts.push(T('ตรวจ Process/Patch ของเครื่อง', 'check host processes/patches')); }
+        if (repAcct.length) { groups.push([T('บัญชี ', 'account '), repAcct]); acts.push(T('ตรวจสอบ/รีเซ็ตรหัสผ่านและบังคับ MFA หรือ Account Lockout', 'review/reset passwords and enforce MFA or Account Lockout')); }
+        if (repIp.length) { groups.push(['IP ', repIp]); acts.push(T('พิจารณาบล็อก IP ต้นทางที่ Firewall', 'consider blocking source IPs at the Firewall')); }
         groups.forEach(([label, entries], i) => {
             if (i > 0) evRep.push(' | ');
-            evRep.push(label, ...insListParts(entries, R.topN, 'Ticket'));
+            evRep.push(label, ...insListParts(entries, R.topN, T('Ticket', 'Tickets')));
         });
-        evRep.push(' ข้อเสนอ: ' + acts.join(', '));
+        evRep.push(REC + acts.join(', '));
         add(2, 'Repeated Attack Pattern', 'red', insSeg(...evRep));
     }
 
@@ -196,9 +217,10 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     const coreTp = tpItems.filter(x => Number(x.is_core_system) === 1);
     if (coreTp.length > 0) {
         const coreHosts = insCountBy(coreTp, x => x.hostname);
-        const evCore = ['เครื่อง core ถูกโจมตีจริง ', { b: `${fmtNum(coreTp.length)} Ticket` }];
-        if (coreHosts.length) evCore.push(' ได้แก่ ', ...insListParts(coreHosts, R.topN, 'Ticket'));
-        evCore.push(' ข้อเสนอ: ตรวจ Patch, สิทธิ์ผู้ดูแลระบบ และ Process Execution ของเครื่องเหล่านี้ พร้อมทบทวนการบังคับใช้ MFA (ทีม Infra ร่วมกับ Security)');
+        const evCore = [T('เครื่อง core ถูกโจมตีจริง ', 'Core hosts actually attacked: '), { b: T(`${fmtNum(coreTp.length)} Ticket`, `${fmtNum(coreTp.length)} Tickets`) }];
+        if (coreHosts.length) evCore.push(T(' ได้แก่ ', ', namely '), ...insListParts(coreHosts, R.topN, T('Ticket', 'Tickets')));
+        evCore.push(REC + T('ตรวจ Patch, สิทธิ์ผู้ดูแลระบบ และ Process Execution ของเครื่องเหล่านี้ พร้อมทบทวนการบังคับใช้ MFA (ทีม Infra ร่วมกับ Security)',
+            'check patches, admin privileges and process execution on these hosts, and review MFA enforcement (Infra with Security).'));
         add(3, 'Core Asset Hardening', 'red', insSeg(...evCore));
     }
 
@@ -217,14 +239,16 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
         .sort((a, b) => b[1].n - a[1].n);
     if (noisy.length > 0) {
         const sensitive = INSIGHT_SENSITIVE_RE.test(noisy[0][0]);
-        const evNoisy = ['กฎที่สัญญาณรบกวนสูงและไม่พบภัยจริงเลยในช่วงนี้: '];
+        const evNoisy = [T('กฎที่สัญญาณรบกวนสูงและไม่พบภัยจริงเลยในช่วงนี้: ', 'High-noise rules with no real threats in this period: ')];
         noisy.slice(0, 2).forEach(([name, s], i) => {
             if (i > 0) evNoisy.push(', ');
             evNoisy.push({ n: name }, ` (FP ${fmtNum(s.fp)}/${fmtNum(s.n)} Ticket, ${insPct(s.fp, s.n)}%)`);
         });
-        evNoisy.push(sensitive
-            ? ' ข้อเสนอ: เป็นกฎกลุ่มบัญชี/สิทธิ์ จึงไม่แนะนำ Whitelist ทั้งกฎ ให้ทบทวนเงื่อนไข/Threshold และยกเว้นเฉพาะบัญชีหรือเครื่องที่ทราบที่มา (เช่น บัญชีบริการ) แล้วแจ้ง vendor โดยตรวจย้อนหลังก่อนปรับ'
-            : ' ข้อเสนอ: พิจารณาปรับ Whitelist หรือยกระดับ Threshold แล้วแจ้ง vendor โดยตรวจย้อนหลังก่อนปรับ');
+        evNoisy.push(REC + (sensitive
+            ? T('เป็นกฎกลุ่มบัญชี/สิทธิ์ จึงไม่แนะนำ Whitelist ทั้งกฎ ให้ทบทวนเงื่อนไข/Threshold และยกเว้นเฉพาะบัญชีหรือเครื่องที่ทราบที่มา (เช่น บัญชีบริการ) แล้วแจ้ง vendor โดยตรวจย้อนหลังก่อนปรับ',
+                'this is an account/privilege rule, so whitelisting the whole rule is not advised. Review its conditions/threshold and exclude only known accounts or hosts (e.g. service accounts), then inform the vendor after a look-back check.')
+            : T('พิจารณาปรับ Whitelist หรือยกระดับ Threshold แล้วแจ้ง vendor โดยตรวจย้อนหลังก่อนปรับ',
+                'consider a whitelist or a higher threshold, then inform the vendor after a look-back check.')));
         add(4, 'Detection Tuning', 'amber', insSeg(...evNoisy));
     }
 
@@ -233,31 +257,36 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     if (overridden.length >= R.overrideMin) {
         const toTp = overridden.filter(x => x.override_verdict === 'True Positive').length;
         const topOv = insCountBy(overridden, x => x.policy_name)[0];
-        const evOv = ['Analyst ปรับ Verdict ', { b: `${fmtNum(overridden.length)} Ticket` }, ` (เป็น True Positive ${fmtNum(toTp)}, เป็น False Positive ${fmtNum(overridden.length - toTp)})`];
-        if (topOv) evOv.push(' เหตุการณ์ที่ถูกปรับบ่อยสุดคือ ', { n: topOv[0] }, ` (${fmtNum(topOv[1])} Ticket)`);
-        evOv.push(' ข้อเสนอ: ทบทวนกฎตัดสิน TP/FP ของเหตุการณ์เหล่านี้เพื่อลดงานแก้ด้วยมือ');
+        const nToTp = fmtNum(toTp), nToFp = fmtNum(overridden.length - toTp);
+        const evOv = [T('Analyst ปรับ Verdict ', 'Analysts changed the Verdict on '), { b: T(`${fmtNum(overridden.length)} Ticket`, `${fmtNum(overridden.length)} Tickets`) },
+            T(` (เป็น True Positive ${nToTp}, เป็น False Positive ${nToFp})`, ` (to True Positive ${nToTp}, to False Positive ${nToFp})`)];
+        if (topOv) evOv.push(T(' เหตุการณ์ที่ถูกปรับบ่อยสุดคือ ', '. Most changed event: '), { n: topOv[0] }, T(` (${fmtNum(topOv[1])} Ticket)`, ` (${fmtNum(topOv[1])} Tickets).`));
+        evOv.push(REC + T('ทบทวนกฎตัดสิน TP/FP ของเหตุการณ์เหล่านี้เพื่อลดงานแก้ด้วยมือ', 'review the TP/FP rules for these events to reduce manual corrections.'));
         add(5, 'Verdict Rule Review', 'sky', insSeg(...evOv));
     }
 
     // 6) การมองเห็น/คุณภาพข้อมูล (ข้อมูลไม่ครบ หรือปริมาณเปลี่ยนผิดปกติ)
     const dqEv = [], dqAct = [];
-    if (total > 0 && reviewCnt / total >= R.reviewShare) dqEv.push(`${fmtNum(reviewCnt)} Ticket (${insPct(reviewCnt, total)}%) ติดธงรอตรวจสอบ`);
-    if (total > 0 && badHostCnt / total >= R.unknownHostShare) dqEv.push(`${fmtNum(badHostCnt)} Ticket (${insPct(badHostCnt, total)}%) ไม่พบชื่อเครื่อง`);
-    if (dqEv.length) dqAct.push('ประสาน vendor ตรวจรูปแบบรายงานที่ส่งมา และให้ Analyst ตรวจ Ticket ที่ติดธง');
+    if (total > 0 && reviewCnt / total >= R.reviewShare) dqEv.push(reviewText());
+    if (total > 0 && badHostCnt / total >= R.unknownHostShare) dqEv.push(badHostText());
+    if (dqEv.length) dqAct.push(T('ประสาน vendor ตรวจรูปแบบรายงานที่ส่งมา และให้ Analyst ตรวจ Ticket ที่ติดธง', 'ask the vendor to check its report format and have Analysts review flagged Tickets'));
     if (hasTrend && Math.abs(changePct) >= R.spikePct) {
-        dqEv.push(`ปริมาณ Ticket${changePct > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${fmtNum(Math.abs(changePct).toFixed(0))}% เทียบช่วงก่อนหน้า (${fmtNum(prevTotal)} → ${fmtNum(total)} Ticket)`);
-        dqAct.push(changePct > 0
-            ? 'ตรวจหาสาเหตุปริมาณที่เพิ่ม (กฎใหม่ / เหตุการณ์จริง / ต้นทางส่ง Log ซ้ำ)'
-            : 'ตรวจ Log Delivery Health ว่ามี Log ขาดหายหรือไม่ (Blind Spot)');
+        const up = changePct > 0, chg = fmtNum(Math.abs(changePct).toFixed(0)), nPrev = fmtNum(prevTotal);
+        dqEv.push(T(`ปริมาณ Ticket${up ? 'เพิ่มขึ้น' : 'ลดลง'} ${chg}% เทียบช่วงก่อนหน้า (${nPrev} → ${nTotal} Ticket)`,
+            `Ticket volume ${up ? 'rose' : 'fell'} ${chg}% vs the previous period (${nPrev} → ${nTotal} Tickets)`));
+        dqAct.push(up
+            ? T('ตรวจหาสาเหตุปริมาณที่เพิ่ม (กฎใหม่ / เหตุการณ์จริง / ต้นทางส่ง Log ซ้ำ)', 'find the cause of the increase (new rule / real events / duplicate log delivery)')
+            : T('ตรวจ Log Delivery Health ว่ามี Log ขาดหายหรือไม่ (Blind Spot)', 'check Log Delivery Health for missing logs (blind spot)'));
     }
     if (dqEv.length) {
-        add(6, 'Visibility & Data Quality', 'sky', insSeg('พบ ', { n: dqEv.join(' | ') }, ' ข้อเสนอ: ' + dqAct.join(' และ ')));
+        add(6, 'Visibility & Data Quality', 'sky', insSeg(T('พบ ', 'Found: '), { n: dqEv.join(' | ') }, REC + dqAct.join(T(' และ ', ' and '))));
     }
 
     cards.sort((a, b) => a.priority - b.priority);
     let finalCards = cards.slice(0, R.maxCards).map(({ title, html, text }, i) => ({ title, color: R.cardColors[i % R.cardColors.length], html, text }));
     if (!finalCards.length) {
-        const emptySeg = insSeg('ไม่มีเงื่อนไขใดเข้าเกณฑ์เร่งด่วนในช่วงนี้ (ไม่มีภัยจริงค้าง ไม่มีรูปแบบโจมตีซ้ำ ไม่มีกฎที่สัญญาณรบกวนผิดปกติ และข้อมูลครบถ้วนพอ) ให้เฝ้าระวังตามปกติ');
+        const emptySeg = insSeg(T('ไม่มีเงื่อนไขใดเข้าเกณฑ์เร่งด่วนในช่วงนี้ (ไม่มีภัยจริงค้าง ไม่มีรูปแบบโจมตีซ้ำ ไม่มีกฎที่สัญญาณรบกวนผิดปกติ และข้อมูลครบถ้วนพอ) ให้เฝ้าระวังตามปกติ',
+            'No condition meets the urgent criteria in this period (no open real threats, no repeated attack pattern, no abnormally noisy rule, and data is complete enough). Continue normal monitoring.'));
         finalCards = [{ title: 'No Urgent Action', color: 'emerald', html: emptySeg.html, text: emptySeg.text }];
     }
     return { summary, cards: finalCards };

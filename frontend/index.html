@@ -371,7 +371,7 @@
                         class="text-base font-bold text-sky-400 font-mono uppercase tracking-wider flex items-center gap-2">
                         <i class="ic ic-chart"></i> INTERNAL Analytics Dashboard
                     </h2>
-                    <p class="text-xs text-slate-400">ภาพรวมสถิติภัยคุกคาม และประสิทธิภาพการคัดกรองสัญญาณรบกวน</p>
+                    <p class="text-xs text-slate-400" data-en="Threat statistics overview and noise-filtering efficiency">ภาพรวมสถิติภัยคุกคาม และประสิทธิภาพการคัดกรองสัญญาณรบกวน</p>
                 </div>
 
                 <!-- Filter Inputs -->
@@ -392,7 +392,7 @@
                     <button onclick="resetDashDateFilter()"
                         class="px-2.5 py-1 bg-sky-950 hover:bg-sky-900 text-sky-300 border border-sky-700 rounded transition-colors">All</button>
                     <!-- ปุ่ม Export PDF -->
-                    <button onclick="rpExportInternal()" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)"
+                    <button onclick="rpExportInternal()" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)" data-en-title="Export a formal PDF report (cover + content, A4 portrait)"
                         class="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded font-mono text-xs font-bold transition-all shadow-lg flex items-center gap-1.5 cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -408,7 +408,7 @@
                 <div class="cyber-panel p-5 pl-8 rounded-xl acc-white">
                     <div class="text-xs font-mono text-slate-400 uppercase">Total Incidents Analyzed</div>
                     <div id="kpiTotal" class="text-4xl font-bold font-mono text-white mt-2">0</div>
-                    <div class="text-sm text-slate-500 mt-1">Ticket ทั้งหมดที่สแกนในระบบ</div>
+                    <div class="text-sm text-slate-500 mt-1" data-en="All Tickets scanned by the system">Ticket ทั้งหมดที่สแกนในระบบ</div>
                 </div>
                 <div class="cyber-panel p-5 pl-8 rounded-xl acc-red">
                     <div class="text-xs font-mono text-slate-400 uppercase">True Positives (TP)</div>
@@ -423,7 +423,7 @@
                 <div class="cyber-panel p-5 pl-8 rounded-xl acc-orange">
                     <div class="text-xs font-mono text-slate-400 uppercase">High & Critical Risks</div>
                     <div id="kpiHighRisk" class="text-4xl font-bold font-mono text-orange-400 mt-2">0</div>
-                    <div class="text-sm text-orange-400/90 mt-1">Ticket ที่ต้องเฝ้าระวังพิเศษ</div>
+                    <div class="text-sm text-orange-400/90 mt-1" data-en="Tickets needing close watch">Ticket ที่ต้องเฝ้าระวังพิเศษ</div>
                 </div>
             </div>
 
@@ -538,7 +538,7 @@
                             class="text-sm font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                             <i class="ic ic-bolt"></i> Automation Time Saved (ROI)
                         </h3>
-                        <p class="text-[11px] text-slate-400 font-mono mt-0.5">เทียบกับการวิเคราะห์ Manual</p>
+                        <p class="text-[11px] text-slate-400 font-mono mt-0.5" data-en="Compared with manual analysis">เทียบกับการวิเคราะห์ Manual</p>
                     </div>
 
                     <!-- Big Display Badge -->
@@ -589,9 +589,9 @@
                                 class="w-full bg-[#030509] border border-slate-700 rounded-lg p-3 text-sm text-slate-200 font-sans leading-relaxed focus:outline-none focus:border-sky-500"></textarea>
                             <div class="flex flex-wrap items-center gap-2">
                                 <button onclick="dashSaveSummary()"
-                                    class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
+                                    class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> <span data-en="Save">บันทึก</span></button>
                                 <button onclick="dashRenderSummary(false)"
-                                    class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">ยกเลิก</button>
+                                    class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono" data-en="Cancel">ยกเลิก</button>
                                 <span id="dashSummaryMsg" class="text-[11px] font-mono text-slate-400"></span>
                             </div>
                         </div>
@@ -614,7 +614,7 @@
                         <div id="dashCardsTools" class="flex gap-2 flex-shrink-0"></div>
                     </div>
                     <div id="tuningAdviceList" class="space-y-2 font-mono text-xs">
-                        <div class="text-slate-500 py-6 text-center">กำลังวิเคราะห์ข้อมูลการปรับจูน...</div>
+                        <div class="text-slate-500 py-6 text-center" data-en="Analyzing tuning data...">กำลังวิเคราะห์ข้อมูลการปรับจูน...</div>
                     </div>
                 </div>
             </div>
@@ -630,7 +630,7 @@
                         <span class="text-[10px] text-slate-500 font-normal">By Account</span>
                     </h3>
                     <div id="topUsersList" class="space-y-2 font-mono text-xs pt-1">
-                        <div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล User</div>
+                        <div class="text-slate-500 py-4 text-center" data-en="No user data">ไม่มีข้อมูล User</div>
                     </div>
                 </div>
 
@@ -642,7 +642,7 @@
                         <span class="text-[10px] text-slate-500 font-normal">By Hostname</span>
                     </h3>
                     <div id="topHostsList" class="space-y-2 font-mono text-xs pt-1">
-                        <div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล Host</div>
+                        <div class="text-slate-500 py-4 text-center" data-en="No host data">ไม่มีข้อมูล Host</div>
                     </div>
                 </div>
 

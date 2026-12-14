@@ -2877,7 +2877,18 @@ def main():
               "INSIGHT_RULES" in di and "insPreviousRange" in di and "function buildDashboardInsights" in di
               and "js/dashinsights.js" in html and html.index("js/dashinsights.js") < html.index("js/charts.js")
               and "escapeHtml" in di)
-        ocr_src = open(os.path.join(os.path.dirname(fe), "backend", "ocr_service.py"), encoding="utf-8").read()
+        # ร่างอัตโนมัติสองภาษา (ปุ่ม TH/EN): ป้ายหน้าบรรทัด Summary ทุกตัวที่ dashinsights เขียน ต้องอยู่ใน DASH_SUMMARY_LABEL_RE
+        # (ไม่งั้นหน้าเว็บ/PDF ไม่แยกหัวข้อ) และ "ข้อเสนอ:" / "Recommendation:" ต้องเป็นคำที่ dashSplitProposal แยก
+        _lbl_re = re.search(r"DASH_SUMMARY_LABEL_RE = /\^\((.*?)\):", dn)
+        _lbl_set = set(_lbl_re.group(1).split("|")) if _lbl_re else set()
+        _di_labels = set(re.findall(r"[`'](⚠️ [^:`']+|[^\s`'${}:(]+(?: [A-Z][a-z]+)?):\s", di))
+        _need = {"ภาพรวม", "ความเสี่ยง", "⚠️ เร่งด่วน", "สิ่งที่ควรจับตา", "สถานะงาน", "ข้อควรระวังข้อมูล",
+                 "Overview", "Risk", "⚠️ Urgent", "Watch", "Work Status", "Data Caveat"}
+        check("Dashboard TH/EN: ป้าย Summary ทั้งไทย/อังกฤษที่ dashinsights เขียนอยู่ใน DASH_SUMMARY_LABEL_RE และการ์ดแยก ข้อเสนอ:/Recommendation: ได้",
+              _need <= _lbl_set and _need <= _di_labels and "' Recommendation: '" in di and "' ข้อเสนอ: '" in di
+              and "'Recommendation:'" in dn and "'ข้อเสนอ:'" in dn and "loadInternalDashboardData" in open(os.path.join(fe, "js", "i18n.js"), encoding="utf-8").read(),
+              f"ขาดใน regex: {_need - _lbl_set} / ไม่พบใน dashinsights: {_need - _di_labels}")
+        ocr_src =open(os.path.join(os.path.dirname(fe), "backend", "ocr_service.py"), encoding="utf-8").read()
         check("OCR: PDF ตัวอักษรปกติข้ามหน้าที่ตัวอักษรน้อย (OCR ช้า 15-40 วิ/ไฟล์) ทำ OCR เฉพาะภาพสแกน (OCR_SKIP_IF_DIGITAL_CHARS)",
               "OCR_SKIP_IF_DIGITAL_CHARS" in ocr_src and "digital_chars < OCR_SKIP_IF_DIGITAL_CHARS" in ocr_src)
         app_js = open(os.path.join(fe, "js", "app.js"), encoding="utf-8").read()

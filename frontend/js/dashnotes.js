@@ -6,11 +6,11 @@
 // =========================================================
 
 const DASH_COLORS = {   // การ์ดพื้นเรียบเหมือนกันทุกสี ต่างกันที่ขอบซ้ายหนา (คลาส dash-acc-* ใน css/theme.css) ค่า key เก็บใน DB ห้ามเปลี่ยน
-    amber:   { label: 'เหลือง', box: 'dash-acc dash-acc-amber', title: 'text-slate-100' },
-    red:     { label: 'แดง',    box: 'dash-acc dash-acc-red', title: 'text-slate-100' },
-    sky:     { label: 'ฟ้า',    box: 'dash-acc dash-acc-sky', title: 'text-slate-100' },
-    emerald: { label: 'เขียว',  box: 'dash-acc dash-acc-emerald', title: 'text-slate-100' },
-    white:   { label: 'ขาว',    box: 'dash-acc dash-card-white', title: 'dash-title-white' }   // ธีมสว่างขอบแสดงเป็นสีดำ (กฎอยู่ใน css/theme.css)
+    amber:   { get label() { return T('เหลือง', 'Yellow'); }, box: 'dash-acc dash-acc-amber', title: 'text-slate-100' },
+    red:     { get label() { return T('แดง', 'Red'); }, box: 'dash-acc dash-acc-red', title: 'text-slate-100' },
+    sky:     { get label() { return T('ฟ้า', 'Blue'); }, box: 'dash-acc dash-acc-sky', title: 'text-slate-100' },
+    emerald: { get label() { return T('เขียว', 'Green'); }, box: 'dash-acc dash-acc-emerald', title: 'text-slate-100' },
+    white:   { get label() { return T('ขาว', 'White'); }, box: 'dash-acc dash-card-white', title: 'dash-title-white' }   // ธีมสว่างขอบแสดงเป็นสีดำ (กฎอยู่ใน css/theme.css)
 };
 const DASH_MAX_CARDS = 10;
 
@@ -34,8 +34,8 @@ function dashAutoGrow(el) {
 
 // ข้อความบอกช่วงวันที่ที่กำลังดูอยู่
 function dashPeriodLabel() {
-    if (!dashState.start && !dashState.end) return 'ทุกช่วงเวลา (ไม่กรองวันที่)';
-    return `${dashState.start || 'เริ่มต้น'} ถึง ${dashState.end || 'ปัจจุบัน'}`;
+    if (!dashState.start && !dashState.end) return T('ทุกช่วงเวลา (ไม่กรองวันที่)', 'All time (no date filter)');
+    return `${dashState.start || T('เริ่มต้น', 'start')} ${T('ถึง', 'to')} ${dashState.end || T('ปัจจุบัน', 'today')}`;
 }
 
 // เรียกจาก charts.js ทุกครั้งที่โหลด Dashboard (ส่งร่างอัตโนมัติเข้ามา)
@@ -83,13 +83,14 @@ async function dashPut(summaryText, cards) {
 
 // ---------- Summary ----------
 // แสดงทีละบรรทัด: ป้ายหัวข้อ (ภาพรวม / ความเสี่ยง / ...) ซ้าย ข้อความขวา ข้อความที่ Analyst พิมพ์เองไม่มีป้ายก็แสดงเต็มบรรทัด (ทุกอย่างผ่าน escapeHtml)
-const DASH_SUMMARY_LABEL_RE = /^(ภาพรวม|ความเสี่ยง|⚠️ เร่งด่วน|สิ่งที่ควรจับตา|สถานะงาน|ข้อควรระวังข้อมูล):\s*/;
+// ป้ายหน้าบรรทัดของ Summary ทั้งไทยและอังกฤษ (ร่างอัตโนมัติจาก dashinsights.js ตามปุ่ม TH/EN)
+const DASH_SUMMARY_LABEL_RE = /^(ภาพรวม|ความเสี่ยง|⚠️ เร่งด่วน|สิ่งที่ควรจับตา|สถานะงาน|ข้อควรระวังข้อมูล|Overview|Risk|⚠️ Urgent|Watch|Work Status|Data Caveat):\s*/;
 // แปลงข้อความ Summary ทีละบรรทัดเป็น HTML โดยแยกหัวข้อกับเนื้อหา (ผ่าน escapeHtml)
 function dashSummaryHtml(text) {
     const rows = String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(line => {
         const m = DASH_SUMMARY_LABEL_RE.exec(line);
         const urgent = m && m[1].startsWith('⚠️');
-        if (m && m[1] === 'ภาพรวม') {   // แถวภาพรวมเป็นพาดหัว: ใหญ่/เข้มกว่า มีเส้นคั่นก่อนรายละเอียด
+        if (m && (m[1] === 'ภาพรวม' || m[1] === 'Overview')) {   // แถวภาพรวมเป็นพาดหัว: ใหญ่/เข้มกว่า มีเส้นคั่นก่อนรายละเอียด
             return `<div class="pb-4 border-b border-slate-700">
                     <div class="text-xs font-mono uppercase tracking-wide text-slate-400 mb-1">${escapeHtml(m[1])}</div>
                     <div class="text-lg font-semibold text-slate-100 leading-relaxed">${escapeHtml(line.slice(m[0].length))}</div></div>`;
@@ -117,16 +118,16 @@ function dashRenderSummary(editing, msg) {
     const tools = document.getElementById('dashSummaryTools');
     const canEdit = dashState.loaded && notes;
     tools.innerHTML = (canEdit && !editing)
-        ? `<button onclick="dashRenderSummary(true)" class="${dashBtn}"><i class="ic ic-edit"></i> แก้ไข</button>`
-          + (custom ? `<button onclick="dashResetSummary()" class="${dashBtn}">↺ ใช้ข้อความอัตโนมัติ</button>` : '')
+        ? `<button onclick="dashRenderSummary(true)" class="${dashBtn}"><i class="ic ic-edit"></i> ${T('แก้ไข', 'Edit')}</button>`
+          + (custom ? `<button onclick="dashResetSummary()" class="${dashBtn}">↺ ${T('ใช้ข้อความอัตโนมัติ', 'Use auto-generated text')}</button>` : '')
         : '';
 
     const badge = document.getElementById('dashSummaryBadge');
-    const period = `ช่วงที่เลือก: ${dashPeriodLabel()}`;
+    const period = `${T('ช่วงที่เลือก', 'Selected period')}: ${dashPeriodLabel()}`;
     if (!dashState.loaded) badge.textContent = '';
-    else if (!notes) badge.textContent = `โหลดข้อความที่บันทึกไว้ไม่สำเร็จ (แสดงข้อความอัตโนมัติ และปิดการแก้ไข) · ${period}`;
-    else if (custom) badge.textContent = `ข้อความที่ Analyst แก้ไข (อัปเดต ${formatDateTime(notes.updated_at)}) · ${period}`;
-    else badge.textContent = `ข้อความอัตโนมัติ · ${period}`;
+    else if (!notes) badge.textContent = `${T('โหลดข้อความที่บันทึกไว้ไม่สำเร็จ (แสดงข้อความอัตโนมัติ และปิดการแก้ไข)', 'Could not load saved text (showing auto-generated text, editing disabled)')} · ${period}`;
+    else if (custom) badge.textContent = `${T('ข้อความที่ Analyst แก้ไข (อัปเดต', 'Edited by Analyst (updated')} ${formatDateTime(notes.updated_at)}) · ${period}`;
+    else badge.textContent = `${T('ข้อความอัตโนมัติ', 'Auto-generated text')} · ${period}`;
     if (msg) badge.textContent = msg;
 
     const box = document.getElementById('dashSummaryEditBox');
@@ -134,7 +135,7 @@ function dashRenderSummary(editing, msg) {
     if (editing) {
         document.getElementById('dashSummaryInput').value = text;
         dashAutoGrow(document.getElementById('dashSummaryInput'));
-        document.getElementById('dashSummaryMsg').textContent = `บันทึกสำหรับช่วง: ${dashPeriodLabel()}`;
+        document.getElementById('dashSummaryMsg').textContent = `${T('บันทึกสำหรับช่วง', 'Saving for period')}: ${dashPeriodLabel()}`;
     }
 }
 
@@ -144,24 +145,24 @@ async function dashSaveSummary() {
     const msg = document.getElementById('dashSummaryMsg');
     // ข้อความเหมือนร่างอัตโนมัติทุกตัวอักษร = ไม่ต้องเก็บเป็นข้อความที่แก้เอง
     const summary = (val && val !== dashState.autoSummary) ? val : null;
-    msg.textContent = 'กำลังบันทึก...';
+    msg.textContent = T('กำลังบันทึก...', 'Saving...');
     try {
         await dashPut(summary, dashState.notes ? dashState.notes.cards : null);
-        dashRenderSummary(false, 'บันทึกแล้ว');
+        dashRenderSummary(false, T('บันทึกแล้ว', 'Saved'));
         dashRenderCards(false);
     } catch (e) {
-        msg.textContent = `บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`;
+        msg.textContent = T(`บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`, `Save failed: ${e.message} (your text is kept)`);
     }
 }
 
 // ล้าง Summary ที่แก้ไว้ กลับไปใช้ร่างอัตโนมัติ
 async function dashResetSummary() {
-    if (!confirm('ล้างข้อความที่แก้ไว้ของช่วงนี้ และกลับไปใช้ข้อความอัตโนมัติ?')) return;
+    if (!confirm(T('ล้างข้อความที่แก้ไว้ของช่วงนี้ และกลับไปใช้ข้อความอัตโนมัติ?', 'Clear the edited text for this period and go back to the auto-generated text?'))) return;
     try {
         await dashPut(null, dashState.notes ? dashState.notes.cards : null);
-        dashRenderSummary(false, 'กลับไปใช้ข้อความอัตโนมัติแล้ว');
+        dashRenderSummary(false, T('กลับไปใช้ข้อความอัตโนมัติแล้ว', 'Back to auto-generated text'));
     } catch (e) {
-        dashRenderSummary(false, `ไม่สำเร็จ: ${e.message}`);
+        dashRenderSummary(false, `${T('ไม่สำเร็จ', 'Failed')}: ${e.message}`);
     }
 }
 
@@ -182,8 +183,8 @@ function dashRenderCards(editing, msg) {
     const canEdit = dashState.loaded && notes;
 
     tools.innerHTML = (canEdit && !editing)
-        ? `<button onclick="dashStartEditCards()" class="${dashBtn}"><i class="ic ic-edit"></i> แก้ไขการ์ด</button>`
-          + (custom ? `<button onclick="dashResetCards()" class="${dashBtn}">↺ ใช้การ์ดอัตโนมัติ</button>` : '')
+        ? `<button onclick="dashStartEditCards()" class="${dashBtn}"><i class="ic ic-edit"></i> ${T('แก้ไขการ์ด', 'Edit Cards')}</button>`
+          + (custom ? `<button onclick="dashResetCards()" class="${dashBtn}">↺ ${T('ใช้การ์ดอัตโนมัติ', 'Use auto-generated cards')}</button>` : '')
         : '';
 
     if (editing) {
@@ -192,46 +193,47 @@ function dashRenderCards(editing, msg) {
         list.innerHTML = dashState.draft.map((c, i) => `
             <div class="p-3 rounded-lg border border-slate-700 bg-slate-900/60 space-y-2">
                 <div class="flex gap-2">
-                    <input type="text" id="dashCardTitle_${i}" maxlength="100" value="${escapeHtml(c.title)}" placeholder="หัวข้อการ์ด" class="${inputCls} flex-1">
+                    <input type="text" id="dashCardTitle_${i}" maxlength="100" value="${escapeHtml(c.title)}" placeholder="${T('หัวข้อการ์ด', 'Card title')}" class="${inputCls} flex-1">
                     <select id="dashCardColor_${i}" class="bg-[#030509] border border-slate-700 rounded px-2 text-sm text-slate-200">${colorOpts(c.color)}</select>
-                    <button onclick="dashCardsDelete(${i})" title="ลบการ์ดนี้" class="${dashBtn}"><i class="ic ic-trash"></i> </button>
+                    <button onclick="dashCardsDelete(${i})" title="${T('ลบการ์ดนี้', 'Delete this card')}" class="${dashBtn}"><i class="ic ic-trash"></i> </button>
                 </div>
-                <textarea id="dashCardText_${i}" rows="3" maxlength="1000" oninput="dashAutoGrow(this)" placeholder="รายละเอียด" class="${inputCls} font-sans">${escapeHtml(c.text)}</textarea>
+                <textarea id="dashCardText_${i}" rows="3" maxlength="1000" oninput="dashAutoGrow(this)" placeholder="${T('รายละเอียด', 'Details')}" class="${inputCls} font-sans">${escapeHtml(c.text)}</textarea>
             </div>`).join('')
             + `<div class="flex flex-wrap items-center gap-2 pt-1">
-                <button onclick="dashCardsAdd()" ${dashState.draft.length >= DASH_MAX_CARDS ? 'disabled' : ''} class="${dashBtn} disabled:opacity-40"><i class="ic ic-plus"></i> เพิ่มการ์ด</button>
-                <button onclick="dashSaveCards()" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
-                <button onclick="dashRenderCards(false)" class="${dashBtn}">ยกเลิก</button>
-                <span id="dashCardsMsg" class="text-[11px] text-slate-400">${escapeHtml(msg || `บันทึกสำหรับช่วง: ${dashPeriodLabel()}`)}</span>
+                <button onclick="dashCardsAdd()" ${dashState.draft.length >= DASH_MAX_CARDS ? 'disabled' : ''} class="${dashBtn} disabled:opacity-40"><i class="ic ic-plus"></i> ${T('เพิ่มการ์ด', 'Add Card')}</button>
+                <button onclick="dashSaveCards()" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> ${T('บันทึก', 'Save')}</button>
+                <button onclick="dashRenderCards(false)" class="${dashBtn}">${T('ยกเลิก', 'Cancel')}</button>
+                <span id="dashCardsMsg" class="text-[11px] text-slate-400">${escapeHtml(msg || `${T('บันทึกสำหรับช่วง', 'Saving for period')}: ${dashPeriodLabel()}`)}</span>
                </div>`;
         list.querySelectorAll('textarea').forEach(dashAutoGrow);
         return;
     }
 
     const info = !dashState.loaded ? ''
-        : !notes ? 'โหลดการ์ดที่บันทึกไว้ไม่สำเร็จ (แสดงการ์ดอัตโนมัติ และปิดการแก้ไข)'
-        : custom ? `การ์ดที่ Analyst แก้ไข (อัปเดต ${formatDateTime(notes.updated_at)}) · ช่วงที่เลือก: ${dashPeriodLabel()}`
-        : `การ์ดอัตโนมัติ · ช่วงที่เลือก: ${dashPeriodLabel()}`;
+        : !notes ? T('โหลดการ์ดที่บันทึกไว้ไม่สำเร็จ (แสดงการ์ดอัตโนมัติ และปิดการแก้ไข)', 'Could not load saved cards (showing auto-generated cards, editing disabled)')
+        : custom ? `${T('การ์ดที่ Analyst แก้ไข (อัปเดต', 'Edited by Analyst (updated')} ${formatDateTime(notes.updated_at)}) · ${T('ช่วงที่เลือก', 'Selected period')}: ${dashPeriodLabel()}`
+        : `${T('การ์ดอัตโนมัติ', 'Auto-generated cards')} · ${T('ช่วงที่เลือก', 'Selected period')}: ${dashPeriodLabel()}`;
     const infoHtml = (msg || info) ? `<div class="text-[11px] text-slate-500 font-mono">${escapeHtml(msg || info)}</div>` : '';
     const body = cards.length ? cards.map((c, i) => {
         const col = DASH_COLORS[c.color] || DASH_COLORS.sky;
         const content = c.html !== undefined ? c.html : escapeHtml(c.text);   // การ์ดอัตโนมัติมี html (ตัวหนา) การ์ดที่แก้เองเป็นข้อความล้วน
         const { finding, proposal } = dashSplitProposal(content);
         const proposalHtml = proposal
-            ? `<div class="mt-2 pt-2 border-t border-slate-700 text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap"><span class="text-xs font-mono uppercase tracking-wide text-slate-400 mr-2">ข้อเสนอ</span>${proposal}</div>` : '';
+            ? `<div class="mt-2 pt-2 border-t border-slate-700 text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap"><span class="text-xs font-mono uppercase tracking-wide text-slate-400 mr-2">${T('ข้อเสนอ', 'Recommendation')}</span>${proposal}</div>` : '';
         return `<div class="p-3.5 rounded-lg border ${col.box}">
                 <div class="font-bold ${col.title} text-sm tracking-wide mb-1">${i + 1}. ${escapeHtml(c.title)}</div>
                 <div class="text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">${finding}</div>${proposalHtml}
             </div>`;
-    }).join('') : '<div class="text-slate-500 py-4 text-center">ไม่มีข้อเสนอแนะ (ลบการ์ดทั้งหมดแล้ว)</div>';
+    }).join('') : `<div class="text-slate-500 py-4 text-center">${T('ไม่มีข้อเสนอแนะ (ลบการ์ดทั้งหมดแล้ว)', 'No recommendations (all cards deleted)')}</div>`;
     list.innerHTML = body + infoHtml;
 }
 
-// แยกเนื้อการ์ด (HTML ที่ escape แล้ว) เป็น "สิ่งที่พบ" กับ "ข้อเสนอ" ที่ข้อความ "ข้อเสนอ:" ตัวแรก
+// แยกเนื้อการ์ด (HTML ที่ escape แล้ว) เป็น "สิ่งที่พบ" กับ "ข้อเสนอ" ที่ข้อความ "ข้อเสนอ:" หรือ "Recommendation:" ตัวแรก (การ์ดภาษาอังกฤษ)
 // ไม่แยกถ้าตัดแล้วแท็ก <strong>/<span> ขาด (กันโครงสร้าง HTML พัง)
 function dashSplitProposal(html) {
-    const marker = 'ข้อเสนอ:';
-    const i = html.indexOf(marker);
+    const hit = ['ข้อเสนอ:', 'Recommendation:'].map(mk => [mk, html.indexOf(mk)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0];
+    const marker = hit ? hit[0] : '';
+    const i = hit ? hit[1] : -1;
     if (i < 0) return { finding: html, proposal: '' };
     const head = html.slice(0, i);
     const count = s => (head.match(new RegExp(s, 'g')) || []).length;
@@ -275,28 +277,28 @@ async function dashSaveCards() {
     const cards = dashState.draft.map(c => ({ title: c.title.trim(), text: c.text.trim(), color: c.color }))
         .filter(c => c.title || c.text);                      // ข้ามการ์ดที่เว้นว่างทั้งหมด
     if (cards.some(c => !c.title)) {
-        document.getElementById('dashCardsMsg').textContent = 'ทุกการ์ดต้องมีหัวข้อ';
+        document.getElementById('dashCardsMsg').textContent = T('ทุกการ์ดต้องมีหัวข้อ', 'Every card needs a title');
         return;
     }
     const msg = document.getElementById('dashCardsMsg');
-    msg.textContent = 'กำลังบันทึก...';
+    msg.textContent = T('กำลังบันทึก...', 'Saving...');
     try {
         await dashPut(dashState.notes ? dashState.notes.summary_text : null, cards);
-        dashRenderCards(false, 'บันทึกแล้ว');
+        dashRenderCards(false, T('บันทึกแล้ว', 'Saved'));
         dashRenderSummary(false);
     } catch (e) {
-        msg.textContent = `บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`;
+        msg.textContent = T(`บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`, `Save failed: ${e.message} (your text is kept)`);
     }
 }
 
 // ล้างการ์ดที่แก้ไว้ กลับไปใช้การ์ดอัตโนมัติ
 async function dashResetCards() {
-    if (!confirm('ล้างการ์ดที่แก้ไว้ของช่วงนี้ และกลับไปใช้การ์ดอัตโนมัติ?')) return;
+    if (!confirm(T('ล้างการ์ดที่แก้ไว้ของช่วงนี้ และกลับไปใช้การ์ดอัตโนมัติ?', 'Clear the edited cards for this period and go back to the auto-generated cards?'))) return;
     try {
         await dashPut(dashState.notes ? dashState.notes.summary_text : null, null);
-        dashRenderCards(false, 'กลับไปใช้การ์ดอัตโนมัติแล้ว');
+        dashRenderCards(false, T('กลับไปใช้การ์ดอัตโนมัติแล้ว', 'Back to auto-generated cards'));
         dashRenderSummary(false);
     } catch (e) {
-        dashRenderCards(false, `ไม่สำเร็จ: ${e.message}`);
+        dashRenderCards(false, `${T('ไม่สำเร็จ', 'Failed')}: ${e.message}`);
     }
 }

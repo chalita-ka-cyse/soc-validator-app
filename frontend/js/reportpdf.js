@@ -431,14 +431,15 @@ function rpExportInternal() {
     rpRun(() => loadInternalDashboardData(), () => rpBuildInternal(snap));
 }
 
-// ประกอบเนื้อหารายงาน Internal จากตัวเลข/ข้อความ/กราฟที่แสดงอยู่ใน Tab Dashboard
+// ประกอบเนื้อหารายงาน Internal จากตัวเลข/ข้อความ/กราฟที่แสดงอยู่ใน Tab Dashboard (ภาษาตามปุ่ม TH/EN)
 function rpBuildInternal(snap) {
     const d = dashReportData;
-    if (!d) return { error: 'ไม่มีข้อมูล Incident ในช่วงวันที่ที่เลือก จึงยังสร้างรายงานไม่ได้' };
-    const period = (!d.start && !d.end) ? 'ทุกช่วงเวลา (ไม่กรองวันที่)'
-        : `${d.start ? rpThaiDate(d.start) : 'เริ่มต้น'} ถึง ${d.end ? rpThaiDate(d.end) : 'ปัจจุบัน'}`;
+    if (!d) return { error: T('ไม่มีข้อมูล Incident ในช่วงวันที่ที่เลือก จึงยังสร้างรายงานไม่ได้', 'No incidents in the selected date range, so the report cannot be built.') };
+    const period = (!d.start && !d.end) ? T('ทุกช่วงเวลา (ไม่กรองวันที่)', 'All time (no date filter)')
+        : `${d.start ? rpThaiDate(d.start) : T('เริ่มต้น', 'start')} ${T('ถึง', 'to')} ${d.end ? rpThaiDate(d.end) : T('ปัจจุบัน', 'today')}`;
     const docNo = `SOC-INT-${rpToday().replace(/-/g, '')}`;
     const highRisk = d.sev.critical + d.sev.high;
+    const ofAll = pct => T(`${pct} ของ Ticket ทั้งหมด`, `${pct} of all Tickets`);
 
     // 1. บทสรุป: ข้อความ Summary ของช่วงนี้ (ที่ Analyst แก้ หรือร่างอัตโนมัติ) แยกหัวข้อ/เนื้อหาตามบรรทัด
     const notes = snap.notes;
@@ -450,37 +451,41 @@ function rpBuildInternal(snap) {
         const urgent = m[1].startsWith('⚠️');
         return `<tr><td${urgent ? ' class="rp-urgent"' : ''}>${escapeHtml(m[1].replace('⚠️ ', ''))}</td><td>${escapeHtml(line.slice(m[0].length))}</td></tr>`;
     }).join('');
-    const summaryHtml = (summaryRows ? `<table class="rp-table rp-summary">${summaryRows}</table>` : '<div class="rp-muted">ไม่มีข้อความสรุป</div>')
-        + `<div class="rp-muted" style="margin-top:2mm">ที่มา: ${customSummary ? 'ข้อความที่ Analyst ตรวจทาน/แก้ไขแล้ว' : 'ร่างอัตโนมัติจากกฎของระบบ (ยังไม่ได้แก้ไขโดย Analyst)'}</div>`;
+    const summarySource = customSummary ? T('ข้อความที่ Analyst ตรวจทาน/แก้ไขแล้ว', 'text reviewed/edited by an Analyst')
+        : T('ร่างอัตโนมัติจากกฎของระบบ (ยังไม่ได้แก้ไขโดย Analyst)', 'auto-generated from system rules (not yet edited by an Analyst)');
+    const summaryHtml = (summaryRows ? `<table class="rp-table rp-summary">${summaryRows}</table>` : `<div class="rp-muted">${T('ไม่มีข้อความสรุป', 'No summary text')}</div>`)
+        + `<div class="rp-muted" style="margin-top:2mm">${T('ที่มา', 'Source')}: ${summarySource}</div>`;
 
     // 2. ตัวชี้วัด
     const kpis = rpKpis([
-        { label: 'Ticket ทั้งหมด (Total Incidents)', value: fmtNum(d.total), sub: 'ในช่วงเวลาที่รายงาน', tone: 'neutral' },
-        { label: 'ภัยคุกคามจริง (True Positive)', value: fmtNum(d.tp), sub: `${d.tpPct}% ของ Ticket ทั้งหมด`, tone: 'red' },
-        { label: 'แจ้งเตือนผิดพลาด (False Positive)', value: fmtNum(d.fp), sub: `${d.fpPct}% ของ Ticket ทั้งหมด`, tone: 'green' },
-        { label: 'ความเสี่ยงสูง (Critical + High)', value: fmtNum(highRisk), sub: `Critical ${fmtNum(d.sev.critical)} · High ${fmtNum(d.sev.high)}`, tone: 'orange' },
-        { label: 'รอ Analyst ตรวจสอบ (Needs Review)', value: fmtNum(d.needReview), sub: `${rpPct(d.needReview, d.total)} ของ Ticket ทั้งหมด`, tone: 'yellow' },
-        { label: 'ระดับปานกลาง / ต่ำ (Medium / Low)', value: `${d.sev.medium} / ${d.sev.low}`, sub: 'ตาม Internal Severity', tone: 'sky' }
+        { label: T('Ticket ทั้งหมด (Total Incidents)', 'Total Incidents'), value: fmtNum(d.total), sub: T('ในช่วงเวลาที่รายงาน', 'In the reporting period'), tone: 'neutral' },
+        { label: T('ภัยคุกคามจริง (True Positive)', 'True Positive'), value: fmtNum(d.tp), sub: ofAll(`${d.tpPct}%`), tone: 'red' },
+        { label: T('แจ้งเตือนผิดพลาด (False Positive)', 'False Positive'), value: fmtNum(d.fp), sub: ofAll(`${d.fpPct}%`), tone: 'green' },
+        { label: T('ความเสี่ยงสูง (Critical + High)', 'High Risk (Critical + High)'), value: fmtNum(highRisk), sub: `Critical ${fmtNum(d.sev.critical)} · High ${fmtNum(d.sev.high)}`, tone: 'orange' },
+        { label: T('รอ Analyst ตรวจสอบ (Needs Review)', 'Needs Analyst Review'), value: fmtNum(d.needReview), sub: ofAll(rpPct(d.needReview, d.total)), tone: 'yellow' },
+        { label: T('ระดับปานกลาง / ต่ำ (Medium / Low)', 'Medium / Low'), value: `${d.sev.medium} / ${d.sev.low}`, sub: T('ตาม Internal Severity', 'By Internal Severity'), tone: 'sky' }
     ]);
-    const sevRows = [['critical', 'Critical', 'วิกฤต', '4 ชม.'], ['high', 'High', 'ร้ายแรง', '8 ชม.'], ['medium', 'Medium', 'ปานกลาง', '24 ชม.'], ['low', 'Low', 'ต่ำ', '48 ชม.']]
-        .map(([key, en, th, sla]) => [rpSevCell(key, `${en} (${th})`), rpTone(RP_SEV_TONE[key], fmtNum(d.sev[key]), true), rpPct(d.sev[key], d.total), sla]);
-    const sevTable = `<div class="rp-avoid"><div class="rp-sub">สัดส่วนตามระดับความรุนแรงภายใน (Internal Severity)</div>`
-        + `${rpTable([{ th: 'ระดับ', w: '37%' }, { th: 'จำนวน Ticket', w: '21%', num: true }, { th: 'สัดส่วน', w: '18%', num: true }, { th: 'SLA ตามระเบียบ', w: '24%', num: true }], sevRows)}</div>`;
+    const hr = T('ชม.', 'h');
+    const sevRows = [['critical', 'Critical', 'วิกฤต', 4], ['high', 'High', 'ร้ายแรง', 8], ['medium', 'Medium', 'ปานกลาง', 24], ['low', 'Low', 'ต่ำ', 48]]
+        .map(([key, en, th, sla]) => [rpSevCell(key, T(`${en} (${th})`, en)), rpTone(RP_SEV_TONE[key], fmtNum(d.sev[key]), true), rpPct(d.sev[key], d.total), `${sla} ${hr}`]);
+    const sevTable = `<div class="rp-avoid"><div class="rp-sub">${T('สัดส่วนตามระดับความรุนแรงภายใน (Internal Severity)', 'Distribution by Internal Severity')}</div>`
+        + `${rpTable([{ th: T('ระดับ', 'Severity'), w: '37%' }, { th: T('จำนวน Ticket', 'Tickets'), w: '21%', num: true }, { th: T('สัดส่วน', 'Share'), w: '18%', num: true }, { th: T('SLA ตามระเบียบ', 'Policy SLA'), w: '24%', num: true }], sevRows)}</div>`;
 
     // 3-4. กราฟ (ถ่ายตอนอยู่ในธีมสว่าง)
     const viewSel = document.getElementById('trendViewMode');
     const viewText = viewSel && viewSel.selectedIndex >= 0 ? viewSel.options[viewSel.selectedIndex].text : '';
-    const charts = rpFigure(rpChartImage(trendChartInstance, 'v'), `ภาพที่ 1 แนวโน้มภัยคุกคามจริงเทียบกับการแจ้งเตือนผิดพลาด${viewText ? ` (มุมมอง ${viewText})` : ''}`)
-        + rpFigure(rpChartImage(severityChartInstance, 'donut'), 'ภาพที่ 2 สัดส่วน Ticket ตามระดับความรุนแรงภายใน', true);
-    const mitre = rpFigure(rpChartImage(topPoliciesChartInstance, 'h'), 'ภาพที่ 3 MITRE ATT&CK Technique ที่พบบ่อย (สูงสุด 10 อันดับ) ในวงเล็บคือ Tactic'
-        + (d.mitreUnknown ? ` · ไม่ทราบรหัส (N/A) ${fmtNum(d.mitreUnknown)} Ticket ไม่นับในกราฟ` : ''));
+    const viewPart = viewText ? T(` (มุมมอง ${viewText})`, ` (${viewText} view)`) : '';
+    const charts = rpFigure(rpChartImage(trendChartInstance, 'v'), T('ภาพที่ 1 แนวโน้มภัยคุกคามจริงเทียบกับการแจ้งเตือนผิดพลาด', 'Figure 1 True Positive vs False Positive Trend') + viewPart)
+        + rpFigure(rpChartImage(severityChartInstance, 'donut'), T('ภาพที่ 2 สัดส่วน Ticket ตามระดับความรุนแรงภายใน', 'Figure 2 Tickets by Internal Severity'), true);
+    const mitreUnknown = d.mitreUnknown ? T(` · ไม่ทราบรหัส (N/A) ${fmtNum(d.mitreUnknown)} Ticket ไม่นับในกราฟ`, ` · Unknown code (N/A): ${fmtNum(d.mitreUnknown)} Tickets, not counted in the chart`) : '';
+    const mitre = rpFigure(rpChartImage(topPoliciesChartInstance, 'h'), T('ภาพที่ 3 MITRE ATT&CK Technique ที่พบบ่อย (สูงสุด 10 อันดับ) ในวงเล็บคือ Tactic', 'Figure 3 Most Common MITRE ATT&CK Techniques (top 10), tactic in brackets') + mitreUnknown);
 
     // 5. เป้าหมายที่ถูกโจมตีบ่อย
-    const assetCols = [{ th: 'ลำดับ', w: '16%', num: true }, { th: 'ชื่อ', w: '60%' }, { th: 'Ticket', w: '24%', num: true }];
+    const assetCols = [{ th: T('ลำดับ', 'Rank'), w: '16%', num: true }, { th: T('ชื่อ', 'Name'), w: '60%' }, { th: 'Ticket', w: '24%', num: true }];
     const assetRows = (list, tone) => list.map(([name, n], i) => [String(i + 1), rpTone(tone, name), fmtNum(n)]);
     const assets = `<div class="rp-grid2">
-        <div class="rp-avoid"><div class="rp-sub">บัญชีผู้ใช้ (Top Users)</div>${rpTable(assetCols, assetRows(d.users, 'sky'), 'ไม่มีข้อมูล User')}</div>
-        <div class="rp-avoid"><div class="rp-sub">เครื่อง (Top Hosts)</div>${rpTable(assetCols, assetRows(d.hosts, 'yellow'), 'ไม่มีข้อมูล Host')}</div></div>`;
+        <div class="rp-avoid"><div class="rp-sub">${T('บัญชีผู้ใช้ (Top Users)', 'Top Users')}</div>${rpTable(assetCols, assetRows(d.users, 'sky'), T('ไม่มีข้อมูล User', 'No user data'))}</div>
+        <div class="rp-avoid"><div class="rp-sub">${T('เครื่อง (Top Hosts)', 'Top Hosts')}</div>${rpTable(assetCols, assetRows(d.hosts, 'yellow'), T('ไม่มีข้อมูล Host', 'No host data'))}</div></div>`;
 
     // 6. ข้อเสนอแนะ (การ์ดเดียวกับใน Dashboard)
     const { custom: customCards, cards } = snap.cards;
@@ -491,23 +496,29 @@ function rpBuildInternal(snap) {
         return `<div class="rp-card" style="border-left-color:${cardBorder[c.color] || cardBorder.sky}">
             <div class="rp-card-title">${i + 1}. ${escapeHtml(c.title)}</div>
             <div style="white-space:pre-wrap">${finding}</div>
-            ${proposal ? `<div class="rp-card-prop" style="white-space:pre-wrap"><b>ข้อเสนอ</b>${proposal}</div>` : ''}</div>`;
-    }).join('') : '<div class="rp-muted">ไม่มีข้อเสนอแนะในช่วงนี้</div>';
-    const cardsNote = `<div class="rp-muted">ที่มา: ${customCards ? 'การ์ดที่ Analyst แก้ไขแล้ว' : 'สร้างอัตโนมัติจากกฎของระบบ เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน'}</div>`;
+            ${proposal ? `<div class="rp-card-prop" style="white-space:pre-wrap"><b>${T('ข้อเสนอ', 'Recommendation')}</b>${proposal}</div>` : ''}</div>`;
+    }).join('') : `<div class="rp-muted">${T('ไม่มีข้อเสนอแนะในช่วงนี้', 'No recommendations for this period')}</div>`;
+    const cardsSource = customCards ? T('การ์ดที่ Analyst แก้ไขแล้ว', 'cards edited by an Analyst')
+        : T('สร้างอัตโนมัติจากกฎของระบบ เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน', 'auto-generated from system rules, compared with the previous period of equal length');
+    const cardsNote = `<div class="rp-muted">${T('ที่มา', 'Source')}: ${cardsSource}</div>`;
 
     // 7. หมายเหตุ
     const notesHtml = rpNotes([
-        'ระดับความรุนแรงในรายงานนี้เป็น Internal Severity ตามตารางที่ 1 ของระเบียบบริษัท ซึ่งตัดสินจากผลกระทบต่อบริการ ไม่ใช่ระดับที่ vendor ประเมิน',
-        'ระดับ High / Critical นับเฉพาะ Ticket ที่ Analyst ยืนยันผลกระทบต่อบริการแล้ว ระบบเสนอได้สูงสุดระดับ Medium',
-        'ผล True Positive / False Positive ตัดสินจากกฎของระบบตามชื่อเหตุการณ์ และใช้ผลที่ Analyst แก้ไข (Override) แทนเมื่อมี',
-        `Ticket ที่ติดธงรอตรวจสอบ (${d.needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลัง Analyst ยืนยัน`
+        T('ระดับความรุนแรงในรายงานนี้เป็น Internal Severity ตามตารางที่ 1 ของระเบียบบริษัท ซึ่งตัดสินจากผลกระทบต่อบริการ ไม่ใช่ระดับที่ vendor ประเมิน',
+          'Severity in this report is the Internal Severity from Table 1 of the company policy, based on service impact, not the level assessed by the vendor'),
+        T('ระดับ High / Critical นับเฉพาะ Ticket ที่ Analyst ยืนยันผลกระทบต่อบริการแล้ว ระบบเสนอได้สูงสุดระดับ Medium',
+          'High / Critical counts only Tickets whose service impact an Analyst has confirmed; the system proposes Medium at most'),
+        T('ผล True Positive / False Positive ตัดสินจากกฎของระบบตามชื่อเหตุการณ์ และใช้ผลที่ Analyst แก้ไข (Override) แทนเมื่อมี',
+          'True Positive / False Positive is decided by system rules on the event name; an Analyst override replaces it when present'),
+        T(`Ticket ที่ติดธงรอตรวจสอบ (${d.needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลัง Analyst ยืนยัน`,
+          `Tickets flagged for review (${d.needReview}) may change these figures after Analyst confirmation`)
     ]);
 
     const html = rpCover({
-            kicker: 'รายงานภายในฝ่ายความปลอดภัยไซเบอร์',
+            kicker: T('รายงานภายในฝ่ายความปลอดภัยไซเบอร์', 'Internal Cybersecurity Report'),
             titleTh: 'รายงานสรุปการตรวจสอบเหตุการณ์ความปลอดภัย',
             titleEn: 'Internal SOC Incident Validation Report',
-            period, docNo, scope: `Incident จาก vendor ที่ผ่านการตรวจสอบทั้งหมด ${fmtNum(d.total)} Ticket`
+            period, docNo, scope: T(`Incident จาก vendor ที่ผ่านการตรวจสอบทั้งหมด ${fmtNum(d.total)} Ticket`, `All validated vendor incidents: ${fmtNum(d.total)} Tickets`)
         })
         + rpSection(1, 'บทสรุป', 'Summary', summaryHtml)
         + rpSection(2, 'ตัวชี้วัดหลัก', 'Key Metrics', kpis + sevTable)
@@ -519,7 +530,7 @@ function rpBuildInternal(snap) {
     return {
         html, footer: rpFooter(docNo),
         title: `DTGO_SOC_Internal_Report_${d.start || 'all'}_${d.end || rpToday()}`,
-        header: `รายงานสรุปการตรวจสอบเหตุการณ์ความปลอดภัย · ${period}`
+        header: T(`รายงานสรุปการตรวจสอบเหตุการณ์ความปลอดภัย · ${period}`, `Internal SOC Incident Validation Report · ${period}`)
     };
 }
 

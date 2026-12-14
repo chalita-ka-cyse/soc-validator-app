@@ -32,7 +32,7 @@ async function loadInternalDashboardData() {
         const total = items.length;
         dashReportData = null;
         if (total === 0) {
-            document.getElementById('execSummaryText').innerText = "ไม่พบข้อมูล Incident ในช่วงเวลาที่เลือกสำหรับการวิเคราะห์ภาพรวม";
+            document.getElementById('execSummaryText').innerText = T('ไม่พบข้อมูล Incident ในช่วงเวลาที่เลือกสำหรับการวิเคราะห์ภาพรวม', 'No incidents in the selected period to summarize.');
             dashNotesReset();   // ซ่อนปุ่มแก้ไขข้อความ (ไม่มีข้อมูลในช่วงนี้)
             updateKPICards(0, 0, 0, 0, 0, 0);
             if (trendChartInstance) trendChartInstance.destroy();
@@ -133,8 +133,9 @@ function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workD
     }
     if (document.getElementById('txtAiCostNote')) {
         document.getElementById('txtAiCostNote').innerText = aiCnt > 0
-            ? `เฉลี่ย $${(aiCost / aiCnt).toFixed(4)} / Ticket (นับจาก ${fmtNum(aiCnt)} จาก ${fmtNum(total || 0)} Ticket ที่มีบันทึก)`
-            : 'ยังไม่มีบันทึกต้นทุน AI ในช่วงนี้';
+            ? T(`เฉลี่ย $${(aiCost / aiCnt).toFixed(4)} / Ticket (นับจาก ${fmtNum(aiCnt)} จาก ${fmtNum(total || 0)} Ticket ที่มีบันทึก)`,
+                `Avg $${(aiCost / aiCnt).toFixed(4)} / Ticket (from ${fmtNum(aiCnt)} of ${fmtNum(total || 0)} Tickets with a record)`)
+            : T('ยังไม่มีบันทึกต้นทุน AI ในช่วงนี้', 'No AI cost recorded in this period');
     }
     if (document.getElementById('txtEffRate')) {
         document.getElementById('txtEffRate').innerText = `${fpPct}%`;
@@ -421,8 +422,8 @@ function renderTopTargetedAssets(items) {
     const topHostsList = document.getElementById('topHostsList');
 
     if (!items || items.length === 0) {
-        if (topUsersList) topUsersList.innerHTML = `<div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล User</div>`;
-        if (topHostsList) topHostsList.innerHTML = `<div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล Host</div>`;
+        if (topUsersList) topUsersList.innerHTML = `<div class="text-slate-500 py-4 text-center">${T('ไม่มีข้อมูล User', 'No user data')}</div>`;
+        if (topHostsList) topHostsList.innerHTML = `<div class="text-slate-500 py-4 text-center">${T('ไม่มีข้อมูล Host', 'No host data')}</div>`;
         if (topPoliciesChartInstance) topPoliciesChartInstance.destroy();
         const emptyNote = document.getElementById('mitreChartNote');
         if (emptyNote) emptyNote.textContent = '';
@@ -442,7 +443,7 @@ function renderTopTargetedAssets(items) {
         tacticCounts[labelName] = (tacticCounts[labelName] || 0) + 1;
     });
     const mitreNote = document.getElementById('mitreChartNote');
-    if (mitreNote) mitreNote.textContent = mitreUnknown ? `ไม่ทราบรหัส MITRE (N/A) ${fmtNum(mitreUnknown)} Ticket ไม่นับในกราฟ` : '';
+    if (mitreNote) mitreNote.textContent = mitreUnknown ? T(`ไม่ทราบรหัส MITRE (N/A) ${fmtNum(mitreUnknown)} Ticket ไม่นับในกราฟ`, `Unknown MITRE code (N/A): ${fmtNum(mitreUnknown)} Tickets, not counted in the chart`) : '';
     if (dashReportData) dashReportData.mitreUnknown = mitreUnknown;
 
     const sortedTactics = Object.entries(tacticCounts)
@@ -530,7 +531,7 @@ function renderTopTargetedAssets(items) {
 
     if (topUsersList) {
         if (sortedUsers.length === 0) {
-            topUsersList.innerHTML = `<div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล User</div>`;
+            topUsersList.innerHTML = `<div class="text-slate-500 py-4 text-center">${T('ไม่มีข้อมูล User', 'No user data')}</div>`;
         } else {
             const maxCount = sortedUsers[0][1];
             topUsersList.innerHTML = sortedUsers.map(([user, count]) =>
@@ -552,7 +553,7 @@ function renderTopTargetedAssets(items) {
 
     if (topHostsList) {
         if (sortedHosts.length === 0) {
-            topHostsList.innerHTML = `<div class="text-slate-500 py-4 text-center">ไม่มีข้อมูล Host</div>`;
+            topHostsList.innerHTML = `<div class="text-slate-500 py-4 text-center">${T('ไม่มีข้อมูล Host', 'No host data')}</div>`;
         } else {
             const maxCount = sortedHosts[0][1];
             topHostsList.innerHTML = sortedHosts.map(([host, count]) =>

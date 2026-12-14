@@ -1,7 +1,7 @@
 // 🌐 สลับภาษา TH / EN (เพิ่ม 14 ธ.ค. 2026 สำหรับผู้บริหาร C-Cell ที่ไม่อ่านภาษาไทย)
 // ใช้: T('ข้อความไทย', 'English text') คืนข้อความตามภาษาที่เลือก (ทั้งสองภาษาอยู่คู่กันตรงจุดที่ใช้ แก้คำแปลที่นั่นได้เลย)
 // ข้อความคงที่ใน index.html: ใส่ data-en="..." (ข้อความ) / data-en-title="..." (tooltip) ข้อความไทยเดิมถูกจำไว้ใน data-th เอง
-// จำภาษาที่เลือกใน localStorage 'soc_lang' (ค่าเริ่มต้น th) ตอนนี้แปลแล้ว: หัวโปรแกรม, Tab Executive, โหมดพรีเซนต์
+// จำภาษาที่เลือกใน localStorage 'soc_lang' (ค่าเริ่มต้น th) ตอนนี้แปลแล้ว: หัวโปรแกรม, Tab Executive, โหมดพรีเซนต์, PDF Executive, Tab Dashboard, PDF Internal
 // smoke test เช็กว่าทุก T() มีครบสองภาษา
 const LANG_KEY = 'soc_lang';
 
@@ -33,12 +33,14 @@ function applyStaticLang() {
     if (enBtn) enBtn.className = en ? 'glass-seg-btn is-on' : 'glass-seg-btn';
 }
 
-// สลับภาษาแล้วจำค่าไว้ วาดหน้า Executive ใหม่ถ้าเปิดอยู่
+// สลับภาษาแล้วจำค่าไว้ วาดหน้า Executive / Dashboard ใหม่ถ้าเปิดอยู่
 function setLang(lang) {
     try { localStorage.setItem(LANG_KEY, lang === 'en' ? 'en' : 'th'); } catch (e) { /* บันทึกไม่ได้ก็ใช้ได้ แต่ไม่จำค่า */ }
     applyStaticLang();
     const execPage = document.getElementById('mainPage-executive');
     if (execPage && !execPage.classList.contains('hidden') && typeof renderExecutiveReport === 'function') renderExecutiveReport();
+    const dashPage = document.getElementById('mainPage-dashboard');
+    if (dashPage && !dashPage.classList.contains('hidden') && typeof loadInternalDashboardData === 'function') loadInternalDashboardData();
 }
 
 document.addEventListener('DOMContentLoaded', applyStaticLang);
