@@ -454,9 +454,9 @@ function vendorMinutesText(min) {
     const m = Number(min);
     const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), r = m % 60;
     const parts = [];
-    if (d) parts.push(`${d} วัน`);
-    if (h) parts.push(`${h} ชม.`);
-    if (r || !parts.length) parts.push(`${r} นาที`);
+    if (d) parts.push(T(`${d} วัน`, `${d} d`));
+    if (h) parts.push(T(`${h} ชม.`, `${h} h`));
+    if (r || !parts.length) parts.push(T(`${r} นาที`, `${r} min`));
     return parts.join(' ');
 }
 

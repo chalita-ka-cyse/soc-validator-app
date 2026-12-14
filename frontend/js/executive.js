@@ -43,7 +43,7 @@ function execStatusCounts(items) {
 function execEventStatusHtml(g) {
     const key = g.st.closed === g.count ? 'closed' : (g.st.pending === g.count ? 'pending' : 'in_progress');
     const partial = (key === 'in_progress' && g.st.closed > 0)
-        ? `<div class="text-[11px] text-slate-500 mt-1">ปิดแล้ว ${fmtNum(g.st.closed)}/${fmtNum(g.count)}</div>` : '';
+        ? `<div class="text-[11px] text-slate-500 mt-1">${T('ปิดแล้ว', 'Closed')} ${fmtNum(g.st.closed)}/${fmtNum(g.count)}</div>` : '';
     return getStatusBadge(key) + partial;
 }
 
@@ -130,7 +130,7 @@ async function loadExecutiveReport() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         execAllItems = await res.json();
     } catch (e) {
-        if (content) content.innerHTML = '<div class="cyber-panel p-5 rounded-xl text-center text-red-400 font-mono text-sm">โหลดข้อมูลไม่สำเร็จ ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่</div>';
+        if (content) content.innerHTML = `<div class="cyber-panel p-5 rounded-xl text-center text-red-400 font-mono text-sm">${T('โหลดข้อมูลไม่สำเร็จ ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่', 'Failed to load data. Please check the server is running.')}</div>`;
         return;
     }
 
@@ -185,7 +185,7 @@ async function renderExecutiveReport() {
     const ym = document.getElementById('execMonthSelect').value;
     if (!ym) {
         subtitle.textContent = '';
-        content.innerHTML = '<div class="cyber-panel p-5 rounded-xl text-center text-slate-500 font-mono text-sm">ยังไม่มีข้อมูล Incident ในระบบ</div>';
+        content.innerHTML = `<div class="cyber-panel p-5 rounded-xl text-center text-slate-500 font-mono text-sm">${T('ยังไม่มีข้อมูล Incident ในระบบ', 'No incident data in the system yet')}</div>`;
         return;
     }
 
@@ -213,7 +213,7 @@ async function renderExecutiveReport() {
             return `
             <tr class="border-b border-slate-800/60">
                 <td class="p-2.5 text-slate-200 break-words">
-                    <button type="button" onclick="execGoToEvent('${s.label}', '${ref}')" title="ดู Ticket ของเหตุการณ์นี้ใน Tab 3"
+                    <button type="button" onclick="execGoToEvent('${s.label}', '${ref}')" title="${T('ดู Ticket ของเหตุการณ์นี้ใน Tab 3', 'View tickets of this event in History')}"
                         class="text-left text-slate-200 hover:text-sky-300 hover:underline cursor-pointer break-words max-w-full">${escapeHtml(g.name)}</button>
                 </td>
                 <td class="p-2.5 text-slate-200 whitespace-nowrap">${fmtNum(g.count)} Ticket</td>
@@ -226,17 +226,17 @@ async function renderExecutiveReport() {
         const stc = execStatusCounts(buckets[s.key]);
         const chip = (n, label, cls) => `<div class="cyber-panel rounded-lg px-4 py-3 border border-slate-700 flex items-baseline gap-2"><span class="text-3xl font-bold ${cls}">${fmtNum(n)}</span> <span class="text-base text-slate-300">${label}</span></div>`;
         const statusChips = `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 font-mono">
-            ${chip(buckets[s.key].length, 'Ticket ทั้งหมด', s.text)}
-            ${chip(stc.closed, 'ปิดแล้ว', 'text-emerald-400')}
-            ${chip(stc.in_progress, 'กำลังดำเนินการ', 'text-amber-400')}
-            ${chip(stc.pending, 'รอดำเนินการ', 'text-slate-300')}
+            ${chip(buckets[s.key].length, T('Ticket ทั้งหมด', 'Total Tickets'), s.text)}
+            ${chip(stc.closed, T('ปิดแล้ว', 'Closed'), 'text-emerald-400')}
+            ${chip(stc.in_progress, T('กำลังดำเนินการ', 'In Progress'), 'text-amber-400')}
+            ${chip(stc.pending, T('รอดำเนินการ', 'Pending'), 'text-slate-300')}
         </div>`;
         const restHtml = rest.length
-            ? `<div class="text-xs font-mono text-slate-500 mt-2">และอีก ${fmtNum(rest.length)} เหตุการณ์ (รวม ${fmtNum(restCases)} Ticket)</div>` : '';
+            ? `<div class="text-xs font-mono text-slate-500 mt-2">${T(`และอีก ${fmtNum(rest.length)} เหตุการณ์ (รวม ${fmtNum(restCases)} Ticket)`, `and ${fmtNum(rest.length)} more events (${fmtNum(restCases)} Tickets)`)}</div>` : '';
         return `
         <section class="cyber-panel p-5 rounded-xl border ${s.border.replace(/\s*acc-\S+/, '')}">
-            <h4 class="font-bold text-lg mb-1"><span class="${s.text}">Incident ${s.th} (${s.label})</span></h4>
-            <p class="text-xs text-slate-400 mb-3 font-mono">Top ${Math.min(EXEC_TOP_N, events.length)} เหตุการณ์ เรียงตามจำนวนที่พบ, ${escapeHtml(execMonthLabel(ym))}</p>
+            <h4 class="font-bold text-lg mb-1"><span class="${s.text}">${T(`Incident ${s.th} (${s.label})`, `${s.label} Incidents`)}</span></h4>
+            <p class="text-xs text-slate-400 mb-3 font-mono">${T(`Top ${Math.min(EXEC_TOP_N, events.length)} เหตุการณ์ เรียงตามจำนวนที่พบ`, `Top ${Math.min(EXEC_TOP_N, events.length)} events by count`)}, ${escapeHtml(execMonthLabel(ym))}</p>
             ${statusChips}
             <div class="overflow-x-auto">
                 <table class="w-full table-fixed text-left font-mono text-xs">
@@ -246,12 +246,12 @@ async function renderExecutiveReport() {
                         <col style="width: 22%"><col style="width: 13%"><col style="width: 11%">
                     </colgroup>
                     <thead><tr class="border-b border-slate-700 text-slate-400">
-                        <th class="p-2.5">เหตุการณ์</th>
-                        <th class="p-2.5">จำนวนที่พบ</th>
-                        <th class="p-2.5">ระบบที่เกี่ยวข้อง</th>
-                        <th class="p-2.5">เครื่องที่เกี่ยวข้อง</th>
-                        <th class="p-2.5">ทีมที่รับเรื่อง</th>
-                        <th class="p-2.5">สถานะ</th>
+                        <th class="p-2.5">${T('เหตุการณ์', 'Event')}</th>
+                        <th class="p-2.5">${T('จำนวนที่พบ', 'Count')}</th>
+                        <th class="p-2.5">${T('ระบบที่เกี่ยวข้อง', 'Systems')}</th>
+                        <th class="p-2.5">${T('เครื่องที่เกี่ยวข้อง', 'Hosts')}</th>
+                        <th class="p-2.5">${T('ทีมที่รับเรื่อง', 'Assigned Team')}</th>
+                        <th class="p-2.5">${T('สถานะ', 'Status')}</th>
                     </tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
@@ -261,8 +261,8 @@ async function renderExecutiveReport() {
     }).join('');
 
     const detailHtml = `<div id="execDetailView" class="space-y-6">`
-        + `<div class="cyber-panel p-5 rounded-xl"><h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-clipboard"></i> Severity Breakdown</span><span class="text-[10px] text-slate-500 font-normal normal-case">Top  Events per Level</span></h4><p class="text-xs text-slate-400 font-mono mt-1">Top ${EXEC_TOP_N} เหตุการณ์ของแต่ละระดับ พร้อมระบบ เครื่อง ทีม และสถานะ</p></div>`
-        + (sections || '<div class="cyber-panel p-5 rounded-xl text-center text-slate-500 font-mono text-sm">ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้</div>')
+        + `<div class="cyber-panel p-5 rounded-xl"><h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-clipboard"></i> Severity Breakdown</span><span class="text-[10px] text-slate-500 font-normal normal-case">Top  Events per Level</span></h4><p class="text-xs text-slate-400 font-mono mt-1">${T(`Top ${EXEC_TOP_N} เหตุการณ์ของแต่ละระดับ พร้อมระบบ เครื่อง ทีม และสถานะ`, `Top ${EXEC_TOP_N} events per severity, with systems, hosts, team and status`)}</p></div>`
+        + (sections || `<div class="cyber-panel p-5 rounded-xl text-center text-slate-500 font-mono text-sm">${T('ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้', 'No incidents with a severity this month')}</div>`)
         + '<section id="execGlossary" class="cyber-panel p-5 rounded-xl"></section></div>';
     await execRenderChartsView(ym, items, buckets, unknownSev, detailHtml);   // วาดกราฟ + ใส่ส่วนรายละเอียด + โหลดกล่อง "ผลเดือน"
 }
@@ -295,31 +295,31 @@ function execRenderGlossary() {
     const rows = execGlossaryNames.map((name, i) => {
         const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(name)] : null;
         const tag = !item ? '' : item.source === 'inferred'
-            ? ' <span class="text-[11px] text-amber-300 border border-amber-800/60 rounded px-1 whitespace-nowrap" title="ไม่มีใน Rule Set ของ vendor อธิบายจากชื่อกฎ ควรให้ vendor ยืนยัน">คาดการณ์</span>'
+            ? ` <span class="text-[11px] text-amber-300 border border-amber-800/60 rounded px-1 whitespace-nowrap" title="${T('ไม่มีใน Rule Set ของ vendor อธิบายจากชื่อกฎ ควรให้ vendor ยืนยัน', 'Not in the vendor Rule Set; described from the rule name, pending vendor confirmation')}">${T('คาดการณ์', 'Inferred')}</span>`
             : item.source === 'custom'
-                ? ' <span class="text-[11px] text-sky-300 border border-sky-800/60 rounded px-1 whitespace-nowrap" title="Analyst แก้ไขเอง">แก้ไขโดย Analyst</span>' : '';
+                ? ` <span class="text-[11px] text-sky-300 border border-sky-800/60 rounded px-1 whitespace-nowrap" title="${T('Analyst แก้ไขเอง', 'Edited by an Analyst')}">${T('แก้ไขโดย Analyst', 'Edited by Analyst')}</span>` : '';
         const desc = item ? escapeHtml(item.description)
-            : '<span class="text-slate-500">ยังไม่มีคำอธิบายของเหตุการณ์นี้ กด <i class="ic ic-edit"></i> เพื่อเพิ่ม</span>';
+            : `<span class="text-slate-500">${T('ยังไม่มีคำอธิบายของเหตุการณ์นี้ กด <i class="ic ic-edit"></i> เพื่อเพิ่ม', 'No description yet. Click <i class="ic ic-edit"></i> to add.')}</span>`;
         return `<tr class="border-b border-slate-800/60 align-top">
             <td class="p-2.5 text-slate-200 break-words">${escapeHtml(name)}</td>
             <td class="p-2.5 text-slate-300 break-words font-sans text-sm" id="execDescCell_${i}">${desc}${tag}</td>
-            <td class="p-2.5 text-right"><button type="button" onclick="execEditPolicyDesc(${i})" title="แก้ไขคำอธิบาย"
+            <td class="p-2.5 text-right"><button type="button" onclick="execEditPolicyDesc(${i})" title="${T('แก้ไขคำอธิบาย', 'Edit description')}"
                 class="px-2 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"><i class="ic ic-edit"></i> </button></td>
         </tr>`;
     }).join('');
 
     const warn = execPolicyDesc === null
-        ? '<div class="text-xs font-mono text-red-400 mb-2">โหลดคำอธิบายไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วเปิดแท็บนี้ใหม่)</div>' : '';
+        ? `<div class="text-xs font-mono text-red-400 mb-2">${T('โหลดคำอธิบายไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วเปิดแท็บนี้ใหม่)', 'Failed to load descriptions (check the server is running, then reopen this tab)')}</div>` : '';
     box.innerHTML = `
-        <h4 class="font-bold text-lg mb-1 text-slate-100"><i class="ic ic-book"></i> คำอธิบายเหตุการณ์</h4>
-        <p class="text-xs text-slate-400 mb-3 font-mono">เหตุการณ์ในตาราง Top 5 ด้านบนของเดือนนี้ คืออะไรโดยสังเขป · เรียบเรียงจาก Rule Set ของ vendor (BMSP) ·
-            ป้าย "คาดการณ์" = ไม่มีใน Rule Set อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยันจาก vendor</p>
+        <h4 class="font-bold text-lg mb-1 text-slate-100"><i class="ic ic-book"></i> ${T('คำอธิบายเหตุการณ์', 'Event Glossary')}</h4>
+        <p class="text-xs text-slate-400 mb-3 font-mono">${T('เหตุการณ์ในตาราง Top 5 ด้านบนของเดือนนี้ คืออะไรโดยสังเขป · เรียบเรียงจาก Rule Set ของ vendor (BMSP) · ป้าย "คาดการณ์" = ไม่มีใน Rule Set อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยันจาก vendor',
+            'Brief description of events in the Top 5 tables above · Based on the vendor (BMSP) Rule Set · "Inferred" = not in the Rule Set, described from the rule name, not yet confirmed by vendor')}</p>
         ${warn}
         <div class="overflow-x-auto">
             <table class="w-full table-fixed text-left font-mono text-xs">
                 <colgroup><col style="width: 34%"><col style="width: 58%"><col style="width: 8%"></colgroup>
                 <thead><tr class="border-b border-slate-700 text-slate-400">
-                    <th class="p-2.5">เหตุการณ์</th><th class="p-2.5">คืออะไร</th><th class="p-2.5"></th>
+                    <th class="p-2.5">${T('เหตุการณ์', 'Event')}</th><th class="p-2.5">${T('คืออะไร', 'Description')}</th><th class="p-2.5"></th>
                 </tr></thead>
                 <tbody>${rows}</tbody>
             </table>
@@ -333,13 +333,13 @@ function execEditPolicyDesc(i) {
     const cell = document.getElementById(`execDescCell_${i}`);
     if (!cell || execPolicyDesc === null) return;
     const resetBtn = item && item.source === 'custom' && item.default_description
-        ? `<button type="button" onclick="execResetPolicyDesc(${i})" class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">↺ ใช้ค่าเริ่มต้น</button>` : '';
+        ? `<button type="button" onclick="execResetPolicyDesc(${i})" class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">↺ ${T('ใช้ค่าเริ่มต้น', 'Reset to default')}</button>` : '';
     cell.innerHTML = `
         <textarea id="execDescInput_${i}" rows="2" maxlength="600"
             class="w-full bg-[#030509] border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500">${escapeHtml(item ? item.description : '')}</textarea>
         <div class="flex flex-wrap items-center gap-2 mt-2">
-            <button type="button" onclick="execSavePolicyDesc(${i})" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> บันทึก</button>
-            <button type="button" onclick="execRenderGlossary()" class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">ยกเลิก</button>
+            <button type="button" onclick="execSavePolicyDesc(${i})" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> ${T('บันทึก', 'Save')}</button>
+            <button type="button" onclick="execRenderGlossary()" class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">${T('ยกเลิก', 'Cancel')}</button>
             ${resetBtn}
             <span id="execDescMsg_${i}" class="text-[11px] font-mono text-slate-400"></span>
         </div>`;
@@ -349,7 +349,7 @@ function execEditPolicyDesc(i) {
 async function execPutPolicyDesc(i, description) {
     const name = execGlossaryNames[i];
     const msg = document.getElementById(`execDescMsg_${i}`);
-    if (msg) msg.textContent = 'กำลังบันทึก...';
+    if (msg) msg.textContent = T('กำลังบันทึก...', 'Saving...');
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/policy-descriptions`, {
             method: 'PUT',
@@ -361,7 +361,7 @@ async function execPutPolicyDesc(i, description) {
         if (data.item) execPolicyDesc[data.key] = data.item; else delete execPolicyDesc[data.key];
         execRenderGlossary();
     } catch (e) {
-        if (msg) msg.textContent = `บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`;
+        if (msg) msg.textContent = T(`บันทึกไม่สำเร็จ: ${e.message} (ข้อความที่พิมพ์ยังอยู่)`, `Save failed: ${e.message} (your text is kept)`);
     }
 }
 
@@ -372,7 +372,7 @@ function execSavePolicyDesc(i) {
 
 // ล้างคำอธิบายที่แก้ กลับไปใช้ค่าเริ่มต้น
 function execResetPolicyDesc(i) {
-    if (confirm('ล้างข้อความที่แก้ไว้ และกลับไปใช้คำอธิบายเริ่มต้น?')) execPutPolicyDesc(i, '');
+    if (confirm(T('ล้างข้อความที่แก้ไว้ และกลับไปใช้คำอธิบายเริ่มต้น?', 'Clear the edited text and use the default description?'))) execPutPolicyDesc(i, '');
 }
 
 // โหลดข้อความ "ผลเดือน" ของเดือนที่เลือก
@@ -396,22 +396,22 @@ function execRenderNotesBox(editing, statusMsg) {
 
     if (!execNotes) {
         // โหลดไม่สำเร็จ: ไม่เปิดให้แก้ เพื่อไม่ให้บันทึกทับข้อความเดิมโดยไม่รู้ตัว
-        box.innerHTML = `<h4 class="${titleCls} mb-2">${title}</h4><div class="text-xs font-mono text-red-400">โหลดข้อความสรุปไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วลองเปลี่ยนเดือนหรือรีเฟรช)</div>`;
+        box.innerHTML = `<h4 class="${titleCls} mb-2">${title}</h4><div class="text-xs font-mono text-red-400">${T('โหลดข้อความสรุปไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วลองเปลี่ยนเดือนหรือรีเฟรช)', 'Failed to load summary (check the server is running, then change month or refresh)')}</div>`;
         return;
     }
 
     if (editing) {
         box.innerHTML = `
-            <h4 class="${titleCls} mb-3">${title} <span class="text-xs text-slate-400 font-normal">(แก้ไข)</span></h4>
-            <label class="block text-xs font-mono text-slate-400 mb-1">ผลของเดือน (1 บรรทัด = 1 ข้อ)</label>
+            <h4 class="${titleCls} mb-3">${title} <span class="text-xs text-slate-400 font-normal">(${T('แก้ไข', 'Edit')})</span></h4>
+            <label class="block text-xs font-mono text-slate-400 mb-1">${T('ผลของเดือน (1 บรรทัด = 1 ข้อ)', 'Monthly Highlights (one item per line)')}</label>
             <textarea id="execHighlightsInput" rows="6" maxlength="5000"
                 class="w-full bg-[#030509] border border-slate-700 text-slate-200 rounded p-2 text-sm focus:outline-none focus:border-sky-500">${escapeHtml(execNotes.highlights)}</textarea>
             <label class="block text-xs font-mono text-slate-400 mt-3 mb-1">Keynote</label>
             <textarea id="execKeynoteInput" rows="3" maxlength="5000"
                 class="w-full bg-[#030509] border border-slate-700 text-slate-200 rounded p-2 text-sm focus:outline-none focus:border-sky-500">${escapeHtml(execNotes.keynote)}</textarea>
             <div class="flex items-center gap-2 mt-3">
-                <button onclick="execSaveNotes()" class="${btn} bg-sky-900/60 border-sky-700 text-sky-200 hover:bg-sky-800"><i class="ic ic-save"></i> บันทึก</button>
-                <button onclick="execRenderNotesBox(false)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700">ยกเลิก</button>
+                <button onclick="execSaveNotes()" class="${btn} bg-sky-900/60 border-sky-700 text-sky-200 hover:bg-sky-800"><i class="ic ic-save"></i> ${T('บันทึก', 'Save')}</button>
+                <button onclick="execRenderNotesBox(false)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700">${T('ยกเลิก', 'Cancel')}</button>
                 <span id="execNotesStatus" class="text-xs font-mono text-slate-400">${escapeHtml(statusMsg || '')}</span>
             </div>`;
         return;
@@ -422,15 +422,15 @@ function execRenderNotesBox(editing, statusMsg) {
     if (execNotes.keynote.trim()) items.push(`<li><strong>Keynote:</strong> ${escapeHtml(execNotes.keynote.trim())}</li>`);
     const body = items.length
         ? `<ul class="list-disc pl-5 space-y-2 text-base leading-relaxed text-slate-200">${items.join('')}</ul>`
-        : '<div class="text-xs font-mono text-slate-500">ยังไม่มีข้อความสรุปของเดือนนี้ กด "แก้ไข" เพื่อเพิ่ม</div>';
+        : `<div class="text-xs font-mono text-slate-500">${T('ยังไม่มีข้อความสรุปของเดือนนี้ กด "แก้ไข" เพื่อเพิ่ม', 'No summary for this month yet. Click "Edit" to add.')}</div>`;
     const updated = execNotes.updated_at
-        ? `<span class="text-xs font-mono text-slate-500">อัปเดตล่าสุด ${escapeHtml(formatDateTime(execNotes.updated_at))}</span>` : '';
+        ? `<span class="text-xs font-mono text-slate-500">${T('อัปเดตล่าสุด', 'Last updated')} ${escapeHtml(formatDateTime(execNotes.updated_at))}</span>` : '';
     box.innerHTML = `
         <div class="flex justify-between items-center mb-3">
             <h4 class="${titleCls}">${title}</h4>
             <div class="flex items-center gap-3">
                 ${updated}
-                <button data-html2canvas-ignore="true" onclick="execRenderNotesBox(true)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-edit"></i> แก้ไข</button>
+                <button data-html2canvas-ignore="true" onclick="execRenderNotesBox(true)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-edit"></i> ${T('แก้ไข', 'Edit')}</button>
             </div>
         </div>${body}`;
 }
@@ -443,7 +443,7 @@ async function execSaveNotes() {
         highlights: document.getElementById('execHighlightsInput').value,
         keynote: document.getElementById('execKeynoteInput').value
     };
-    if (status) status.textContent = 'กำลังบันทึก...';
+    if (status) status.textContent = T('กำลังบันทึก...', 'Saving...');
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/executive-notes/${encodeURIComponent(ym)}`, {
             method: 'PUT',
@@ -454,6 +454,6 @@ async function execSaveNotes() {
         execNotes = await res.json();
         execRenderNotesBox(false);
     } catch (e) {
-        if (status) status.textContent = `บันทึกไม่สำเร็จ (${e.message}) ข้อความที่พิมพ์ยังอยู่ ลองกดบันทึกอีกครั้ง`;
+        if (status) status.textContent = T(`บันทึกไม่สำเร็จ (${e.message}) ข้อความที่พิมพ์ยังอยู่ ลองกดบันทึกอีกครั้ง`, `Save failed (${e.message}). Your text is kept; please try saving again.`);
     }
 }

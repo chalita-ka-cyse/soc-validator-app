@@ -44,15 +44,15 @@ function getNotionSeverityBadge(sev) {
 
 // สถานะเคส: pending / in_progress / closed (เคสเก่าที่ไม่มีค่า ถือเป็น pending)
 const STATUS_LABELS = {
-    pending: { th: 'รอดำเนินการ', cls: 'bg-slate-800 text-slate-300 border-slate-600' },
-    in_progress: { th: 'กำลังดำเนินการ', cls: 'bg-amber-950/80 text-amber-300 border-amber-800/60' },
-    closed: { th: 'ปิดแล้ว', cls: 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60' }
+    pending: { th: 'รอดำเนินการ', en: 'Pending', cls: 'bg-slate-800 text-slate-300 border-slate-600' },
+    in_progress: { th: 'กำลังดำเนินการ', en: 'In Progress', cls: 'bg-amber-950/80 text-amber-300 border-amber-800/60' },
+    closed: { th: 'ปิดแล้ว', en: 'Closed', cls: 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60' }
 };
 
-// สร้างป้ายสถานะ Ticket
+// สร้างป้ายสถานะ Ticket (ตามภาษาที่เลือก i18n.js)
 function getStatusBadge(status) {
     const s = STATUS_LABELS[status] || STATUS_LABELS.pending;
-    return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${s.cls}">${s.th}</span>`;
+    return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${s.cls}">${T(s.th, s.en)}</span>`;
 }
 
 // โหลด Ticket ทั้งหมด กรองตามตัวกรองที่เลือก แล้ววาดตาราง History

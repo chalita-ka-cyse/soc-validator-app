@@ -7,9 +7,9 @@
 
 const EXEC_SEV_COLORS = { critical: '#ef4444', high: '#f97316', medium: '#facc15', low: '#10b981' };
 const EXEC_STATUS_DEFS = [
-    { key: 'closed', label: 'ปิดแล้ว', color: '#10b981' },
-    { key: 'in_progress', label: 'กำลังดำเนินการ', color: '#f59e0b' },
-    { key: 'pending', label: 'รอดำเนินการ', color: '#94a3b8' }
+    { key: 'closed', get label() { return T('ปิดแล้ว', 'Closed'); }, color: '#10b981' },   // get = อ่านตามภาษาปัจจุบันทุกครั้ง (i18n.js)
+    { key: 'in_progress', get label() { return T('กำลังดำเนินการ', 'In Progress'); }, color: '#f59e0b' },
+    { key: 'pending', get label() { return T('รอดำเนินการ', 'Pending'); }, color: '#94a3b8' }
 ];
 const EXEC_COMPARE_DEFAULT = 2;   // จำนวนเดือนที่เทียบ รวมเดือนที่เลือก (ค่าจากตัวเลือก "เปรียบเทียบ" บนหัวแท็บ; เดือนแรกๆ ที่ไม่มีข้อมูลถูกตัดทิ้ง)
 const EXEC_LABEL_MAX = 34;       // ตัดชื่อยาวบนแกนกราฟ (ชื่อเต็มอยู่ใน tooltip)
@@ -116,7 +116,7 @@ function execVendorSlaPanel(sla) {
         const sev = EXEC_SEVERITIES.find(s => s.label === r.key) || {};
         const pctCls = r.pct === null ? '' : 'text-emerald-400';   // สีเขียวเสมอ (เจ้าของสั่ง 9 ธ.ค. 2026 เดิมแดงเมื่อต่ำกว่าเป้า)
         const breached = r.breached
-            ? `<button type="button" onclick="execGoToVendorSla('breached', '${r.key}')" class="text-red-400 font-bold hover:underline" title="ดู Ticket ${r.key} ที่เกิน SLA ใน Tab 3">${fmtNum(r.breached)}</button>`
+            ? `<button type="button" onclick="execGoToVendorSla('breached', '${r.key}')" class="text-red-400 font-bold hover:underline" title="${T(`ดู Ticket ${r.key} ที่เกิน SLA ใน Tab 3`, `View ${r.key} tickets over SLA in History`)}">${fmtNum(r.breached)}</button>`
             : (r.n ? '0' : dash);
         return `<tr class="border-t border-slate-800">
             <td class="py-2 pr-3 ${sev.text || 'text-slate-200'} font-bold">${r.key} (${r.priority})</td>
@@ -128,16 +128,18 @@ function execVendorSlaPanel(sla) {
             <td class="py-2 text-right text-slate-300">${r.max === null ? dash : vendorMinutesText(r.max)}</td>
         </tr>`;
     }).join('');
-    const cover = sla.total ? `มีข้อมูลเวลาแจ้ง ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket` : 'ไม่มี Ticket ในเดือนนี้';
+    const cover = sla.total
+        ? T(`มีข้อมูลเวลาแจ้ง ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket`, `Notification data: ${fmtNum(sla.withData)} of ${fmtNum(sla.total)} Tickets`)
+        : T('ไม่มี Ticket ในเดือนนี้', 'No tickets this month');
     return `
         <section class="lg:col-span-12 cyber-panel p-5 rounded-xl border border-slate-700 space-y-3">
-            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-bolt"></i> Vendor SLA (Response)</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Vendor Severity · เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}%</span></h4>
-            <div class="text-xs font-mono text-slate-400">เวลาตั้งแต่ vendor ตรวจพบ ถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor · ${cover}</div>
+            <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-bolt"></i> Vendor SLA (Response)</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Vendor Severity · ${T('เป้าหมาย', 'Target')} ≥ ${EXEC_VENDOR_SLA_TARGET}%</span></h4>
+            <div class="text-xs font-mono text-slate-400">${T('เวลาตั้งแต่ vendor ตรวจพบ ถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor', 'Time from vendor detection to email notification vs. contractual Response time')} · ${cover}</div>
             <div class="overflow-x-auto"><table class="w-full font-mono text-sm">
                 <thead><tr class="text-xs text-slate-400 text-left">
-                    <th class="py-1 pr-3 font-normal">ระดับความรุนแรง</th><th class="py-1 pr-3 font-normal">ต้องแจ้งภายใน</th>
-                    <th class="py-1 pr-3 font-normal text-right">จำนวน Ticket</th><th class="py-1 pr-3 font-normal text-right">% แจ้งทันกำหนด</th>
-                    <th class="py-1 pr-3 font-normal text-right">แจ้งช้าเกินกำหนด (Ticket)</th><th class="py-1 pr-3 font-normal text-right" title="ค่ากลาง: ครึ่งหนึ่งของ Ticket แจ้งเร็วกว่านี้ ไม่เพี้ยนเพราะ Ticket ที่ช้าผิดปกติ">เวลาแจ้งปกติ</th><th class="py-1 font-normal text-right">Ticket ที่แจ้งช้าที่สุด</th>
+                    <th class="py-1 pr-3 font-normal">${T('ระดับความรุนแรง', 'Severity')}</th><th class="py-1 pr-3 font-normal">${T('ต้องแจ้งภายใน', 'Notify within')}</th>
+                    <th class="py-1 pr-3 font-normal text-right">${T('จำนวน Ticket', 'Tickets')}</th><th class="py-1 pr-3 font-normal text-right">${T('% แจ้งทันกำหนด', '% On Time')}</th>
+                    <th class="py-1 pr-3 font-normal text-right">${T('แจ้งช้าเกินกำหนด (Ticket)', 'Late (Tickets)')}</th><th class="py-1 pr-3 font-normal text-right" title="${T('ค่ากลาง: ครึ่งหนึ่งของ Ticket แจ้งเร็วกว่านี้ ไม่เพี้ยนเพราะ Ticket ที่ช้าผิดปกติ', 'Median: half of tickets were notified faster than this; not skewed by outliers')}">${T('เวลาแจ้งปกติ', 'Typical Notify Time')}</th><th class="py-1 font-normal text-right">${T('Ticket ที่แจ้งช้าที่สุด', 'Slowest Ticket')}</th>
                 </tr></thead>
                 <tbody>${rows}</tbody>
             </table></div>
@@ -145,12 +147,23 @@ function execVendorSlaPanel(sla) {
 }
 
 function execDeltaHtml(cur, prev, upIsBad) {
-    if (!prev) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
+    if (!prev) return `<div class="text-xs text-slate-500 mt-1">${execNoPrevText()}</div>`;
     const diff = cur - prev;
-    if (diff === 0) return `<div class="text-xs text-slate-400 mt-1">เท่าเดือนก่อน (${fmtNum(prev)} Ticket)</div>`;
+    if (diff === 0) return `<div class="text-xs text-slate-400 mt-1">${T(`เท่าเดือนก่อน (${fmtNum(prev)} Ticket)`, `Same as last month (${fmtNum(prev)} Tickets)`)}</div>`;
     const pct = Math.round((Math.abs(diff) / prev) * 100);
     const bad = (diff > 0) === upIsBad;
-    return `<div class="text-xs ${bad ? 'text-red-400' : 'text-emerald-400'} mt-1">${diff > 0 ? '▲' : '▼'} ${fmtNum(pct)}% จากเดือนก่อน (${fmtNum(prev)} Ticket)</div>`;
+    return `<div class="text-xs ${bad ? 'text-red-400' : 'text-emerald-400'} mt-1">${diff > 0 ? '▲' : '▼'} ${fmtNum(pct)}% ${T(`จากเดือนก่อน (${fmtNum(prev)} Ticket)`, `vs last month (${fmtNum(prev)} Tickets)`)}</div>`;
+}
+
+// ข้อความร่วมของการ์ดเทียบเดือนก่อน (ใช้หลายจุดในไฟล์นี้)
+function execNoPrevText() {
+    return T('เดือนก่อนไม่มีข้อมูลเทียบ', 'No data for previous month');
+}
+
+// "▲ เพิ่มขึ้น 5% / ▼ ลดลง 5% / = เท่าเดิม จากเดือนก่อน (40%)" d = ผลต่างเป็นจุด %, prevPct = % ของเดือนก่อน
+function execPctDeltaText(d, prevPct) {
+    const dir = d > 0 ? T(`▲ เพิ่มขึ้น ${d}%`, `▲ Up ${d}%`) : (d < 0 ? T(`▼ ลดลง ${Math.abs(d)}%`, `▼ Down ${Math.abs(d)}%`) : T('= เท่าเดิม', '= No change'));
+    return `${dir} ${T('จากเดือนก่อน', 'vs last month')} (${prevPct}%)`;
 }
 
 // จัดกลุ่มเคสตามชื่อ (เหตุการณ์ / ระบบ) แยกจำนวนตามระดับ เอา Top N; nameOf คืนค่าว่าง = ไม่ระบุ (นับแยก)
@@ -325,7 +338,7 @@ const execValueLabelsPlugin = {
             }
             // วันแรกใส่ข้อความเต็ม วันที่เท่ากันถัดไปใส่แค่ตัวเลข (ข้อความเต็มกว้างจนทับแท่งข้างเคียง)
             peaks.forEach((pk, n) => {
-                const label = n === 0 ? `สูงสุด ${fmtNum(pk.total)} Ticket` : fmtNum(pk.total);
+                const label = n === 0 ? T(`สูงสุด ${fmtNum(pk.total)} Ticket`, `Peak ${fmtNum(pk.total)} Tickets`) : fmtNum(pk.total);
                 const half = ctx.measureText(label).width / 2;
                 const x = Math.min(Math.max(pk.x, chart.chartArea.left + half), chart.chartArea.right - half);
                 put(label, x, pk.y - 6, outside, 'center', 'bottom');
@@ -425,7 +438,7 @@ function execDrawStatusBars() {
         mode: 'stack-v',
         top: hist.map(h => {   // ข้อความเหนือแท่ง: % ปิดงานของเดือนนั้น
             const total = h.status.closed + h.status.in_progress + h.status.pending;
-            return total ? `ปิดแล้ว ${execPctText(h.status.closed, total)}%` : '';
+            return total ? T(`ปิดแล้ว ${execPctText(h.status.closed, total)}%`, `${execPctText(h.status.closed, total)}% closed`) : '';
         })
     };
     execMakeChart('execChartStatus', {
@@ -441,7 +454,7 @@ function execDrawStatusBars() {
                 tooltip: { callbacks: { footer: (tips) => {
                     const h = hist[tips[0].dataIndex];
                     const total = h.status.closed + h.status.in_progress + h.status.pending;
-                    return `ปิดแล้ว ${execPctText(h.status.closed, total)}% จาก ${fmtNum(total)} Ticket`;
+                    return T(`ปิดแล้ว ${execPctText(h.status.closed, total)}% จาก ${fmtNum(total)} Ticket`, `${execPctText(h.status.closed, total)}% closed of ${fmtNum(total)} Tickets`);
                 } } }
             },
             // คลิกตรงไหนในคอลัมน์ของเดือนก็ได้ (แท่งเล็กก็คลิกง่าย) เปิด Ticket ทุกสถานะของเดือนนั้นใน Tab 3
@@ -498,7 +511,7 @@ function execRedrawCharts() {
 function execSeverityPanel(span, counts, hasData) {
     const total = counts.reduce((a, b) => a + b, 0);
     const boxes = EXEC_SEVERITIES.map((s, i) => `
-        <button type="button" onclick="execGoToHistory('${s.label}')" title="ดู Ticket ${s.label} ของเดือนนี้ใน Tab 3"
+        <button type="button" onclick="execGoToHistory('${s.label}')" title="${T(`ดู Ticket ${s.label} ของเดือนนี้ใน Tab 3`, `View ${s.label} tickets for this month in History`)}"
             class="cyber-panel rounded-xl p-3 border border-slate-700 ${s.border.replace(/^border-\S+\s*/, '')} text-center cursor-pointer hover:bg-slate-800/60 hover:border-sky-600 transition-colors font-mono${counts[i] ? '' : ' opacity-50'}">
             <div class="text-4xl font-bold ${s.text}">${fmtNum(counts[i])}</div>
             <div class="text-sm ${s.text} mt-1">${s.label}</div>
@@ -506,11 +519,11 @@ function execSeverityPanel(span, counts, hasData) {
         </button>`).join('');
     const body = hasData
         ? '<div class="relative h-[240px]"><canvas id="execChartSeverity"></canvas></div>'
-        : '<div class="h-[240px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>';
+        : `<div class="h-[240px] flex items-center justify-center text-xs font-mono text-slate-500">${T('ไม่มีข้อมูลในเดือนนี้', 'No data for this month')}</div>`;
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700">
             <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-donut"></i> Severity Distribution</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Severity</span></h4>
-            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">Severity ของ Ticket ทั้งเดือน (คลิกเพื่อดู Ticket)</p>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${T('Severity ของ Ticket ทั้งเดือน (คลิกเพื่อดู Ticket)', 'Severity of all tickets this month (click to view)')}</p>
             ${body}
             <div class="grid grid-cols-2 gap-3 pt-3 mt-3 border-t border-slate-800/80">${boxes}</div>
         </section>`;
@@ -555,7 +568,7 @@ function execChartPanel(span, title, tag, sub, canvasId, hasData, fill) {
         ? (fill
             ? `<div class="relative flex-1 min-h-[320px]"><div class="absolute inset-0"><canvas id="${canvasId}"></canvas></div></div>`
             : `<div class="relative h-[320px]"><canvas id="${canvasId}"></canvas></div>`)
-        : `<div class="${fill ? 'flex-1 min-h-[320px]' : 'h-[320px]'} flex items-center justify-center text-xs font-mono text-slate-500">ไม่มีข้อมูลในเดือนนี้</div>`;
+        : `<div class="${fill ? 'flex-1 min-h-[320px]' : 'h-[320px]'} flex items-center justify-center text-xs font-mono text-slate-500">${T('ไม่มีข้อมูลในเดือนนี้', 'No data for this month')}</div>`;
     return `
         <section class="${span} cyber-panel p-5 rounded-xl border border-slate-700${fill ? ' flex flex-col' : ''}">
             <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span>${title}</span><span class="text-[10px] text-slate-500 font-normal normal-case">${tag}</span></h4>
@@ -614,7 +627,7 @@ function execMitrePanel(m, monthText) {
     const missing = m.columns.filter(c => !c.techniques.length && EXEC_MITRE_TACTICS.includes(c.tactic)).map(c => c.tactic);
     const tile = x => {
         const pol = Object.entries(x.policies).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, c]) => `${n} (${c})`).join(' / ');
-        const tip = `${x.code} ${x.name}\n${fmtNum(x.count)} Ticket${x.tp ? ` · True Positive ${fmtNum(x.tp)}` : ''}${pol ? `\nเหตุการณ์: ${pol}` : ''}`;
+        const tip = `${x.code} ${x.name}\n${fmtNum(x.count)} Ticket${x.tp ? ` · True Positive ${fmtNum(x.tp)}` : ''}${pol ? `\n${T('เหตุการณ์', 'Events')}: ${pol}` : ''}`;
         return `<div class="mitre-tile mitre-heat-${execMitreLevel(x.count, m.max)}" title="${escapeHtml(tip)}">
             <div class="font-mono text-xs text-slate-200 font-bold">${escapeHtml(x.code)}</div>
             <div class="text-xs text-slate-300 leading-snug">${escapeHtml(x.name)}</div>
@@ -628,16 +641,17 @@ function execMitrePanel(m, monthText) {
     const legend = [1, 2, 3, 4].map(l => `<span class="mitre-tile mitre-heat-${l} inline-block w-5 h-3 p-0 align-middle"></span>`).join(' ');
     const body = found.length
         ? `<div class="mitre-grid">${cols}</div>`
-        : '<div class="h-[120px] flex items-center justify-center text-xs font-mono text-slate-500">ไม่มี Ticket ที่มีรหัส MITRE ในเดือนนี้</div>';
+        : `<div class="h-[120px] flex items-center justify-center text-xs font-mono text-slate-500">${T('ไม่มี Ticket ที่มีรหัส MITRE ในเดือนนี้', 'No tickets with a MITRE technique this month')}</div>`;
     const notes = [
-        missing.length ? `ไม่พบเหตุการณ์ในขั้น: ${missing.map(escapeHtml).join(', ')}` : '',
-        m.unknown ? `ไม่ทราบรหัส (N/A) ${fmtNum(m.unknown)} Ticket ไม่นับในตาราง` : '',
-        'รหัสมาจากช่อง MITRE ของ vendor หรือตารางชื่อ policy ของระบบ (เลื่อนเมาส์บนกล่องเพื่อดูเหตุการณ์ที่อยู่เบื้องหลัง)'
+        missing.length ? `${T('ไม่พบเหตุการณ์ในขั้น', 'No events in stages')}: ${missing.map(escapeHtml).join(', ')}` : '',
+        m.unknown ? T(`ไม่ทราบรหัส (N/A) ${fmtNum(m.unknown)} Ticket ไม่นับในตาราง`, `${fmtNum(m.unknown)} tickets with unknown technique (N/A) not shown`) : '',
+        T('รหัสมาจากช่อง MITRE ของ vendor หรือตารางชื่อ policy ของระบบ (เลื่อนเมาส์บนกล่องเพื่อดูเหตุการณ์ที่อยู่เบื้องหลัง)',
+          "Technique IDs come from the vendor's MITRE field or the system's policy-name table (hover a cell to see the events)")
     ].filter(Boolean);
     return `
         <section data-slide="4" class="lg:col-span-12 cyber-panel p-5 rounded-xl border border-slate-700">
             <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-target"></i> MITRE ATT&amp;CK Heatmap</span><span class="text-[10px] text-slate-500 font-normal normal-case">Techniques by Tactic</span></h4>
-            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${escapeHtml(monthText)} · เทคนิคการโจมตีที่พบ เรียงตามขั้นของการโจมตี ตัวเลข = จำนวน Ticket (TP = ภัยคุกคามจริง) · สีเข้ม = พบมาก <span class="whitespace-nowrap ml-2">น้อย ${legend} มาก</span></p>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${escapeHtml(monthText)} · ${T('เทคนิคการโจมตีที่พบ เรียงตามขั้นของการโจมตี ตัวเลข = จำนวน Ticket (TP = ภัยคุกคามจริง) · สีเข้ม = พบมาก', 'Attack techniques observed, ordered by attack stage. Number = tickets (TP = real threat) · Darker = more frequent')} <span class="whitespace-nowrap ml-2">${T('น้อย', 'Low')} ${legend} ${T('มาก', 'High')}</span></p>
             ${body}
             <div class="mt-3 text-xs text-slate-500 font-mono space-y-0.5">${notes.map(n => `<div>${n}</div>`).join('')}</div>
         </section>`;
@@ -649,7 +663,8 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     const prevYm = execShiftMonth(ym, -1);
     document.getElementById('execTitle').innerHTML = `<i class="ic ic-briefcase"></i> SOC Executive Summary · ${escapeHtml(execMonthLabel(ym))}`;
     document.getElementById('execSubtitle').textContent =
-        `เทียบกับ ${execMonthLabel(prevYm)} · คลิกกราฟหรือกล่องตัวเลขเพื่อดู Ticket ใน Tab Incident History Logs`;
+        T(`เทียบกับ ${execMonthLabel(prevYm)} · คลิกกราฟหรือกล่องตัวเลขเพื่อดู Ticket ใน Tab Incident History Logs`,
+          `Compared with ${execMonthLabel(prevYm)} · Click a chart or card to view tickets in Incident History Logs`);
 
     // --- เตรียมข้อมูล ---
     const prevItems = execAllItems.filter(it => execMonthOf(it) === prevYm);
@@ -696,20 +711,22 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
             ${extra}
         </button>`;
     const pctDiff = closedPrev.counted ? closedNow.pct - closedPrev.pct : null;
+    const ofTickets = (a, b) => T(`${fmtNum(a)} จาก ${fmtNum(b)} Ticket`, `${fmtNum(a)} of ${fmtNum(b)} Tickets`);
+    const viewTip = (th, en) => T(`ดู Ticket ${th}ของเดือนนี้ใน Tab 3`, `View ${en} for this month in History`);
     const pctExtra = pctDiff === null
-        ? '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>'
-        : `<div class="text-xs ${pctDiff >= 0 ? 'text-emerald-400' : 'text-red-400'} mt-1">${pctDiff > 0 ? `▲ เพิ่มขึ้น ${pctDiff}%` : (pctDiff < 0 ? `▼ ลดลง ${Math.abs(pctDiff)}%` : '= เท่าเดิม')} จากเดือนก่อน (${closedPrev.text}%)</div>`;
+        ? `<div class="text-xs text-slate-500 mt-1">${execNoPrevText()}</div>`
+        : `<div class="text-xs ${pctDiff >= 0 ? 'text-emerald-400' : 'text-red-400'} mt-1">${execPctDeltaText(pctDiff, closedPrev.text)}</div>`;
     const kpis = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
-            ${card("execGoToHistory('')", 'ดู Ticket ทั้งหมดของเดือนนี้ใน Tab 3', 'border-slate-700 acc-white', fmtNum(items.length), 'text-slate-200', 'Ticket ทั้งหมด', execDeltaHtml(items.length, prevItems.length, true))}
-            ${card("execGoToHistory(['Critical', 'High'])", 'ดู Ticket Critical และ High ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-orange', fmtNum(severeNow), 'text-orange-400', 'Critical + High',
+            ${card("execGoToHistory('')", viewTip('ทั้งหมด', 'all tickets'), 'border-slate-700 acc-white', fmtNum(items.length), 'text-slate-200', T('Ticket ทั้งหมด', 'Total Tickets'), execDeltaHtml(items.length, prevItems.length, true))}
+            ${card("execGoToHistory(['Critical', 'High'])", viewTip('Critical และ High ', 'Critical and High tickets'), 'border-slate-700 acc-orange', fmtNum(severeNow), 'text-orange-400', 'Critical + High',
                 `<div class="text-xs text-slate-400 mt-1">Critical ${fmtNum(cur.critical)} · High ${fmtNum(cur.high)}</div>${execDeltaHtml(severeNow, severePrev, true)}`)}
-            ${card("execGoToHistory('', '', 'closed')", 'ดู Ticket ที่ปิดแล้วของเดือนนี้ใน Tab 3', 'border-slate-700 acc-purple', `${closedNow.text}%`, 'exec-num-purple', 'ปิดงานแล้ว',
-                `<div class="text-xs text-slate-400 mt-1">${fmtNum(closedNow.closed)} จาก ${fmtNum(closedNow.counted)} Ticket</div>${pctExtra}`)}
-            ${card('execGoToReview()', 'ดู Ticket ที่รอตรวจสอบของเดือนนี้ใน Tab 3', 'border-slate-700 acc-yellow',
-                fmtNum(needReview), 'text-yellow-400', 'รอ Analyst ตรวจสอบ',
-                `<div class="text-xs text-slate-400 mt-1">ตรวจแล้ว ${fmtNum(reviewedDone)} จาก ${fmtNum(reviewTotal)} Ticket ที่ติดธง (${reviewedPct}%)</div>`
-                + '<div class="text-xs text-slate-400 mt-1">ตัวเลขอาจเปลี่ยนหลังยืนยัน</div>')}
+            ${card("execGoToHistory('', '', 'closed')", viewTip('ที่ปิดแล้ว', 'closed tickets'), 'border-slate-700 acc-purple', `${closedNow.text}%`, 'exec-num-purple', T('ปิดงานแล้ว', 'Closed'),
+                `<div class="text-xs text-slate-400 mt-1">${ofTickets(closedNow.closed, closedNow.counted)}</div>${pctExtra}`)}
+            ${card('execGoToReview()', viewTip('ที่รอตรวจสอบ', 'tickets pending review'), 'border-slate-700 acc-yellow',
+                fmtNum(needReview), 'text-yellow-400', T('รอ Analyst ตรวจสอบ', 'Pending Analyst Review'),
+                `<div class="text-xs text-slate-400 mt-1">${T(`ตรวจแล้ว ${fmtNum(reviewedDone)} จาก ${fmtNum(reviewTotal)} Ticket ที่ติดธง (${reviewedPct}%)`, `${fmtNum(reviewedDone)} of ${fmtNum(reviewTotal)} flagged tickets reviewed (${reviewedPct}%)`)}</div>`
+                + `<div class="text-xs text-slate-400 mt-1">${T('ตัวเลขอาจเปลี่ยนหลังยืนยัน', 'Figures may change after review')}</div>`)}
         </div>`;
 
     // สัดส่วน True Positive / False Positive ของ Ticket ทั้งเดือน (Verdict สุดท้าย = override_verdict || verdict) ไม่ขึ้นกับว่าระบุ Severity ได้หรือไม่
@@ -732,40 +749,44 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
     const sNow = vShare(vNow);
     const sPrev = vShare(vPrev);
     const vPctExtra = (key, cls) => {
-        if (!vPrev.total) return '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>';
+        if (!vPrev.total) return `<div class="text-xs text-slate-500 mt-1">${execNoPrevText()}</div>`;
         const d = Math.round((sNow[key] - sPrev[key]) * 10) / 10;
-        return `<div class="text-xs ${cls} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${sPrev[key]}%)</div>`;
+        return `<div class="text-xs ${cls} mt-1">${execPctDeltaText(d, sPrev[key])}</div>`;
     };
     // การ์ด Vendor SLA ต่อจาก FP: % ทัน SLA Response (เทียบเป้าหมาย EXEC_VENDOR_SLA_TARGET) + มัธยฐานเวลาแจ้ง + จำนวนที่เกิน + ความครอบคลุมข้อมูล
     const sla = execVendorSlaStats(items);
     const slaPrev = execVendorSlaStats(prevItems);
     const slaGo = sla.breached ? 'breached' : (sla.judged ? 'met' : 'nodata');
-    const slaTitle = { breached: 'ดู Ticket ที่ vendor แจ้งเกิน SLA ของเดือนนี้ใน Tab 3', met: 'ดู Ticket ที่ vendor แจ้งทัน SLA ของเดือนนี้ใน Tab 3', nodata: 'ดู Ticket ที่ยังไม่มีข้อมูลเวลาแจ้งของเดือนนี้ใน Tab 3' }[slaGo];
+    const slaTitle = {
+        breached: viewTip('ที่ vendor แจ้งเกิน SLA ', 'tickets notified over SLA'),
+        met: viewTip('ที่ vendor แจ้งทัน SLA ', 'tickets notified within SLA'),
+        nodata: viewTip('ที่ยังไม่มีข้อมูลเวลาแจ้ง', 'tickets without notification time')
+    }[slaGo];
     const slaDelta = (sla.pct === null || slaPrev.pct === null)
-        ? '<div class="text-xs text-slate-500 mt-1">เดือนก่อนไม่มีข้อมูลเทียบ</div>'
+        ? `<div class="text-xs text-slate-500 mt-1">${execNoPrevText()}</div>`
         : (() => {
             const d = Math.round((sla.pct - slaPrev.pct) * 10) / 10;
-            return `<div class="text-xs ${d >= 0 ? 'text-sky-400' : 'text-red-400'} mt-1">${d > 0 ? `▲ เพิ่มขึ้น ${d}%` : (d < 0 ? `▼ ลดลง ${Math.abs(d)}%` : '= เท่าเดิม')} จากเดือนก่อน (${slaPrev.pct}%)</div>`;
+            return `<div class="text-xs ${d >= 0 ? 'text-sky-400' : 'text-red-400'} mt-1">${execPctDeltaText(d, slaPrev.pct)}</div>`;
         })();
     const slaExtra = sla.judged
-        ? `<div class="text-xs text-slate-400 mt-1">เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}% · เวลาแจ้งปกติ ${vendorMinutesText(sla.median)}</div>`
-          + `<div class="text-xs ${sla.breached ? 'text-red-400 font-bold' : 'text-slate-400'} mt-1">เกิน SLA ${fmtNum(sla.breached)} Ticket</div>`
-          + `<div class="text-xs text-slate-500 mt-1">มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket</div>${slaDelta}`
-        : '<div class="text-xs text-slate-500 mt-1">ยังไม่มีข้อมูลเวลาแจ้งของเดือนนี้ (วางเนื้อเมล vendor ใน Tab 1 หรือนำเข้าจาก Excel)</div>';
+        ? `<div class="text-xs text-slate-400 mt-1">${T('เป้าหมาย', 'Target')} ≥ ${EXEC_VENDOR_SLA_TARGET}% · ${T('เวลาแจ้งปกติ', 'Typical notify time')} ${vendorMinutesText(sla.median)}</div>`
+          + `<div class="text-xs ${sla.breached ? 'text-red-400 font-bold' : 'text-slate-400'} mt-1">${T(`เกิน SLA ${fmtNum(sla.breached)} Ticket`, `${fmtNum(sla.breached)} Tickets over SLA`)}</div>`
+          + `<div class="text-xs text-slate-500 mt-1">${T(`มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket`, `Data available: ${fmtNum(sla.withData)} of ${fmtNum(sla.total)}`)}</div>${slaDelta}`
+        : `<div class="text-xs text-slate-500 mt-1">${T('ยังไม่มีข้อมูลเวลาแจ้งของเดือนนี้ (วางเนื้อเมล vendor ใน Tab 1 หรือนำเข้าจาก Excel)', 'No notification time data for this month yet (paste vendor email in Tab 1 or import from Excel)')}</div>`;
     const slaCls = sla.pct === null ? 'text-slate-400' : (sla.pct >= EXEC_VENDOR_SLA_TARGET ? 'text-sky-400' : 'text-red-400');   // ฟ้า = สีเดียวกับแถบซ้ายของการ์ด (acc-sky) เจ้าของเลือก
 
     const verdictKpis = vNow.total ? `
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono">
-            ${card("execGoToVerdict('True Positive')", 'ดู Ticket True Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-red', `${sNow.tp}%`, 'text-red-400', 'True Positive (ภัยคุกคามจริง)',
-                `<div class="text-xs text-slate-400 mt-1">${fmtNum(vNow.tp)} จาก ${fmtNum(vNow.total)} Ticket</div>${vPctExtra('tp', 'text-red-400')}`)}
-            ${card("execGoToVerdict('False Positive')", 'ดู Ticket False Positive ของเดือนนี้ใน Tab 3', 'border-slate-700 acc-green', `${sNow.fp}%`, 'text-emerald-400', 'False Positive (แจ้งเตือนผิดพลาด)',
-                `<div class="text-xs text-slate-400 mt-1">${fmtNum(vNow.fp)} จาก ${fmtNum(vNow.total)} Ticket</div>${vPctExtra('fp', 'text-emerald-400')}`)}
-            ${card(`execGoToVendorSla('${slaGo}')`, slaTitle, 'border-slate-700 acc-sky', sla.pct === null ? '—' : `${sla.pct}%`, slaCls, 'Vendor แจ้งทัน SLA', slaExtra)}
+            ${card("execGoToVerdict('True Positive')", viewTip('True Positive ', 'True Positive tickets'), 'border-slate-700 acc-red', `${sNow.tp}%`, 'text-red-400', T('True Positive (ภัยคุกคามจริง)', 'True Positive (Real Threat)'),
+                `<div class="text-xs text-slate-400 mt-1">${ofTickets(vNow.tp, vNow.total)}</div>${vPctExtra('tp', 'text-red-400')}`)}
+            ${card("execGoToVerdict('False Positive')", viewTip('False Positive ', 'False Positive tickets'), 'border-slate-700 acc-green', `${sNow.fp}%`, 'text-emerald-400', T('False Positive (แจ้งเตือนผิดพลาด)', 'False Positive (False Alarm)'),
+                `<div class="text-xs text-slate-400 mt-1">${ofTickets(vNow.fp, vNow.total)}</div>${vPctExtra('fp', 'text-emerald-400')}`)}
+            ${card(`execGoToVendorSla('${slaGo}')`, slaTitle, 'border-slate-700 acc-sky', sla.pct === null ? '—' : `${sla.pct}%`, slaCls, T('Vendor แจ้งทัน SLA', 'Vendor Notified within SLA'), slaExtra)}
         </div>` : '';
 
     const unknownNote = unknownSev > 0
-        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3"><i class="ic ic-warn"></i> มี ${fmtNum(unknownSev)} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)</div>` : '';
-    const sysNote = st.systems.missing > 0 ? ` · ไม่ระบุระบบ ${fmtNum(st.systems.missing)} Ticket` : '';
+        ? `<div class="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-lg p-3"><i class="ic ic-warn"></i> ${T(`มี ${fmtNum(unknownSev)} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในกราฟ)`, `${fmtNum(unknownSev)} tickets have no severity (excluded from charts)`)}</div>` : '';
+    const sysNote = st.systems.missing > 0 ? ` · ${T(`ไม่ระบุระบบ ${fmtNum(st.systems.missing)} Ticket`, `${fmtNum(st.systems.missing)} tickets without system`)}` : '';
 
     execDestroyCharts();
     content.innerHTML = `
@@ -774,25 +795,26 @@ async function execRenderChartsView(ym, items, buckets, unknownSev, detailHtml) 
                 ${kpis}
                 ${verdictKpis}
                 ${unknownNote}
-                <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">กำลังโหลดข้อความสรุป...</div>
+                <div id="execNotesBox" class="cyber-panel p-5 rounded-xl text-xs font-mono text-slate-500">${T('กำลังโหลดข้อความสรุป...', 'Loading summary...')}</div>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div data-slide="2" class="contents">
                 ${execSeverityPanel('lg:col-span-4', EXEC_SEVERITIES.map(s => st.buckets[s.key].length), countedTotal > 0)}
-                ${execChartPanel('lg:col-span-8', '<i class="ic ic-trend"></i> Daily Trend', 'Tickets per Day', `จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, 'execChartDaily', countedTotal > 0, true)}
+                ${execChartPanel('lg:col-span-8', '<i class="ic ic-trend"></i> Daily Trend', 'Tickets per Day', T(`จำนวน Ticket ต่อวัน ${escapeHtml(execMonthLabel(ym))} (คลิกที่วันเพื่อดู Ticket ทุกระดับของวันนั้น)`, `Tickets per day, ${escapeHtml(execMonthLabel(ym))} (click a day to view its tickets)`), 'execChartDaily', countedTotal > 0, true)}
                 </div>
                 <div data-slide="3" class="contents">
-                ${execChartPanel('lg:col-span-6', `<i class="ic ic-target"></i> Top ${EXEC_TOP_N} Events`, 'By Severity', 'เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'execChartEvents', st.events.rows.length > 0)}
+                ${execChartPanel('lg:col-span-6', `<i class="ic ic-target"></i> Top ${EXEC_TOP_N} Events`, 'By Severity', T('เรียงตามจำนวนที่พบ แยกสีตามระดับ (เลื่อนเมาส์ดูชื่อเต็ม)', 'Sorted by count, colored by severity (hover for full name)'), 'execChartEvents', st.events.rows.length > 0)}
                 </div>
                 <div data-slide="3" class="contents">
-                ${execChartPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Systems`, 'By Log Source', `นับตามระบบต้นทางของ Log (Log Source)${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
-                ${execAssetPanel('lg:col-span-6', `<i class="ic ic-user"></i> Top ${EXEC_TOP_N} Targeted Users`, 'By Account', execGroupBySeverity(buckets, it => execAssetName(it.account_name || it.username)), 'text-sky-400', 'ไม่มีข้อมูล User')}
-                ${execAssetPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Targeted Hosts`, 'By Hostname', execGroupBySeverity(buckets, it => execAssetName(it.hostname)), 'text-sky-400', 'ไม่มีข้อมูล Host')}
+                ${execChartPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Systems`, 'By Log Source', `${T('นับตามระบบต้นทางของ Log (Log Source)', 'Counted by log source system')}${sysNote}`, 'execChartSystems', st.systems.rows.length > 0)}
+                ${execAssetPanel('lg:col-span-6', `<i class="ic ic-user"></i> Top ${EXEC_TOP_N} Targeted Users`, 'By Account', execGroupBySeverity(buckets, it => execAssetName(it.account_name || it.username)), 'text-sky-400', T('ไม่มีข้อมูล User', 'No user data'))}
+                ${execAssetPanel('lg:col-span-6', `<i class="ic ic-monitor"></i> Top ${EXEC_TOP_N} Targeted Hosts`, 'By Hostname', execGroupBySeverity(buckets, it => execAssetName(it.hostname)), 'text-sky-400', T('ไม่มีข้อมูล Host', 'No host data'))}
                 </div>
                 ${execMitrePanel(st.mitre, execMonthLabel(ym))}
                 <div data-slide="2" class="contents">
-                ${execChartPanel('lg:col-span-6', '<i class="ic ic-chart"></i> Monthly Comparison', 'By Severity', `จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, 'execChartHistory', true)}
-                ${execChartPanel('lg:col-span-6', '<i class="ic ic-checkc"></i> Ticket Status', 'Month Comparison', `ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`, 'execChartStatus', countedTotal > 0)}
+                ${execChartPanel('lg:col-span-6', '<i class="ic ic-chart"></i> Monthly Comparison', 'By Severity', T(`จำนวน Ticket รายเดือน แยกตามระดับ เปรียบเทียบ ${span} เดือน (คลิกที่เดือนเพื่อดู Ticket ทุกระดับของเดือนนั้น)`, `Monthly tickets by severity, ${span}-month comparison (click a month to view)`), 'execChartHistory', true)}
+                ${execChartPanel('lg:col-span-6', '<i class="ic ic-checkc"></i> Ticket Status', 'Month Comparison', T(`ปิดแล้ว / กำลังดำเนินการ / รอดำเนินการ เปรียบเทียบ ${span} เดือน (สถานะปัจจุบันของ Ticket ในแต่ละเดือน · คลิกที่เดือนเพื่อดู Ticket ทุกสถานะของเดือนนั้น)`,
+                  `Closed / In Progress / Pending, ${span}-month comparison (current status of each month's tickets · click a month to view)`), 'execChartStatus', countedTotal > 0)}
                 ${execVendorSlaPanel(sla)}
                 </div>
             </div>

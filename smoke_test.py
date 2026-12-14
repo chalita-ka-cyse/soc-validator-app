@@ -3081,7 +3081,7 @@ def main():
         # ลำดับโหลดสคริปต์/CSS ต้องตรงกับที่เขียนไว้ใน CLAUDE.md (ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน สลับลำดับแล้วโหลดไม่ขึ้น)
         _js_order = re.findall(r'<script src="js/(\w+)\.js">', html)
         _css_order = re.findall(r'<link rel="stylesheet" href="css/(\w+)\.css">', html)
-        _js_expect = ["config", "auth", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
+        _js_expect = ["config", "i18n", "auth", "history", "historycase", "historybulk", "dashinsights", "charts", "dashnotes",
                       "executive", "execcharts", "execpresent", "reportpdf", "ipcheck", "bulkimport", "admin", "ui", "app"]
         _css_expect = ["style", "theme", "icons", "typography", "tailwind"]   # tailwind ต้องท้ายสุด (ตำแหน่งเดียวกับ <style> ที่สคริปต์ CDN เดิมต่อท้าย <head>)
         check("หน้าเว็บ: ลำดับโหลดสคริปต์ JS และ CSS ตรงกับ CLAUDE.md และไฟล์มีอยู่จริงทุกไฟล์",
@@ -3089,6 +3089,25 @@ def main():
               and all(os.path.isfile(os.path.join(fe, "js", f"{n}.js")) for n in _js_order)
               and all(os.path.isfile(os.path.join(fe, "css", f"{n}.css")) for n in _css_order),
               f"JS: {_js_order} / CSS: {_css_order}")
+        # สลับภาษา TH/EN (i18n.js): ทุก T('ไทย', 'English') ต้องมีครบสองภาษา (ไม่มี T ที่มีแค่ภาษาไทย) และข้อความอังกฤษต้องไม่มีอักษรไทย
+        _i18n_js = open(os.path.join(fe, "js", "i18n.js"), encoding="utf-8").read()
+        _str_lit = r"""('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`]*`)"""
+        _t_single, _t_en_thai, _t_pairs = [], [], 0
+        for _f in sorted(os.listdir(os.path.join(fe, "js"))):
+            if not _f.endswith(".js") or _f == "i18n.js":
+                continue
+            _src = open(os.path.join(fe, "js", _f), encoding="utf-8").read()
+            _t_single += [f"{_f}: {m.group(1)[:40]}" for m in re.finditer(r"\bT\(\s*" + _str_lit + r"\s*\)", _src)]
+            for m in re.finditer(r"\bT\(\s*" + _str_lit + r"\s*,\s*" + _str_lit, _src):
+                _t_pairs += 1
+                if re.search("[฀-๿]", m.group(2)) or len(m.group(2)) <= 2:
+                    _t_en_thai.append(f"{_f}: {m.group(2)[:40]}")
+        _data_en_bad = [v for v in re.findall(r'data-en(?:-title)?="([^"]*)"', html) if not v.strip() or re.search("[฀-๿]", v)]
+        check("สลับภาษา TH/EN: i18n.js มี T/setLang + ปุ่ม langBtnTh/langBtnEn, ทุก T() มีครบสองภาษา, ข้อความอังกฤษไม่มีอักษรไทย, data-en ไม่ว่าง",
+              all(p in _i18n_js for p in ("function T(", "function setLang(", "function applyStaticLang(", "'soc_lang'"))
+              and 'onclick="setLang(\'th\')"' in html and 'onclick="setLang(\'en\')"' in html
+              and _t_pairs >= 100 and not _t_single and not _t_en_thai and not _data_en_bad,
+              f"คู่ T(): {_t_pairs} / มีแค่ไทย: {_t_single[:3]} / อังกฤษมีไทย: {_t_en_thai[:3]} / data-en ผิด: {_data_en_bad[:3]}")
         # ปุ่มนำเข้าหลายไฟล์ใน Tab 1 ต่อกับ endpoint จริง, ข้อความจากไฟล์ผ่าน escapeHtml, CSV กันสูตร, ไม่เก็บรหัสผ่านในเบราว์เซอร์
         _bulk_js = open(os.path.join(fe, "js", "bulkimport.js"), encoding="utf-8").read()
         _analyzer_html = html.split('id="mainPage-analyzer"', 1)[-1].split('id="mainPage-dashboard"', 1)[0]

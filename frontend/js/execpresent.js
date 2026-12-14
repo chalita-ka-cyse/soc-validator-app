@@ -40,10 +40,10 @@ function execPresentRenderBar() {
             ${tabs}
             <span class="flex-1"></span>
             <span class="text-xs text-slate-400 font-mono">${execPresentSlide} / ${EXEC_SLIDES.length}</span>
-            <button type="button" onclick="execPresentStep(-1)" title="หน้าก่อนหน้า (ปุ่มลูกศรซ้าย)" class="${base}${off}">◀</button>
-            <button type="button" onclick="execPresentStep(1)" title="หน้าถัดไป (ปุ่มลูกศรขวา)" class="${base}${off}">▶</button>
-            <button type="button" onclick="execPresentFullscreen()" title="${full ? 'ย่อกลับเป็นจอปกติ' : 'ขยายเต็มจอ'}" class="${base}${off}"><i class="ic ic-monitor"></i> ${full ? 'ย่อหน้าจอ' : 'เต็มจอ'}</button>
-            <button type="button" onclick="execPresentStop()" title="ออกจากโหมดพรีเซนต์ กลับหน้า Executive ปกติ (ปุ่ม Esc)" class="${base}${off}"><i class="ic ic-x"></i> ออกพรีเซนต์</button>
+            <button type="button" onclick="execPresentStep(-1)" title="${T('หน้าก่อนหน้า (ปุ่มลูกศรซ้าย)', 'Previous slide (Left arrow)')}" class="${base}${off}">◀</button>
+            <button type="button" onclick="execPresentStep(1)" title="${T('หน้าถัดไป (ปุ่มลูกศรขวา)', 'Next slide (Right arrow)')}" class="${base}${off}">▶</button>
+            <button type="button" onclick="execPresentFullscreen()" title="${full ? T('ย่อกลับเป็นจอปกติ', 'Exit full screen') : T('ขยายเต็มจอ', 'Full screen')}" class="${base}${off}"><i class="ic ic-monitor"></i> ${full ? T('ย่อหน้าจอ', 'Exit Full Screen') : T('เต็มจอ', 'Full Screen')}</button>
+            <button type="button" onclick="execPresentStop()" title="${T('ออกจากโหมดพรีเซนต์ กลับหน้า Executive ปกติ (ปุ่ม Esc)', 'Exit presentation mode (Esc)')}" class="${base}${off}"><i class="ic ic-x"></i> ${T('ออกพรีเซนต์', 'Exit Presentation')}</button>
         </div>`;
 }
 
@@ -63,7 +63,7 @@ function execPresentEventRow(g, ref, sevLabel, lead) {
         <tr class="border-b border-slate-800/60 align-top">
             <td class="p-2.5 whitespace-nowrap">${lead}</td>
             <td class="p-2.5 break-words">
-                <button type="button" onclick="execGoToEvent('${sevLabel}', '${ref}')" title="ดู Ticket ของเหตุการณ์นี้ใน Tab Incident History Logs"
+                <button type="button" onclick="execGoToEvent('${sevLabel}', '${ref}')" title="${T('ดู Ticket ของเหตุการณ์นี้ใน Tab Incident History Logs', 'View tickets of this event in Incident History Logs')}"
                     class="text-left text-slate-200 hover:text-sky-300 hover:underline cursor-pointer break-words max-w-full font-bold">${escapeHtml(g.name)}</button>
             </td>
             <td class="p-2.5 text-slate-200 whitespace-nowrap">${fmtNum(g.count)} Ticket</td>
@@ -79,7 +79,7 @@ function execPresentTable(rowsHtml, leadTitle) {
             <table class="w-full table-fixed text-left font-mono text-xs">
                 <colgroup><col style="width: 9%"><col style="width: 27%"><col style="width: 11%"><col style="width: 38%"><col style="width: 15%"></colgroup>
                 <thead><tr class="border-b border-slate-700 text-slate-400">
-                    <th class="p-2.5">${leadTitle}</th><th class="p-2.5">เหตุการณ์</th><th class="p-2.5">จำนวนที่พบ</th><th class="p-2.5">คืออะไร</th><th class="p-2.5">สถานะ</th>
+                    <th class="p-2.5">${leadTitle}</th><th class="p-2.5">${T('เหตุการณ์', 'Event')}</th><th class="p-2.5">${T('จำนวนที่พบ', 'Count')}</th><th class="p-2.5">${T('คืออะไร', 'Description')}</th><th class="p-2.5">${T('สถานะ', 'Status')}</th>
                 </tr></thead>
                 <tbody>${rowsHtml}</tbody>
             </table>
@@ -98,8 +98,8 @@ function execPresentFillEvents() {
         execEventNames[`all:${i}`] = g.name;
         return execPresentEventRow(g, `all:${i}`, '', `<span class="text-sky-400 font-bold text-base">${i + 1}</span>`);
     }).join('');
-    const topHtml = top.length ? execPresentTable(topRows, 'อันดับ')
-        : '<div class="text-center text-slate-500 font-mono text-sm py-4">ไม่มี Ticket ในเดือนนี้</div>';
+    const topHtml = top.length ? execPresentTable(topRows, T('อันดับ', 'Rank'))
+        : `<div class="text-center text-slate-500 font-mono text-sm py-4">${T('ไม่มี Ticket ในเดือนนี้', 'No tickets this month')}</div>`;
 
     const severe = [];
     ['critical', 'high', 'medium'].forEach(key => {
@@ -113,19 +113,19 @@ function execPresentFillEvents() {
     }).join('');
     const sevCounts = ['critical', 'high', 'medium'].map(k => `${EXEC_SEVERITIES.find(x => x.key === k).label} ${fmtNum(st.buckets[k].length)}`).join(' · ');
     const moreNote = severe.length > shown.length
-        ? `<div class="text-xs font-mono text-slate-500 mt-2">และอีก ${fmtNum(severe.length - shown.length)} เหตุการณ์ (ดูทั้งหมดได้ในหน้า Executive ปกติหรือ Tab Incident History Logs)</div>` : '';
-    const sevHtml = severe.length ? execPresentTable(sevRows, 'ระดับ') + moreNote
-        : '<div class="text-center text-emerald-400 font-mono text-sm py-4">เดือนนี้ไม่มี Ticket ระดับ Critical / High / Medium</div>';
+        ? `<div class="text-xs font-mono text-slate-500 mt-2">${T(`และอีก ${fmtNum(severe.length - shown.length)} เหตุการณ์ (ดูทั้งหมดได้ในหน้า Executive ปกติหรือ Tab Incident History Logs)`, `and ${fmtNum(severe.length - shown.length)} more events (see the normal Executive view or Incident History Logs)`)}</div>` : '';
+    const sevHtml = severe.length ? execPresentTable(sevRows, T('ระดับ', 'Severity')) + moreNote
+        : `<div class="text-center text-emerald-400 font-mono text-sm py-4">${T('เดือนนี้ไม่มี Ticket ระดับ Critical / High / Medium', 'No Critical / High / Medium tickets this month')}</div>`;
 
     box.innerHTML = `
         <section class="cyber-panel p-5 rounded-xl border border-slate-700">
             <h4 class="text-sm font-bold text-sky-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-target"></i> Top ${EXEC_TOP_N} Events</span><span class="text-[10px] text-slate-500 font-normal normal-case">All Severities</span></h4>
-            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${monthText} · รวมทุกระดับ เรียงตามจำนวนที่พบ (คลิกชื่อเหตุการณ์เพื่อดู Ticket)</p>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${monthText} · ${T('รวมทุกระดับ เรียงตามจำนวนที่พบ (คลิกชื่อเหตุการณ์เพื่อดู Ticket)', 'All severities, sorted by count (click an event to view tickets)')}</p>
             ${topHtml}
         </section>
         <section class="cyber-panel p-5 rounded-xl border border-slate-700">
             <h4 class="text-sm font-bold text-yellow-400 uppercase tracking-wider flex items-center justify-between gap-2"><span><i class="ic ic-warn"></i> Medium &amp; Above</span><span class="text-[10px] text-slate-500 font-normal normal-case">By Vendor Severity</span></h4>
-            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${monthText} · Ticket ระดับ Medium ขึ้นไป ตาม Vendor Severity · ${escapeHtml(sevCounts)}</p>
+            <p class="text-xs text-slate-400 mt-1 mb-3 font-mono">${monthText} · ${T('Ticket ระดับ Medium ขึ้นไป ตาม Vendor Severity', 'Medium and above tickets (Vendor Severity)')} · ${escapeHtml(sevCounts)}</p>
             ${sevHtml}
         </section>`;
 }

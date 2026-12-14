@@ -33,6 +33,7 @@
 
     <!-- JS MODULES -->
     <script src="js/config.js"></script>
+    <script src="js/i18n.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/history.js"></script>
     <script src="js/historycase.js"></script>
@@ -67,7 +68,7 @@
                         <h1 class="glass-title text-xl">Log Validation &amp; Summary</h1>
                         <span class="glass-muted text-xs">v1.0</span>
                     </div>
-                    <p class="glass-muted text-sm mt-0.5">ระบบตรวจสอบรายงาน Vendor Log อัตโนมัติ (รองรับ Text, PDF &amp; รูปภาพ Log)</p>
+                    <p class="glass-muted text-sm mt-0.5" data-en="Automated Vendor Log Report Validation (Text, PDF &amp; Image Logs)">ระบบตรวจสอบรายงาน Vendor Log อัตโนมัติ (รองรับ Text, PDF &amp; รูปภาพ Log)</p>
                 </div>
             </div>
 
@@ -100,6 +101,13 @@
                         class="glass-seg-btn">
                         <svg class="glass-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
                     </button>
+                </div>
+                <!-- สลับภาษา TH / EN (i18n.js) ค่าเริ่มต้น TH -->
+                <div class="glass-seg" role="group" aria-label="Language">
+                    <button id="langBtnTh" onclick="setLang('th')" title="ภาษาไทย" aria-label="ภาษาไทย"
+                        class="glass-seg-btn is-on"><span class="text-xs font-bold">TH</span></button>
+                    <button id="langBtnEn" onclick="setLang('en')" title="English" aria-label="English"
+                        class="glass-seg-btn"><span class="text-xs font-bold">EN</span></button>
                 </div>
                 <!-- เมนูผู้ใช้: ชื่อ/role, เปลี่ยนรหัสผ่าน, จัดการบัญชี (เฉพาะ Admin), ออกจากระบบ (แสดงหลังล็อกอินสำเร็จ) -->
                 <div id="userMenuWrap" class="hidden relative">
@@ -913,7 +921,7 @@
                     <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
                         <span id="execCompareWrap">
                             <span class="text-slate-400">Compare:</span>
-                            <select id="execCompareSelect" onchange="renderExecutiveReport()" title="เปรียบเทียบกี่เดือน รวมเดือนที่เลือก เช่น 12 = เดือนที่เลือกและถอยไปอีก 11 เดือน (กราฟสถานะและกราฟเทียบย้อนหลัง)"
+                            <select id="execCompareSelect" onchange="renderExecutiveReport()" data-en-title="Number of months to compare, including the selected month (status and monthly comparison charts)" title="เปรียบเทียบกี่เดือน รวมเดือนที่เลือก เช่น 12 = เดือนที่เลือกและถอยไปอีก 11 เดือน (กราฟสถานะและกราฟเทียบย้อนหลัง)"
                                 class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none">
                                 <option value="2" selected>2 months</option>
                                 <option value="3">3 months</option>
@@ -926,9 +934,9 @@
                             class="bg-[#030509] border border-slate-700 text-sky-300 rounded px-2 py-1 focus:outline-none"></select>
                         <!-- ปุ่มอยู่หลังตัวกรองเดือน; className ของปุ่มถูกตั้งใหม่ใน execcharts.js จึงเว้นระยะด้วย ml-2 ที่ตัวคั่นนี้ -->
                         <span class="ml-2" aria-hidden="true"></span>
-                        <button id="execValuesBtn" onclick="execToggleValues()" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)"><i class="ic ic-hash"></i> Show Values</button>
-                        <button id="execPresentBtn" onclick="execPresentToggle()" title="โหมดพรีเซนต์: แบ่งเป็นหน้าสไลด์ ใช้ลูกศรซ้าย/ขวาเปลี่ยนหน้า Esc ออก" class="px-3 py-1 rounded border font-mono text-xs bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-monitor"></i> Present</button>
-                        <button id="execPdfBtn" onclick="rpExportExecutive()" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)"><i class="ic ic-file"></i> Export PDF</button>
+                        <button id="execValuesBtn" onclick="execToggleValues()" data-en-title="Show/hide values on charts (PDF always shows values)" title="เปิด/ปิดตัวเลขบนกราฟ (ไฟล์ PDF แสดงตัวเลขเสมอ)"><i class="ic ic-hash"></i> Show Values</button>
+                        <button id="execPresentBtn" onclick="execPresentToggle()" data-en-title="Presentation mode: slides, use left/right arrows to navigate, Esc to exit" title="โหมดพรีเซนต์: แบ่งเป็นหน้าสไลด์ ใช้ลูกศรซ้าย/ขวาเปลี่ยนหน้า Esc ออก" class="px-3 py-1 rounded border font-mono text-xs bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700"><i class="ic ic-monitor"></i> Present</button>
+                        <button id="execPdfBtn" onclick="rpExportExecutive()" data-en-title="Export formal PDF report (cover + content, A4 portrait)" title="ส่งออกรายงาน PDF แบบทางการ (หน้าปก + เนื้อหา, A4 แนวตั้ง)"><i class="ic ic-file"></i> Export PDF</button>
                     </div>
                 </div>
             </div>
