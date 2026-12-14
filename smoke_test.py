@@ -3122,7 +3122,7 @@ def main():
         _review_opts = re.findall(r'<option value="(REVIEW\w*)"', html)
         check("History: ตัวกรองรอตรวจสอบแยกประเภท (ความเสี่ยง / ข้อมูลไม่ครบ / Excel / AI ล้มเหลว) มีตัวเลือกใน HTML และมีโค้ดกรองใน history.js ครบ",
               set(_review_opts) == {"REVIEW", "REVIEW_RISK", "REVIEW_DATA", "REVIEW_EXCEL", "REVIEW_AI"} and "function reviewKindOf" in hist_js
-              and all(f"reviewVal === '{o}'" in hist_js for o in _review_opts) and all(f"{o}:" in hist_js for o in _review_opts),
+              and all(f"reviewVal === '{o}'" in hist_js for o in _review_opts) and all(f"{o}:" in hist_js or f"get {o}()" in hist_js for o in _review_opts),
               f"ตัวเลือก: {_review_opts}")
         # ลำดับโหลดสคริปต์/CSS ต้องตรงกับที่เขียนไว้ใน CLAUDE.md (ไฟล์ใช้ฟังก์ชัน/ตัวแปรร่วมกัน สลับลำดับแล้วโหลดไม่ขึ้น)
         _js_order = re.findall(r'<script src="js/(\w+)\.js">', html)
@@ -3505,7 +3505,7 @@ def main():
           and _ec_vs.index("${execVendorSlaPanel(sla)}") > _ec_vs.rindex('<div data-slide="2" class="contents">')
           and "function execGoToVendorSla(" in _ex_vs)
     check("Vendor SLA: History มีตัวกรอง vendorSlaSelectFilter (ทัน/เกิน/ไม่มีข้อมูล) ใช้ vendorSlaStatusOf และล้างใน resetHistoryFilters",
-          all(f'<option value="{v}">' in _ix_vs for v in ("met", "breached", "nodata")) and 'data-for="vendorSlaSelectFilter"' in _ix_vs
+          all(f'<option value="{v}"' in _ix_vs for v in ("met", "breached", "nodata")) and 'data-for="vendorSlaSelectFilter"' in _ix_vs
           and "vendorSlaStatusOf(item) !== vendorSlaVal" in _hi_vs and "getElementById('vendorSlaSelectFilter').value = 'ALL'" in _hi_vs)
     check("Vendor SLA: รายงาน PDF Executive ใช้ตัวเลขชุดเดียวกับหน้าเว็บ (execVendorSlaStats) และยังมี 7 หัวข้อ",
           "execVendorSlaStats(items)" in _rp_vs and "EXEC_VENDOR_SLA_TARGET" in _rp_vs

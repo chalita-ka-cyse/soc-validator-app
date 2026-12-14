@@ -26,7 +26,14 @@ function reviewKindOf(item) {
     if (REVIEW_AI_PATTERNS.some(p => text.includes(p))) return 'ai';
     return 'data';
 }
-const REVIEW_FILTER_TH = { REVIEW: 'เฉพาะ Ticket รอตรวจสอบ (ทุกประเภท)', REVIEW_RISK: 'เฉพาะ Ticket รอตรวจสอบ: ความเสี่ยง', REVIEW_DATA: 'เฉพาะ Ticket รอตรวจสอบ: ข้อมูลไม่ครบ', REVIEW_EXCEL: 'เฉพาะ Ticket รอตรวจสอบ: นำเข้าจาก Excel', REVIEW_AI: 'เฉพาะ Ticket รอตรวจสอบ: AI ล้มเหลว', OK: 'เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ' };
+const REVIEW_FILTER_TH = {   // getter = อ่านตามภาษาปัจจุบัน (ปุ่ม TH/EN)
+    get REVIEW() { return T('เฉพาะ Ticket รอตรวจสอบ (ทุกประเภท)', 'Needs review only (all types)'); },
+    get REVIEW_RISK() { return T('เฉพาะ Ticket รอตรวจสอบ: ความเสี่ยง', 'Needs review: risk'); },
+    get REVIEW_DATA() { return T('เฉพาะ Ticket รอตรวจสอบ: ข้อมูลไม่ครบ', 'Needs review: incomplete data'); },
+    get REVIEW_EXCEL() { return T('เฉพาะ Ticket รอตรวจสอบ: นำเข้าจาก Excel', 'Needs review: imported from Excel'); },
+    get REVIEW_AI() { return T('เฉพาะ Ticket รอตรวจสอบ: AI ล้มเหลว', 'Needs review: AI failed'); },
+    get OK() { return T('เฉพาะ Ticket ที่ไม่ติดธงรอตรวจสอบ', 'Not flagged for review only'); }
+};
 
 // สร้างป้ายสี Severity (Critical/High/Medium/Low) ในสไตล์เดียวกันทั้งตาราง
 function getNotionSeverityBadge(sev) {
@@ -62,14 +69,14 @@ async function loadHistoryTable() {
 
     try {
         const response = await fetch(`${CONFIG.API_BASE_URL}/incidents?compact=1`);
-        if (!response.ok) throw new Error('ไม่สามารถดึงข้อมูลประวัติได้');
+        if (!response.ok) throw new Error(T('ไม่สามารถดึงข้อมูลประวัติได้', 'Could not load history'));
 
         rawIncidentsData = await response.json();
         filterHistoryTable(); // กรองและ Render หน้าแรก
 
     } catch (err) {
         console.error("Error loading history:", err);
-        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-6 text-red-400 font-mono text-xs"><i class="ic ic-warn"></i> เกิดข้อผิดพลาดในการดึงข้อมูลประวัติ</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-6 text-red-400 font-mono text-xs"><i class="ic ic-warn"></i> ${T('เกิดข้อผิดพลาดในการดึงข้อมูลประวัติ', 'Error loading history')}</td></tr>`;
     }
 }
 
@@ -80,20 +87,20 @@ function describeHistoryFilters() {
     const view = getSeverityView();
     const sevPicked = histMultiValues('severitySelectFilter');
     if (sevPicked.length) {
-        parts.push(`Severity (${view === 'vendor' ? 'Vendor' : view === 'compare' ? 'เปรียบเทียบ' : 'Internal'}) = ${sevPicked.join(' / ')}`);
+        parts.push(`Severity (${view === 'vendor' ? 'Vendor' : view === 'compare' ? T('เปรียบเทียบ', 'Compare') : 'Internal'}) = ${sevPicked.join(' / ')}`);
     }
-    if (view === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked) parts.push('เฉพาะที่ Vendor กับ Internal ไม่ตรงกัน');
+    if (view === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked) parts.push(T('เฉพาะที่ Vendor กับ Internal ไม่ตรงกัน', 'Vendor and Internal differ only'));
     if (val('verdictSelectFilter') && val('verdictSelectFilter') !== 'ALL') parts.push(`Verdict = ${val('verdictSelectFilter')}`);
     if (val('vendorSlaSelectFilter') && val('vendorSlaSelectFilter') !== 'ALL') {
-        parts.push(`Vendor SLA = ${{ met: 'ทัน SLA', breached: 'เกิน SLA', nodata: 'ไม่มีข้อมูล' }[val('vendorSlaSelectFilter')] || val('vendorSlaSelectFilter')}`);
+        parts.push(`Vendor SLA = ${{ met: T('ทัน SLA', 'Within SLA'), breached: T('เกิน SLA', 'SLA breached'), nodata: T('ไม่มีข้อมูล', 'No data') }[val('vendorSlaSelectFilter')] || val('vendorSlaSelectFilter')}`);
     }
     const statusPicked = histMultiValues('statusSelectFilter');
-    if (statusPicked.length) parts.push(`สถานะ = ${statusPicked.map(s => (STATUS_LABELS[s] || {}).th || s).join(' / ')}`);
-    if (val('teamSelectFilter') && val('teamSelectFilter') !== 'ALL') parts.push(`ทีม = ${val('teamSelectFilter') === 'NONE' ? 'ยังไม่มีทีม' : val('teamSelectFilter')}`);
+    if (statusPicked.length) parts.push(`${T('สถานะ', 'Status')} = ${statusPicked.map(s => { const l = STATUS_LABELS[s]; return l ? T(l.th, l.en) : s; }).join(' / ')}`);
+    if (val('teamSelectFilter') && val('teamSelectFilter') !== 'ALL') parts.push(`${T('ทีม', 'Team')} = ${val('teamSelectFilter') === 'NONE' ? T('ยังไม่มีทีม', 'No team') : val('teamSelectFilter')}`);
     if (val('reviewSelectFilter') && val('reviewSelectFilter') !== 'ALL') parts.push(REVIEW_FILTER_TH[val('reviewSelectFilter')] || val('reviewSelectFilter'));
-    if (val('startDateFilter') || val('endDateFilter')) parts.push(`วันที่ ${val('startDateFilter') || 'เริ่มต้น'} ถึง ${val('endDateFilter') || 'ปัจจุบัน'}`);
-    if (historyPolicyFilter) parts.push(`ชื่อเหตุการณ์ = ${historyPolicyFilter}`);
-    if (val('historySearchInput').trim()) parts.push(`ค้นหา: ${val('historySearchInput').trim()}`);
+    if (val('startDateFilter') || val('endDateFilter')) parts.push(`${T('วันที่', 'Date')} ${val('startDateFilter') || T('เริ่มต้น', 'start')} ${T('ถึง', 'to')} ${val('endDateFilter') || T('ปัจจุบัน', 'today')}`);
+    if (historyPolicyFilter) parts.push(`${T('ชื่อเหตุการณ์', 'Event')} = ${historyPolicyFilter}`);
+    if (val('historySearchInput').trim()) parts.push(`${T('ค้นหา', 'Search')}: ${val('historySearchInput').trim()}`);
     return parts.join(' | ');
 }
 
@@ -101,10 +108,10 @@ function describeHistoryFilters() {
 async function exportHistoryExcel() {
     const ids = filteredIncidentsData.map(x => x.incident_id);
     const btn = document.getElementById('btnExportHistory');
-    if (!ids.length) { alert('ไม่มี Ticket ให้ส่งออก (ตามตัวกรองตอนนี้)'); return; }
+    if (!ids.length) { alert(T('ไม่มี Ticket ให้ส่งออก (ตามตัวกรองตอนนี้)', 'No Tickets to export (with the current filters)')); return; }
     const label = btn.textContent;
     btn.disabled = true;
-    btn.textContent = `กำลังสร้างไฟล์ ${ids.length} Ticket...`;
+    btn.textContent = T(`กำลังสร้างไฟล์ ${ids.length} Ticket...`, `Building file for ${ids.length} Tickets...`);
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/export/incidents`, {
             method: 'POST',
@@ -124,7 +131,7 @@ async function exportHistoryExcel() {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
-        alert(`ส่งออกไม่สำเร็จ: ${e.message}`);
+        alert(`${T('ส่งออกไม่สำเร็จ', 'Export failed')}: ${e.message}`);
     } finally {
         btn.disabled = false;
         btn.textContent = label;
@@ -136,7 +143,7 @@ async function exportTriageExcel() {
     const btn = document.getElementById('btnExportTriage');
     const label = btn.innerHTML;
     btn.disabled = true;
-    btn.textContent = 'กำลังสร้างไฟล์ Triage...';
+    btn.textContent = T('กำลังสร้างไฟล์ Triage...', 'Building Triage file...');
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/export/triage-summary`);
         if (!res.ok) {
@@ -154,7 +161,7 @@ async function exportTriageExcel() {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
-        alert(`ส่งออกไม่สำเร็จ: ${e.message}`);
+        alert(`${T('ส่งออกไม่สำเร็จ', 'Export failed')}: ${e.message}`);
     } finally {
         btn.disabled = false;
         btn.innerHTML = label;
@@ -163,8 +170,10 @@ async function exportTriageExcel() {
 
 // นำเข้าเวลาแจ้งของ vendor (vendor_notify_minutes) จาก Excel/CSV: ตรวจไฟล์ (ไม่บันทึก) -> ยืนยันนำเข้า
 // ไฟล์ถูกส่งไปทั้งสองครั้ง เซิร์ฟเวอร์ไม่เก็บไฟล์ไว้ (POST /vendor-sla/import)
-const VENDOR_SLA_STATUS_TH = {
-    new: 'เพิ่มใหม่', changed: 'ทับค่าเดิม', skipped: 'ข้าม (มีค่าเดิม)', same: 'เท่าเดิม', missing: 'ไม่มีในระบบ'
+const VENDOR_SLA_STATUS_TH = {   // getter = อ่านตามภาษาปัจจุบัน
+    get new() { return T('เพิ่มใหม่', 'New'); }, get changed() { return T('ทับค่าเดิม', 'Overwrite'); },
+    get skipped() { return T('ข้าม (มีค่าเดิม)', 'Skipped (has value)'); }, get same() { return T('เท่าเดิม', 'Unchanged'); },
+    get missing() { return T('ไม่มีในระบบ', 'Not in system'); }
 };
 
 function openVendorSlaImport() {
@@ -190,14 +199,14 @@ async function vendorSlaRun(apply) {
     const msg = document.getElementById('vendorSlaMsg');
     const checkBtn = document.getElementById('vendorSlaCheckBtn');
     const applyBtn = document.getElementById('vendorSlaApplyBtn');
-    if (!file) { msg.textContent = 'กรุณาเลือกไฟล์ .xlsx หรือ .csv'; return; }
+    if (!file) { msg.textContent = T('กรุณาเลือกไฟล์ .xlsx หรือ .csv', 'Please choose an .xlsx or .csv file'); return; }
     const fd = new FormData();
     fd.append('file', file);
     fd.append('apply', apply ? 'true' : 'false');
     fd.append('overwrite', document.getElementById('vendorSlaOverwrite').checked ? 'true' : 'false');
     checkBtn.disabled = true;
     applyBtn.disabled = true;
-    msg.textContent = apply ? 'กำลังบันทึก...' : 'กำลังตรวจไฟล์...';
+    msg.textContent = apply ? T('กำลังบันทึก...', 'Saving...') : T('กำลังตรวจไฟล์...', 'Checking file...');
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/vendor-sla/import`, { method: 'POST', body: fd });
         const data = await res.json().catch(() => ({}));
@@ -205,16 +214,16 @@ async function vendorSlaRun(apply) {
         vendorSlaRenderPreview(data);
         const toSave = data.counts.new + data.counts.changed;
         if (apply) {
-            msg.textContent = `บันทึกแล้ว ${data.saved} Ticket`;
+            msg.textContent = T(`บันทึกแล้ว ${data.saved} Ticket`, `Saved ${data.saved} Tickets`);
             if (typeof loadHistoryTable === 'function') loadHistoryTable();
         } else {
-            msg.textContent = toSave ? `พร้อมนำเข้า ${toSave} Ticket ตรวจรายการด้านล่างแล้วกด "ยืนยันนำเข้า"`
-                                     : 'ไม่มี Ticket ที่ต้องบันทึก';
+            msg.textContent = toSave ? T(`พร้อมนำเข้า ${toSave} Ticket ตรวจรายการด้านล่างแล้วกด "ยืนยันนำเข้า"`, `Ready to import ${toSave} Tickets. Check the list below, then click "Confirm Import"`)
+                                     : T('ไม่มี Ticket ที่ต้องบันทึก', 'No Tickets to save');
             applyBtn.disabled = !toSave;
-            applyBtn.textContent = toSave ? `ยืนยันนำเข้า ${toSave} Ticket` : 'ยืนยันนำเข้า';
+            applyBtn.textContent = toSave ? T(`ยืนยันนำเข้า ${toSave} Ticket`, `Confirm Import (${toSave} Tickets)`) : T('ยืนยันนำเข้า', 'Confirm Import');
         }
     } catch (e) {
-        msg.textContent = `ไม่สำเร็จ: ${e.message}`;
+        msg.textContent = `${T('ไม่สำเร็จ', 'Failed')}: ${e.message}`;
     } finally {
         checkBtn.disabled = false;
     }
@@ -223,34 +232,34 @@ async function vendorSlaRun(apply) {
 function vendorSlaRenderPreview(data) {
     const c = data.counts;
     const fmt = m => (m === null || m === undefined) ? '—'
-        : (typeof vendorMinutesText === 'function' ? vendorMinutesText(m) : `${m} นาที`);
+        : (typeof vendorMinutesText === 'function' ? vendorMinutesText(m) : `${m} min`);
     const summary = `
-        <div class="text-slate-400 mb-2">ชีต ${escapeHtml(data.sheet)} | คอลัมน์ ${escapeHtml(data.columns[0])} + ${escapeHtml(data.columns[1])}${data.truncated ? ' | ไฟล์ยาวเกิน อ่านแค่ 20,000 แถวแรก' : ''}</div>
+        <div class="text-slate-400 mb-2">${T('ชีต', 'Sheet')} ${escapeHtml(data.sheet)} | ${T('คอลัมน์', 'Columns')} ${escapeHtml(data.columns[0])} + ${escapeHtml(data.columns[1])}${data.truncated ? T(' | ไฟล์ยาวเกิน อ่านแค่ 20,000 แถวแรก', ' | File too long, read only the first 20,000 rows') : ''}</div>
         <div class="flex flex-wrap gap-3 mb-3 text-slate-200">
-            <span>เพิ่มใหม่ <b class="text-emerald-400">${c.new}</b></span>
-            <span>ทับค่าเดิม <b class="text-amber-400">${c.changed}</b></span>
-            <span>ข้าม (มีค่าเดิม) <b>${c.skipped}</b></span>
-            <span>เท่าเดิม <b>${c.same}</b></span>
-            <span>ไม่มีในระบบ <b>${c.missing}</b></span>
-            <span>อ่านไม่ออก <b class="text-red-400">${c.errors}</b></span>
-            <span>รหัสซ้ำในไฟล์ <b>${c.duplicates}</b></span>
+            <span>${VENDOR_SLA_STATUS_TH.new} <b class="text-emerald-400">${c.new}</b></span>
+            <span>${VENDOR_SLA_STATUS_TH.changed} <b class="text-amber-400">${c.changed}</b></span>
+            <span>${VENDOR_SLA_STATUS_TH.skipped} <b>${c.skipped}</b></span>
+            <span>${VENDOR_SLA_STATUS_TH.same} <b>${c.same}</b></span>
+            <span>${VENDOR_SLA_STATUS_TH.missing} <b>${c.missing}</b></span>
+            <span>${T('อ่านไม่ออก', 'Unreadable')} <b class="text-red-400">${c.errors}</b></span>
+            <span>${T('รหัสซ้ำในไฟล์', 'Duplicate IDs in file')} <b>${c.duplicates}</b></span>
         </div>`;
     // แสดงเฉพาะรายการที่ต้องดู (ไม่แสดงแถวที่เท่าเดิม) ไม่เกิน 300 แถว
     const order = { changed: 0, skipped: 1, new: 2, missing: 3 };
     const rows = data.items.filter(x => x.status !== 'same')
         .sort((a, b) => order[a.status] - order[b.status]).slice(0, 300);
     const itemRows = rows.map(x => `<tr class="border-t border-slate-800">
-        <td class="py-1 pr-3">${escapeHtml(x.incident_id)}${x.duplicate ? ' <span class="text-slate-500">(ซ้ำ)</span>' : ''}</td>
+        <td class="py-1 pr-3">${escapeHtml(x.incident_id)}${x.duplicate ? ` <span class="text-slate-500">(${T('ซ้ำ', 'duplicate')})</span>` : ''}</td>
         <td class="py-1 pr-3">${escapeHtml(VENDOR_SLA_STATUS_TH[x.status] || x.status)}</td>
         <td class="py-1 pr-3">${escapeHtml(fmt(x.current))}</td>
         <td class="py-1">${escapeHtml(fmt(x.minutes))}</td></tr>`).join('');
     const errRows = (data.errors || []).slice(0, 100).map(e => `<tr class="border-t border-slate-800 text-red-400">
-        <td class="py-1 pr-3">แถว ${e.row}: ${escapeHtml(e.incident_id || '—')}</td>
+        <td class="py-1 pr-3">${T('แถว', 'Row')} ${e.row}: ${escapeHtml(e.incident_id || '—')}</td>
         <td class="py-1 pr-3">${escapeHtml(e.reason)}</td>
         <td class="py-1" colspan="2">${escapeHtml(e.value)}</td></tr>`).join('');
     const table = (itemRows || errRows) ? `
         <table class="w-full text-left">
-            <thead class="text-slate-400"><tr><th class="pr-3">Ticket</th><th class="pr-3">ผล</th><th class="pr-3">ค่าเดิม</th><th>ค่าในไฟล์</th></tr></thead>
+            <thead class="text-slate-400"><tr><th class="pr-3">Ticket</th><th class="pr-3">${T('ผล', 'Result')}</th><th class="pr-3">${T('ค่าเดิม', 'Current')}</th><th>${T('ค่าในไฟล์', 'In File')}</th></tr></thead>
             <tbody class="text-slate-200">${errRows}${itemRows}</tbody>
         </table>` : '';
     document.getElementById('vendorSlaPreview').innerHTML = summary + table;
@@ -262,8 +271,8 @@ function renderPolicyChip() {
     if (!chip) return;
     chip.classList.toggle('hidden', !historyPolicyFilter);
     chip.innerHTML = historyPolicyFilter
-        ? `<span class="text-slate-400">กรองชื่อเหตุการณ์:</span> <strong class="text-sky-300 break-all">${escapeHtml(historyPolicyFilter)}</strong>
-           <button onclick="clearPolicyFilter()" title="ล้างตัวกรองนี้" class="ml-1 px-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200"><i class="ic ic-x"></i> ล้าง</button>`
+        ? `<span class="text-slate-400">${T('กรองชื่อเหตุการณ์', 'Event filter')}:</span> <strong class="text-sky-300 break-all">${escapeHtml(historyPolicyFilter)}</strong>
+           <button onclick="clearPolicyFilter()" title="${T('ล้างตัวกรองนี้', 'Clear this filter')}" class="ml-1 px-1.5 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200"><i class="ic ic-x"></i> ${T('ล้าง', 'Clear')}</button>`
         : '';
 }
 
@@ -387,7 +396,7 @@ function historyIpCell(item) {
         // หลาย IP: หัวกลุ่ม (จำนวน + ป้าย) แล้วแสดงแค่ไม่กี่ตัวแรก ที่เหลือดูได้เมื่อเอาเมาส์ชี้ หรือในหน้ารายละเอียด
         const shown = ips.slice(0, MAX_SHOW).map(ip => `<div class="text-slate-200 whitespace-nowrap">${escapeHtml(ip)}</div>`).join('');
         const more = ips.length > MAX_SHOW
-            ? `<div class="text-slate-400 text-[11px]" title="${escapeHtml(ips.join(', '))}">+${ips.length - MAX_SHOW} IP อื่น (ชี้เพื่อดูทั้งหมด)</div>` : '';
+            ? `<div class="text-slate-400 text-[11px]" title="${escapeHtml(ips.join(', '))}">+${ips.length - MAX_SHOW} ${T('IP อื่น (ชี้เพื่อดูทั้งหมด)', 'more IPs (hover to see all)')}</div>` : '';
         return `<div class="whitespace-nowrap">${lbl} <span class="text-slate-400 text-[11px]">${ips.length} IP</span>${badge}</div>${shown}${more}`;
     };
     const html = group('SRC', listOf(item.source_address), srcLevel) + group('DST', listOf(item.destination_address), dstLevel);
@@ -457,7 +466,7 @@ function histActiveFilterList() {
     if (val('severityViewSelect') && val('severityViewSelect') !== 'internal')
         list.push({ key: 'severityViewSelect', label: `Rated by: ${text('severityViewSelect')}` });
     if (getSeverityView() === 'compare' && document.getElementById('mismatchOnlyCheck')?.checked)
-        list.push({ key: 'mismatch', label: 'เฉพาะที่ไม่ตรงกัน' });
+        list.push({ key: 'mismatch', label: T('เฉพาะที่ไม่ตรงกัน', 'Mismatches only') });
     // ตัวกรองแบบเลือกได้หลายค่า: ป้ายแสดงทุกค่าที่เลือก
     [['severitySelectFilter', 'Severity'], ['statusSelectFilter', 'Status'], ['intelSelectFilter', 'IP / URL / Hash Intel']].forEach(([id, name]) => {
         const sel = document.getElementById(id);
@@ -490,7 +499,7 @@ function syncHistFilterUi() {
         chips.classList.toggle('hidden', !list.length);
         chips.innerHTML = list.length
             ? '<span class="text-slate-500">Active filters:</span> ' + list.map(f =>
-                `<span class="hist-chip">${escapeHtml(f.label)}<button type="button" data-clear="${escapeHtml(f.key)}" title="ล้างตัวกรองนี้"><i class="ic ic-x"></i></button></span>`).join('')
+                `<span class="hist-chip">${escapeHtml(f.label)}<button type="button" data-clear="${escapeHtml(f.key)}" title="${T('ล้างตัวกรองนี้', 'Clear this filter')}"><i class="ic ic-x"></i></button></span>`).join('')
               + ' <button type="button" data-clear="ALL" class="hist-chip-clear">Clear all</button>'
             : '';
     }
@@ -659,7 +668,7 @@ function renderPaginatedTable() {
     const pageItems = filteredIncidentsData.slice(startIndex, endIndex);
 
     if (totalItems === 0) {
-        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-8 text-slate-500 font-mono text-xs">ไม่พบข้อมูลประวัติตามเงื่อนไขที่กรอง</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="11" class="text-center py-8 text-slate-500 font-mono text-xs">${T('ไม่พบข้อมูลประวัติตามเงื่อนไขที่กรอง', 'No history matches the current filters')}</td></tr>`;
     } else {
         tableBody.innerHTML = pageItems.map(item => {
             const finalVerdict = item.override_verdict || item.verdict || 'Under Review';
@@ -677,7 +686,7 @@ function renderPaginatedTable() {
             const ipCell = historyIpCell(item);
 
             return `
-                <tr data-id="${escapeHtml(String(item.incident_id || ''))}" onclick="onHistoryRowClick(event, this)" title="คลิกที่แถวเพื่อดูรายละเอียด / แก้ไขข้อมูล Ticket"
+                <tr data-id="${escapeHtml(String(item.incident_id || ''))}" onclick="onHistoryRowClick(event, this)" title="${T('คลิกที่แถวเพื่อดูรายละเอียด / แก้ไขข้อมูล Ticket', 'Click the row to view / edit the Ticket')}"
                     class="border-b border-slate-800/60 hover:bg-slate-900/50 transition-colors text-[13px] font-mono cursor-pointer">
                     <td class="py-3 px-4"><input type="checkbox" class="accent-sky-500"
                         data-id="${escapeHtml(String(item.incident_id || ''))}"
@@ -685,7 +694,7 @@ function renderPaginatedTable() {
                         onchange="toggleSelectCase(this.dataset.id, this.checked)"></td>
                     <td class="py-3 px-4 whitespace-nowrap">
                         <button onclick="openCaseDetail(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})"
-                            title="ดูรายละเอียด / แก้ไขข้อมูล Ticket"
+                            title="${T('ดูรายละเอียด / แก้ไขข้อมูล Ticket', 'View / edit Ticket')}"
                             class="text-sky-400 hover:text-sky-300 hover:underline text-left">${escapeHtml(item.incident_id || 'N/A')}</button>
                     </td>
                     <td class="py-3 px-4 text-slate-200 whitespace-nowrap">${escapeHtml(displayTimestamp).replace(', ', ',<br>')}</td>

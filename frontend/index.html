@@ -676,7 +676,7 @@
                         <div id="histFilterPanel" class="hist-panel hidden" role="dialog" aria-label="Filters">
                             <div class="flex items-center justify-between mb-3">
                                 <span class="text-sm font-bold text-slate-200">Filters</span>
-                                <button type="button" onclick="closeHistFilterPanel()" title="ปิด" class="hist-pill"><i class="ic ic-x"></i></button>
+                                <button type="button" onclick="closeHistFilterPanel()" title="ปิด" data-en-title="Close" class="hist-pill"><i class="ic ic-x"></i></button>
                             </div>
 
                             <div class="hist-group">
@@ -700,7 +700,7 @@
                                 <div class="hist-pills" data-for="severityViewSelect"></div>
                                 <label id="mismatchOnlyWrap" class="hidden mt-2 flex items-center gap-1 text-slate-300 cursor-pointer">
                                     <input type="checkbox" id="mismatchOnlyCheck" onchange="filterHistoryTable()" class="accent-sky-500">
-                                    เฉพาะที่ไม่ตรงกัน
+                                    <span data-en="Mismatches only">เฉพาะที่ไม่ตรงกัน</span>
                                 </label>
                             </div>
 
@@ -730,9 +730,9 @@
                                 <div class="hist-group-title">Vendor SLA</div>
                                 <select id="vendorSlaSelectFilter" onchange="filterHistoryTable()" class="hidden">
                                     <option value="ALL">All</option>
-                                    <option value="met">ทัน SLA</option>
-                                    <option value="breached">เกิน SLA</option>
-                                    <option value="nodata">ไม่มีข้อมูล</option>
+                                    <option value="met" data-en="Within SLA">ทัน SLA</option>
+                                    <option value="breached" data-en="SLA breached">เกิน SLA</option>
+                                    <option value="nodata" data-en="No data">ไม่มีข้อมูล</option>
                                 </select>
                                 <div class="hist-pills" data-for="vendorSlaSelectFilter"></div>
                             </div>
@@ -742,9 +742,9 @@
                                 <!-- multiple = เลือกได้หลายสถานะ (history.js histMultiValues / onHistPillClick) -->
                                 <select id="statusSelectFilter" multiple onchange="filterHistoryTable()" class="hidden">
                                     <option value="ALL">All</option>
-                                    <option value="pending">รอดำเนินการ</option>
-                                    <option value="in_progress">กำลังดำเนินการ</option>
-                                    <option value="closed">ปิดแล้ว</option>
+                                    <option value="pending" data-en="Pending">รอดำเนินการ</option>
+                                    <option value="in_progress" data-en="In Progress">กำลังดำเนินการ</option>
+                                    <option value="closed" data-en="Closed">ปิดแล้ว</option>
                                 </select>
                                 <div class="hist-pills" data-for="statusSelectFilter"></div>
                             </div>
@@ -769,7 +769,7 @@
                                     <select id="teamSelectFilter" onchange="filterHistoryTable()"
                                         class="hist-filter w-full bg-[#030509] border border-slate-700 rounded px-3 py-1 focus:outline-none">
                                         <option value="ALL">All</option>
-                                        <option value="NONE">ยังไม่มีทีม</option>
+                                        <option value="NONE" data-en="No team">ยังไม่มีทีม</option>
                                         <option value="Security">Security</option>
                                         <option value="Infra">Infra</option>
                                         <option value="Support">Support</option>
@@ -782,12 +782,12 @@
                                     <select id="reviewSelectFilter" onchange="filterHistoryTable()"
                                         class="hist-filter w-full bg-[#030509] border border-slate-700 rounded px-3 py-1 focus:outline-none">
                                         <option value="ALL">All</option>
-                                        <option value="REVIEW">รอตรวจสอบ (ทุกประเภท)</option>
-                                        <option value="REVIEW_RISK">รอตรวจสอบ: ความเสี่ยง</option>
-                                        <option value="REVIEW_DATA">รอตรวจสอบ: ข้อมูลไม่ครบ</option>
-                                        <option value="REVIEW_EXCEL">รอตรวจสอบ: นำเข้าจาก Excel</option>
-                                        <option value="REVIEW_AI">รอตรวจสอบ: AI ล้มเหลว</option>
-                                        <option value="OK">ตรวจแล้ว/ปกติ</option>
+                                        <option value="REVIEW" data-en="Needs review (all types)">รอตรวจสอบ (ทุกประเภท)</option>
+                                        <option value="REVIEW_RISK" data-en="Needs review: risk">รอตรวจสอบ: ความเสี่ยง</option>
+                                        <option value="REVIEW_DATA" data-en="Needs review: incomplete data">รอตรวจสอบ: ข้อมูลไม่ครบ</option>
+                                        <option value="REVIEW_EXCEL" data-en="Needs review: from Excel">รอตรวจสอบ: นำเข้าจาก Excel</option>
+                                        <option value="REVIEW_AI" data-en="Needs review: AI failed">รอตรวจสอบ: AI ล้มเหลว</option>
+                                        <option value="OK" data-en="Reviewed / normal">ตรวจแล้ว/ปกติ</option>
                                     </select>
                                 </div>
                             </div>
@@ -802,19 +802,20 @@
                     </div>
 
                     <button id="btnExportHistory" onclick="exportHistoryExcel()"
-                        title="ส่งออก Ticket ที่กรอง/ค้นหาอยู่ตอนนี้ (ทุกหน้า) เป็นไฟล์ Excel"
+                        title="ส่งออก Ticket ที่กรอง/ค้นหาอยู่ตอนนี้ (ทุกหน้า) เป็นไฟล์ Excel" data-en-title="Export the currently filtered/searched Tickets (all pages) to Excel"
                         class="px-3 py-1 bg-emerald-900/60 hover:bg-emerald-800 disabled:opacity-50 text-emerald-200 rounded border border-emerald-700 text-xs transition-colors">
                         <i class="ic ic-download"></i> Export Excel
                     </button>
                     <button id="btnExportTriage" onclick="exportTriageExcel()"
+                        data-en-title="Export all Pending / In Progress Tickets (ignores filters), grouped with recommendations, for recheck"
                         title="ส่งออก Ticket ที่สถานะรอดำเนินการ / กำลังดำเนินการทั้งหมด (ไม่ขึ้นกับตัวกรอง) แยกกลุ่มพร้อมคำแนะนำ สำหรับ Recheck"
                         class="px-3 py-1 bg-sky-900/60 hover:bg-sky-900 disabled:opacity-50 text-sky-200 rounded border border-sky-700 text-xs transition-colors">
                         <i class="ic ic-download"></i> Export Triage (Recheck)
                     </button>
                     <button id="btnVendorSlaImport" onclick="openVendorSlaImport()"
-                        title="นำเข้าเวลาแจ้งของ vendor (ตั้งแต่พบเคส - ส่งเมล) จากไฟล์ Excel/CSV ที่ vendor ส่งมา"
+                        title="นำเข้าเวลาแจ้งของ vendor (ตั้งแต่พบเคส - ส่งเมล) จากไฟล์ Excel/CSV ที่ vendor ส่งมา" data-en-title="Import vendor notification times (detection to email) from the vendor's Excel/CSV file"
                         class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-600 text-xs transition-colors">
-                        <i class="ic ic-folder"></i> นำเข้า Vendor SLA
+                        <i class="ic ic-folder"></i> <span data-en="Import Vendor SLA">นำเข้า Vendor SLA</span>
                     </button>
                 </div>
                 </div>
@@ -830,16 +831,16 @@
             <!-- แถบเครื่องมือเมื่อมีการติ๊กเลือกเคส (ตั้งสถานะทีละหลายเคส) -->
             <div id="bulkBar"
                 class="hidden flex flex-wrap items-center gap-3 bg-sky-950/40 border border-sky-800/60 rounded-lg px-4 py-2.5 font-mono text-xs">
-                <span class="text-sky-300">เลือกแล้ว <strong id="bulkSelectedCount">0</strong> Ticket</span>
+                <span class="text-sky-300"><span data-en="Selected">เลือกแล้ว</span> <strong id="bulkSelectedCount">0</strong> Ticket</span>
                 <button onclick="selectAllFiltered()"
                     class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">
-                    เลือกทั้งหมดที่กรองอยู่ (<span id="bulkFilteredCount">0</span> Ticket)</button>
+                    <span data-en="Select all filtered">เลือกทั้งหมดที่กรองอยู่</span> (<span id="bulkFilteredCount">0</span> Ticket)</button>
                 <button onclick="clearSelection()"
-                    class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200">ล้างการเลือก</button>
+                    class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200" data-en="Clear selection">ล้างการเลือก</button>
                 <button onclick="openBulkStatusModal()"
-                    class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold"><i class="ic ic-pin"></i> ตั้งสถานะที่เลือก</button>
+                    class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold"><i class="ic ic-pin"></i> <span data-en="Set status for selected">ตั้งสถานะที่เลือก</span></button>
                 <button onclick="clearReviewSelected()"
-                    class="px-3 py-1 bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 rounded border border-emerald-700 font-bold">ยืนยันตรวจแล้ว (เอาธงออก)</button>
+                    class="px-3 py-1 bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 rounded border border-emerald-700 font-bold" data-en="Mark reviewed (clear flag)">ยืนยันตรวจแล้ว (เอาธงออก)</button>
             </div>
 
             <div class="overflow-x-auto">
@@ -852,7 +853,7 @@
                     </colgroup>
                     <thead>
                         <tr class="border-b border-slate-700 text-slate-400">
-                            <th class="p-2.5 w-8"><input type="checkbox" id="selectAllPage" title="เลือกทั้งหน้านี้"
+                            <th class="p-2.5 w-8"><input type="checkbox" id="selectAllPage" title="เลือกทั้งหน้านี้" data-en-title="Select this page"
                                     onchange="togglePageSelection(this.checked)" class="accent-sky-500"></th>
                             <th class="p-2.5 whitespace-nowrap">Incident ID</th>
                             <th class="p-2.5 whitespace-nowrap">Detected Time</th>
@@ -880,7 +881,7 @@
                     </div>
 
                     <div class="flex items-center gap-1.5">
-                        <button id="btnFirstPage" onclick="goToPage('first')" title="หน้าแรก"
+                        <button id="btnFirstPage" onclick="goToPage('first')" title="หน้าแรก" data-en-title="First page"
                             class="px-3 py-1.5 bg-slate-900 border border-slate-700 hover:border-sky-500 rounded text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
                             <i class="ic ic-first"></i> 
                         </button>
@@ -900,7 +901,7 @@
                             Next ▶
                         </button>
 
-                        <button id="btnLastPage" onclick="goToPage('last')" title="หน้าสุดท้าย"
+                        <button id="btnLastPage" onclick="goToPage('last')" title="หน้าสุดท้าย" data-en-title="Last page"
                             class="px-3 py-1.5 bg-slate-900 border border-slate-700 hover:border-sky-500 rounded text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-all">
                             <i class="ic ic-last"></i> 
                         </button>
@@ -1033,27 +1034,27 @@
             </div>
 
             <div id="modalImpactBox" class="hidden">
-                <label class="block text-xs font-mono text-slate-300 mb-1">ผลกระทบต่อบริการ (Analyst ยืนยัน) ใช้กำหนดระดับความรุนแรงตามระเบียบ:</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Service impact (Analyst confirms), sets severity per company policy:">ผลกระทบต่อบริการ (Analyst ยืนยัน) ใช้กำหนดระดับความรุนแรงตามระเบียบ:</label>
                 <select id="modalImpactSelect"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-amber-300 focus:outline-none">
-                    <option value="">ยังไม่ยืนยัน (ระบบเสนอระดับให้ สูงสุด Medium)</option>
-                    <option value="individual">ระดับบุคคล / ไม่กระทบระบบสำคัญ → Low</option>
-                    <option value="degraded">ระบบสำคัญช้าหรือลดประสิทธิภาพ แต่ไม่หยุด → Medium</option>
-                    <option value="partial_outage">ระบบสำคัญบางระบบหยุด / ผู้ใช้บางส่วนใช้ไม่ได้ → High</option>
-                    <option value="total_outage">ทุกระบบสำคัญหยุด / ผู้ใช้ทุกคนใช้ไม่ได้ → Critical</option>
+                    <option value="" data-en="Not confirmed (system proposes up to Medium)">ยังไม่ยืนยัน (ระบบเสนอระดับให้ สูงสุด Medium)</option>
+                    <option value="individual" data-en="Individual / no critical system affected → Low">ระดับบุคคล / ไม่กระทบระบบสำคัญ → Low</option>
+                    <option value="degraded" data-en="Critical system slow or degraded, not down → Medium">ระบบสำคัญช้าหรือลดประสิทธิภาพ แต่ไม่หยุด → Medium</option>
+                    <option value="partial_outage" data-en="Some critical systems down / some users affected → High">ระบบสำคัญบางระบบหยุด / ผู้ใช้บางส่วนใช้ไม่ได้ → High</option>
+                    <option value="total_outage" data-en="All critical systems down / all users affected → Critical">ทุกระบบสำคัญหยุด / ผู้ใช้ทุกคนใช้ไม่ได้ → Critical</option>
                 </select>
             </div>
 
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">Remark Category (เหตุผลการแก้ไข):</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Remark Category:">Remark Category (เหตุผลการแก้ไข):</label>
                 <select id="modalCategorySelect"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
-                    <option value="Authorized Admin Activity">Authorized Admin Activity (กิจกรรมผู้ดูแลระบบ)</option>
-                    <option value="Internal IP / Domain Whitelist">Internal IP / Whitelist (อยู่ในรายชื่อปลอดภัย)
+                    <option value="Authorized Admin Activity" data-en="Authorized Admin Activity">Authorized Admin Activity (กิจกรรมผู้ดูแลระบบ)</option>
+                    <option value="Internal IP / Domain Whitelist" data-en="Internal IP / Whitelist">Internal IP / Whitelist (อยู่ในรายชื่อปลอดภัย)
                     </option>
-                    <option value="Known Security Tool / Testing">Security Testing (การทดสอบระบบ)</option>
-                    <option value="Known Malicious IOC Match">Known Malicious IOC (ภัยคุกคามจริง)</option>
-                    <option value="Other">Other (ระบุรายละเอียดเพิ่มเติม)</option>
+                    <option value="Known Security Tool / Testing" data-en="Security Testing">Security Testing (การทดสอบระบบ)</option>
+                    <option value="Known Malicious IOC Match" data-en="Known Malicious IOC (real threat)">Known Malicious IOC (ภัยคุกคามจริง)</option>
+                    <option value="Other" data-en="Other (add details)">Other (ระบุรายละเอียดเพิ่มเติม)</option>
                 </select>
             </div>
 
@@ -1061,7 +1062,7 @@
                 <label class="block text-xs font-mono text-slate-300 mb-1">Additional Details (Optional):</label>
                 <textarea id="modalDetailInput" rows="3"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm text-slate-200 focus:outline-none resize-none"
-                    placeholder="ระบุเหตุผลย่อๆ เช่น IP นี้เป็นเครื่อง Scanner ของทีม IT..."></textarea>
+                    placeholder="ระบุเหตุผลย่อๆ เช่น IP นี้เป็นเครื่อง Scanner ของทีม IT..." data-en-placeholder="Short reason, e.g. this IP is the IT team's scanner..."></textarea>
             </div>
 
             <div class="flex justify-end gap-2 pt-2">
@@ -1079,7 +1080,7 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl w-full max-w-3xl xl:max-w-[min(70vw,1200px)] max-h-[90vh] overflow-y-auto shadow-2xl">
             <div class="sticky top-0 z-10 px-6 pt-6 bg-[#0b0f19] flex justify-between items-center border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-file"></i> รายละเอียด Ticket <span id="caseDetailTitle"
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-file"></i> <span data-en="Ticket Details">รายละเอียด Ticket</span> <span id="caseDetailTitle"
                         class="text-sky-400 text-sm font-mono"></span></h3>
                 <button onclick="closeCaseDetail()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
@@ -1092,29 +1093,29 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl p-6 w-full max-w-md shadow-2xl space-y-4">
             <div class="flex justify-between items-center border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-slate-100"><i class="ic ic-pin"></i> ตั้งสถานะหลาย Ticket</h3>
+                <h3 class="font-bold text-slate-100"><i class="ic ic-pin"></i> <span data-en="Set Status for Multiple Tickets">ตั้งสถานะหลาย Ticket</span></h3>
                 <button onclick="closeBulkStatusModal()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
 
             <div id="bulkStatusSummary" class="text-xs font-mono text-sky-300"></div>
 
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">สถานะ:</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Status:">สถานะ:</label>
                 <select id="bulkStatusSelect" onchange="onBulkStatusChange()"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300 focus:outline-none">
-                    <option value="keep">ไม่เปลี่ยนสถานะ (คงตามเดิมของแต่ละ Ticket)</option>
-                    <option value="pending">รอดำเนินการ</option>
-                    <option value="in_progress">กำลังดำเนินการ</option>
-                    <option value="closed">ปิดแล้ว</option>
+                    <option value="keep" data-en="No change (keep each Ticket's status)">ไม่เปลี่ยนสถานะ (คงตามเดิมของแต่ละ Ticket)</option>
+                    <option value="pending" data-en="Pending">รอดำเนินการ</option>
+                    <option value="in_progress" data-en="In Progress">กำลังดำเนินการ</option>
+                    <option value="closed" data-en="Closed">ปิดแล้ว</option>
                 </select>
             </div>
 
             <div>
-                <label class="block text-xs font-mono text-slate-300 mb-1">ทีมที่รับเรื่อง:</label>
+                <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Assigned Team:">ทีมที่รับเรื่อง:</label>
                 <select id="bulkTeamSelect"
                     class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
-                    <option value="__keep__">ไม่เปลี่ยนทีม (คงตามเดิมของแต่ละ Ticket)</option>
-                    <option value="">ล้างทีม (ยังไม่ระบุ)</option>
+                    <option value="__keep__" data-en="No change (keep each Ticket's team)">ไม่เปลี่ยนทีม (คงตามเดิมของแต่ละ Ticket)</option>
+                    <option value="" data-en="Clear team (not set)">ล้างทีม (ยังไม่ระบุ)</option>
                     <option value="Security">Security</option>
                     <option value="Infra">Infra</option>
                     <option value="Support">Support</option>
@@ -1124,15 +1125,15 @@
             </div>
 
             <div id="bulkTimesBox" class="hidden space-y-3">
-                <div class="text-[11px] font-mono text-slate-500">เว้นเวลาว่าง = Ticket ที่มีเวลาอยู่แล้วคงเดิม Ticket ที่ยังไม่มีใช้เวลาปัจจุบัน
+                <div class="text-[11px] font-mono text-slate-500" data-en="Leave times blank = Tickets that already have a time keep it; others use the current time (if filled, the same time is used for every selected Ticket)">เว้นเวลาว่าง = Ticket ที่มีเวลาอยู่แล้วคงเดิม Ticket ที่ยังไม่มีใช้เวลาปัจจุบัน
                     (ถ้ากรอก จะใช้เวลาเดียวกันกับทุก Ticket ที่เลือก)</div>
                 <div>
-                    <label class="block text-xs font-mono text-slate-300 mb-1">เวลารับทราบ (SLA นับจากเวลานี้):</label>
+                    <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Acknowledged At (SLA counts from here):">เวลารับทราบ (SLA นับจากเวลานี้):</label>
                     <input type="datetime-local" id="bulkAckInput"
                         class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                 </div>
                 <div id="bulkResolvedBox" class="hidden">
-                    <label class="block text-xs font-mono text-slate-300 mb-1">เวลาปิดงาน:</label>
+                    <label class="block text-xs font-mono text-slate-300 mb-1" data-en="Resolved At:">เวลาปิดงาน:</label>
                     <input type="datetime-local" id="bulkResolvedInput"
                         class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none">
                 </div>
@@ -1227,11 +1228,11 @@
         class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-[#0b0f19] border border-slate-700 rounded-xl w-full max-w-3xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col">
             <div class="shrink-0 px-6 pt-6 pb-3 flex justify-between items-center border-b border-slate-800">
-                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-folder"></i> นำเข้า Vendor SLA จาก Excel / CSV</h3>
+                <h3 class="font-bold text-slate-100 flex items-center gap-2"><i class="ic ic-folder"></i> <span data-en="Import Vendor SLA from Excel / CSV">นำเข้า Vendor SLA จาก Excel / CSV</span></h3>
                 <button onclick="closeVendorSlaImport()" class="text-slate-400 hover:text-white"><i class="ic ic-x"></i> </button>
             </div>
             <div class="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
-            <div class="text-xs font-mono text-slate-400">
+            <div class="text-xs font-mono text-slate-400" data-en="The file needs an &quot;Incident ID&quot; column and a time column whose header mentions SLA or the email time (a Thai day/hour/minute duration or minutes as a number). Duplicate IDs use the smallest value; Tickets not in the system are skipped.">
                 ไฟล์ต้องมีคอลัมน์ "Incident ID" และคอลัมน์เวลาที่หัวตารางมีคำว่า SLA หรือ ส่งเมล (เช่น "12 วัน 10 ชม. 7 นาที" หรือตัวเลขนาที)
                 รหัสซ้ำในไฟล์ใช้ค่าน้อยสุด Ticket ที่ยังไม่มีในระบบจะถูกข้าม
             </div>
@@ -1240,7 +1241,7 @@
                     class="text-xs font-mono text-slate-300">
                 <label class="text-xs font-mono text-slate-300 flex items-center gap-2">
                     <input type="checkbox" id="vendorSlaOverwrite" onchange="vendorSlaReset()">
-                    ทับค่าเดิมที่ต่างจากไฟล์
+                    <span data-en="Overwrite values that differ from the file">ทับค่าเดิมที่ต่างจากไฟล์</span>
                 </label>
             </div>
             <div id="vendorSlaMsg" class="text-xs font-mono text-slate-300"></div>
@@ -1248,11 +1249,11 @@
             </div>
             <div class="shrink-0 px-6 py-3 border-t border-slate-800 flex justify-end gap-2">
                 <button onclick="closeVendorSlaImport()"
-                    class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono">ปิด</button>
+                    class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-mono" data-en="Close">ปิด</button>
                 <button id="vendorSlaCheckBtn" onclick="vendorSlaRun(false)"
-                    class="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 rounded-lg text-xs font-mono border border-slate-600">ตรวจไฟล์ (ยังไม่บันทึก)</button>
+                    class="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 rounded-lg text-xs font-mono border border-slate-600" data-en="Check File (not saved)">ตรวจไฟล์ (ยังไม่บันทึก)</button>
                 <button id="vendorSlaApplyBtn" onclick="vendorSlaRun(true)" disabled
-                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-lg text-xs font-mono font-bold">ยืนยันนำเข้า</button>
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-lg text-xs font-mono font-bold" data-en="Confirm Import">ยืนยันนำเข้า</button>
             </div>
         </div>
     </div>

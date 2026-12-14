@@ -1,6 +1,7 @@
 // 🌐 สลับภาษา TH / EN (เพิ่ม 14 ธ.ค. 2026 สำหรับผู้บริหาร C-Cell ที่ไม่อ่านภาษาไทย)
 // ใช้: T('ข้อความไทย', 'English text') คืนข้อความตามภาษาที่เลือก (ทั้งสองภาษาอยู่คู่กันตรงจุดที่ใช้ แก้คำแปลที่นั่นได้เลย)
-// ข้อความคงที่ใน index.html: ใส่ data-en="..." (ข้อความ) / data-en-title="..." (tooltip) ข้อความไทยเดิมถูกจำไว้ใน data-th เอง
+// ข้อความคงที่ใน index.html: ใส่ data-en="..." (ข้อความ) / data-en-title="..." (tooltip) / data-en-placeholder="..." ข้อความไทยเดิมถูกจำไว้ใน data-th เอง
+// data-en แทนข้อความทั้งก้อน (textContent) ถ้าในธาตุมีไอคอน/ธาตุย่อยที่มี id ให้ห่อเฉพาะข้อความด้วย <span data-en>
 // จำภาษาที่เลือกใน localStorage 'soc_lang' (ค่าเริ่มต้น th) ตอนนี้แปลแล้ว: หัวโปรแกรม, Tab Executive, โหมดพรีเซนต์, PDF Executive, Tab Dashboard, PDF Internal
 // smoke test เช็กว่าทุก T() มีครบสองภาษา
 const LANG_KEY = 'soc_lang';
@@ -27,13 +28,17 @@ function applyStaticLang() {
         if (el.dataset.thTitle === undefined) el.dataset.thTitle = el.getAttribute('title') || '';
         el.setAttribute('title', en ? el.dataset.enTitle : el.dataset.thTitle);
     });
+    document.querySelectorAll('[data-en-placeholder]').forEach(el => {
+        if (el.dataset.thPlaceholder === undefined) el.dataset.thPlaceholder = el.getAttribute('placeholder') || '';
+        el.setAttribute('placeholder', en ? el.dataset.enPlaceholder : el.dataset.thPlaceholder);
+    });
     const th = document.getElementById('langBtnTh');
     const enBtn = document.getElementById('langBtnEn');
     if (th) th.className = en ? 'glass-seg-btn' : 'glass-seg-btn is-on';
     if (enBtn) enBtn.className = en ? 'glass-seg-btn is-on' : 'glass-seg-btn';
 }
 
-// สลับภาษาแล้วจำค่าไว้ วาดหน้า Executive / Dashboard ใหม่ถ้าเปิดอยู่
+// สลับภาษาแล้วจำค่าไว้ วาดหน้า Executive / Dashboard / History / รายละเอียด Ticket ใหม่ถ้าเปิดอยู่
 function setLang(lang) {
     try { localStorage.setItem(LANG_KEY, lang === 'en' ? 'en' : 'th'); } catch (e) { /* บันทึกไม่ได้ก็ใช้ได้ แต่ไม่จำค่า */ }
     applyStaticLang();
@@ -41,6 +46,10 @@ function setLang(lang) {
     if (execPage && !execPage.classList.contains('hidden') && typeof renderExecutiveReport === 'function') renderExecutiveReport();
     const dashPage = document.getElementById('mainPage-dashboard');
     if (dashPage && !dashPage.classList.contains('hidden') && typeof loadInternalDashboardData === 'function') loadInternalDashboardData();
+    const histPage = document.getElementById('mainPage-history');
+    if (histPage && !histPage.classList.contains('hidden') && typeof filterHistoryTable === 'function') filterHistoryTable();
+    const caseModal = document.getElementById('caseDetailModal');
+    if (caseModal && !caseModal.classList.contains('hidden') && !caseModal.querySelector('[id^="cdf_"]') && typeof renderCaseDetail === 'function') renderCaseDetail(false);
 }
 
 document.addEventListener('DOMContentLoaded', applyStaticLang);
