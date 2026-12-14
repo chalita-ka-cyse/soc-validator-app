@@ -233,6 +233,13 @@ def _create_tables(conn):
         updated_at TEXT
     );
     """)
+    # ภาษาอังกฤษสำหรับปุ่ม TH/EN (14 ธ.ค. 2026) แปลครั้งเดียวตอนบันทึกแล้วเก็บไว้ NULL = ยังไม่มี (หน้าเว็บแสดงภาษาไทยแทน)
+    for table, col_def in (("policy_descriptions", "description_en TEXT"),
+                           ("exec_monthly_notes", "highlights_en TEXT"), ("exec_monthly_notes", "keynote_en TEXT")):
+        try:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col_def};")
+        except Exception:
+            pass  # มีคอลัมน์นี้อยู่แล้ว
     conn.commit()
 
     # ข้อความที่ Analyst แก้เองบน Dashboard (Tab 2) แยกตามช่วงวันที่ที่เลือก: Summary + การ์ดข้อเสนอแนะ
@@ -756,23 +763,23 @@ def set_vendor_notify_bulk(updates: dict) -> int:
         conn.close()
 
 def get_policy_descriptions() -> dict:
-    """คำอธิบายเหตุการณ์ที่ Analyst แก้เอง: policy_key -> {policy_name, description, updated_at}"""
+    """คำอธิบายเหตุการณ์ที่ Analyst แก้เอง: policy_key -> {policy_name, description, description_en, updated_at}"""
     conn = get_connection()
     try:
         return {r["policy_key"]: dict(r) for r in conn.execute(
-            "SELECT policy_key, policy_name, description, updated_at FROM policy_descriptions;")}
+            "SELECT policy_key, policy_name, description, description_en, updated_at FROM policy_descriptions;")}
     finally:
         conn.close()
 
-# บันทึกคำอธิบายเหตุการณ์ที่ Analyst แก้ (ทับค่าเริ่มต้นจากไฟล์ JSON)
-def save_policy_description(policy_key: str, policy_name: str, description: str):
+# บันทึกคำอธิบายเหตุการณ์ที่ Analyst แก้ (ทับค่าเริ่มต้นจากไฟล์ JSON) description_en = None คือยังไม่มีภาษาอังกฤษ
+def save_policy_description(policy_key: str, policy_name: str, description: str, description_en=None):
     conn = get_connection()
     try:
         conn.execute(
-            """INSERT INTO policy_descriptions (policy_key, policy_name, description, updated_at) VALUES (?, ?, ?, ?)
+            """INSERT INTO policy_descriptions (policy_key, policy_name, description, description_en, updated_at) VALUES (?, ?, ?, ?, ?)
                ON CONFLICT(policy_key) DO UPDATE SET policy_name = excluded.policy_name,
-                   description = excluded.description, updated_at = excluded.updated_at;""",
-            (policy_key, policy_name, description, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+                   description = excluded.description, description_en = excluded.description_en, updated_at = excluded.updated_at;""",
+            (policy_key, policy_name, description, description_en, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
         conn.commit()
     finally:
         conn.close()
@@ -928,31 +935,35 @@ def get_exec_notes(month: str) -> dict:
     conn = get_connection()
     try:
         row = conn.execute(
-            "SELECT month, highlights, keynote, updated_at FROM exec_monthly_notes WHERE month = ?;", (month,)
+            "SELECT month, highlights, keynote, highlights_en, keynote_en, updated_at FROM exec_monthly_notes WHERE month = ?;", (month,)
         ).fetchone()
     finally:
         conn.close()
+    keys = ("month", "highlights", "keynote", "highlights_en", "keynote_en", "updated_at")
     if row:
-        return {k: (row[k] or "") for k in ("month", "highlights", "keynote", "updated_at")}
-    return {"month": month, "highlights": "", "keynote": "", "updated_at": ""}
+        return {k: (row[k] or "") for k in keys}
+    return {k: (month if k == "month" else "") for k in keys}
 
-# บันทึกข้อความ "ผลเดือน" ของ Executive Report
-def save_exec_notes(month: str, highlights: str, keynote: str) -> dict:
+# บันทึกข้อความ "ผลเดือน" ของ Executive Report (ภาษาอังกฤษว่าง = ยังไม่มี หน้าเว็บแสดงภาษาไทยแทน)
+def save_exec_notes(month: str, highlights: str, keynote: str, highlights_en: str = "", keynote_en: str = "") -> dict:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection()
     try:
         conn.execute(
             """
-            INSERT INTO exec_monthly_notes (month, highlights, keynote, updated_at)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO exec_monthly_notes (month, highlights, keynote, highlights_en, keynote_en, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(month) DO UPDATE SET
                 highlights = excluded.highlights,
                 keynote = excluded.keynote,
+                highlights_en = excluded.highlights_en,
+                keynote_en = excluded.keynote_en,
                 updated_at = excluded.updated_at;
             """,
-            (month, highlights, keynote, now),
+            (month, highlights, keynote, highlights_en, keynote_en, now),
         )
         conn.commit()
     finally:
         conn.close()
-    return {"month": month, "highlights": highlights, "keynote": keynote, "updated_at": now}
+    return {"month": month, "highlights": highlights, "keynote": keynote,
+            "highlights_en": highlights_en, "keynote_en": keynote_en, "updated_at": now}

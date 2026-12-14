@@ -1831,6 +1831,41 @@ def main():
           client.put("/api/v1/policy-descriptions", json={"policy_name": " ", "description": "x"}).status_code == 400
           and client.put("/api/v1/policy-descriptions", json={"policy_name": "X rule", "description": "ก" * 601}).status_code == 400)
 
+    # --- ภาษาอังกฤษของคำอธิบายเหตุการณ์ / ผลเดือน (ปุ่ม TH/EN): ค่าเริ่มต้นอยู่ในไฟล์ JSON, ที่ Analyst แก้ = AI แปลครั้งเดียวตอนบันทึก ---
+    _thai = re.compile("[฀-๿]")
+    check("TH/EN: ทุกรายการใน policy_descriptions_th.json มีภาษาอังกฤษ (en) และไม่มีอักษรไทย, API ส่ง description_en ของค่าเริ่มต้น",
+          all(e.get("en") and not _thai.search(e["en"]) for e in entries)
+          and client.get("/api/v1/policy-descriptions").json()["items"][k_pw]["description_en"])
+    _tr_calls = []
+    async def _fake_translate(text):
+        _tr_calls.append(text)
+        return "EN: translated"
+    _real_translate = app_main.log_parser.translate_to_english
+    app_main.log_parser.translate_to_english = _fake_translate
+    try:
+        p1 = client.put("/api/v1/policy-descriptions", json={"policy_name": "TH EN Rule", "description": "คำอธิบายไทย"})
+        p2 = client.put("/api/v1/policy-descriptions", json={"policy_name": "TH EN Rule", "description": "แก้ใหม่", "description_en": "Typed by analyst"})
+        calls_after_put = len(_tr_calls)
+        db.save_policy_description("old rule before en", "Old Rule Before EN", "ของเดิมไม่มีอังกฤษ")   # จำลองค่าที่แก้ไว้ก่อนมีปุ่ม TH/EN
+        tm = client.post("/api/v1/policy-descriptions/translate-missing")
+        old_item = client.get("/api/v1/policy-descriptions").json()["items"].get("old rule before en") or {}
+        n1 = client.put("/api/v1/executive-notes/2030-02", json={"highlights": "ผลเดือนไทย", "keynote": "", "keynote_en": ""}).json()
+        n2 = client.put("/api/v1/executive-notes/2030-02", json={"highlights": "ผลเดือนไทย", "keynote": "", "highlights_en": "Typed EN"}).json()
+    finally:
+        app_main.log_parser.translate_to_english = _real_translate
+    check("TH/EN: บันทึกคำอธิบายโดยเว้นช่องอังกฤษ = AI แปลครั้งเดียวแล้วเก็บ, พิมพ์อังกฤษเอง = ไม่เรียก AI, ปุ่มแปลรายการเก่าที่ยังไม่มีอังกฤษได้",
+          p1.json()["item"]["description_en"] == "EN: translated" and p1.json()["translated"] is True
+          and p2.json()["item"]["description_en"] == "Typed by analyst" and calls_after_put == 1
+          and tm.status_code == 200 and tm.json()["translated"] >= 1 and old_item.get("description_en") == "EN: translated",
+          f"{p1.text[:80]} / {p2.text[:80]} / {tm.text[:80]}")
+    check("TH/EN: ผลเดือน Executive ช่องอังกฤษว่าง = AI แปลให้ (keynote ว่างไม่แปล), พิมพ์อังกฤษเองเก็บตามที่พิมพ์",
+          n1.get("highlights_en") == "EN: translated" and n1.get("keynote_en") == "" and n2.get("highlights_en") == "Typed EN", f"{n1} / {n2}")
+    _r = asyncio.run(app_main.log_parser.translate_to_english("ข้อความไทย"))   # AI จำลองตอบไม่มีช่อง en = แปลไม่สำเร็จ ต้องคืน None ไม่ล้ม
+    check("TH/EN: translate_to_english คำตอบ AI ใช้ไม่ได้ = None (หน้าเว็บแสดงไทย), ข้อความอังกฤษอยู่แล้วคืนค่าเดิม",
+          _r is None and asyncio.run(app_main.log_parser.translate_to_english("Already English")) == "Already English", repr(_r))
+    for _k in ("th en rule", "old rule before en"):
+        db.delete_policy_description(_k)
+
     # --- ข้อความ Dashboard (Tab 2) ตามช่วงวันที่ ---
     qs = "start=2026-09-01&end=2026-09-30"
     g = client.get(f"/api/v1/dashboard-notes?{qs}").json()

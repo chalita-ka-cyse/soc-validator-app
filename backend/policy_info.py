@@ -35,7 +35,8 @@ def load_defaults() -> dict:
             for n in e.get("names", []):
                 key = normalize(n)
                 if key:
-                    out[key] = {"name": e["names"][0], "description": e["th"], "source": e.get("source", "vendor")}
+                    out[key] = {"name": e["names"][0], "description": e["th"], "description_en": e.get("en") or None,
+                                "source": e.get("source", "vendor")}
         _defaults_cache = out
     return _defaults_cache
 
@@ -47,13 +48,20 @@ def get_all() -> dict:
     for key, row in db_manager.get_policy_descriptions().items():
         base = defaults.get(key)
         merged[key] = {"name": row["policy_name"] or (base["name"] if base else key),
-                       "description": row["description"], "source": "custom",
+                       "description": row["description"], "description_en": row.get("description_en") or None,
+                       "source": "custom",
                        "default_description": base["description"] if base else None,
                        "updated_at": row["updated_at"]}
     return merged
 
 
-def save(policy_name: str, description: str) -> dict:
+def missing_english() -> list:
+    """คำอธิบายที่ Analyst แก้แต่ยังไม่มีภาษาอังกฤษ (ให้ปุ่ม "แปลรายการที่ยังไม่มีภาษาอังกฤษ" ส่งให้ AI แปล) [(ชื่อ, คำอธิบายไทย)]"""
+    return [(row["policy_name"] or key, row["description"]) for key, row in db_manager.get_policy_descriptions().items()
+            if row.get("description") and not (row.get("description_en") or "").strip()]
+
+
+def save(policy_name: str, description: str, description_en: str = "") -> dict:
     """บันทึกคำอธิบายที่ Analyst แก้ (ว่าง = ลบค่าที่แก้ กลับเป็นค่าเริ่มต้น) ValueError ถ้าข้อมูลไม่ถูกต้อง คืนรายการหลังบันทึก (หรือ None ถ้าไม่มีคำอธิบายเลย)"""
     name = str(policy_name or "").strip()
     key = normalize(name)
@@ -62,8 +70,11 @@ def save(policy_name: str, description: str) -> dict:
     desc = str(description or "").strip()
     if len(desc) > MAX_DESC_CHARS:
         raise ValueError(f"description is too long (max {MAX_DESC_CHARS} characters)")
+    desc_en = str(description_en or "").strip()
+    if len(desc_en) > MAX_DESC_CHARS * 2:   # ภาษาอังกฤษยาวกว่าไทยได้
+        raise ValueError(f"English description is too long (max {MAX_DESC_CHARS * 2} characters)")
     if desc:
-        db_manager.save_policy_description(key, name, desc)
+        db_manager.save_policy_description(key, name, desc, desc_en or None)
     else:
         db_manager.delete_policy_description(key)
     return {"key": key, "item": get_all().get(key)}

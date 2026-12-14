@@ -54,7 +54,7 @@ const EXEC_PRESENT_MAX_SEVERE_ROWS = 6;
 // คำอธิบายไทยของเหตุการณ์สำหรับตารางสไลด์ 5
 function execPresentDescOf(name) {
     const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(name)] : null;
-    return item ? escapeHtml(item.description) : '<span class="text-slate-500">—</span>';
+    return item ? escapeHtml(T(item.description, item.description_en || item.description)) : '<span class="text-slate-500">—</span>';
 }
 
 // สร้างแถวเหตุการณ์ 1 แถวของสไลด์ Key Events (ชื่อเหตุการณ์คลิกไปดู Ticket ได้)

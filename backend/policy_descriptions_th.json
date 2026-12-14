@@ -6,6 +6,7 @@
     "[DTGO] Suspicious Subject Campaign From External Sender"
    ],
    "th": "อีเมลจากภายนอกหัวข้อเดียวกันถูกส่งหาพนักงานจำนวนมากในเวลาสั้น ๆ มักเป็นสัญญาณของแคมเปญฟิชชิ่งหรือสแปม",
+   "en": "Emails from an external sender with the same subject were sent to many employees in a short time, often a sign of a phishing or spam campaign.",
    "source": "vendor",
    "rule_no": 1
   },
@@ -14,6 +15,7 @@
     "Suspicious Process Activity - Potential Mimikatz or Hash Passing Token Creation - Powershell Privileged Service Call Analytic"
    ],
    "th": "พบการใช้ PowerShell เรียกบริการสิทธิ์สูง คล้ายเครื่องมือขโมยรหัสผ่าน (Mimikatz) ควรตรวจสอบโดยเร็ว",
+   "en": "PowerShell was used to call a high-privilege service, similar to a password-stealing tool (Mimikatz). Should be investigated promptly.",
    "source": "vendor",
    "rule_no": 2
   },
@@ -22,6 +24,7 @@
     "Malicious IP Outbound Allowed By Firewall - TPI"
    ],
    "th": "Firewall ปล่อยให้เครื่องภายในติดต่อไปยัง IP อันตราย อาจติดมัลแวร์หรือถูกแฮกเกอร์ควบคุม",
+   "en": "The firewall allowed an internal machine to connect to a malicious IP. The machine may be infected with malware or controlled by an attacker.",
    "source": "vendor",
    "rule_no": 3
   },
@@ -30,6 +33,7 @@
     "Abnormal number of hosts accessed - Logon Success"
    ],
    "th": "บัญชีเดียวล็อกอินสำเร็จไปยังหลายเครื่องผิดปกติ อาจเป็นการแอบเจาะลามไปเครื่องอื่น",
+   "en": "One account successfully logged on to an unusually large number of machines, possibly lateral movement to other hosts.",
    "source": "vendor",
    "rule_no": 4
   },
@@ -38,6 +42,7 @@
     "Successful Access to Hidden Administrative Shares via SMB Admin Shares"
    ],
    "th": "มีการเข้าถึงโฟลเดอร์แชร์ผู้ดูแลระบบที่ซ่อนอยู่ (เช่น C$, ADMIN$) ซึ่งแฮกเกอร์ใช้ส่งมัลแวร์ไปเครื่องอื่น",
+   "en": "Hidden administrative shares (e.g. C$, ADMIN$) were accessed. Attackers use these to push malware to other machines.",
    "source": "vendor",
    "rule_no": 5
   },
@@ -46,6 +51,7 @@
     "Tasks Folder Evasion"
    ],
    "th": "มีการวางหรือแก้ไฟล์ในโฟลเดอร์ Tasks ของ Windows อาจเป็นการยกระดับสิทธิ์หรือแอบฝังโปรแกรมอันตราย",
+   "en": "Files were placed or modified in the Windows Tasks folder, possibly for privilege escalation or to plant a malicious program.",
    "source": "vendor",
    "rule_no": 6
   },
@@ -54,6 +60,7 @@
     "New Scheduled Task Created for Persistence - Microsoft Windows"
    ],
    "th": "มีการสร้างงานตั้งเวลา (Scheduled Task) ใหม่ แฮกเกอร์มักใช้เพื่อให้มัลแวร์รันซ้ำอัตโนมัติ",
+   "en": "A new Scheduled Task was created. Attackers often use this to make malware run again automatically.",
    "source": "vendor",
    "rule_no": 7
   },
@@ -62,6 +69,7 @@
     "Potential PetitPotam NTLM Relay Attack NTLM Logon Analytic"
    ],
    "th": "ตรวจพบการโจมตี PetitPotam ที่บังคับให้เซิร์ฟเวอร์หลัก (Domain Controller) ส่งข้อมูลยืนยันตัวตนให้แฮกเกอร์",
+   "en": "A PetitPotam attack was detected, which forces the Domain Controller to send authentication data to the attacker.",
    "source": "vendor",
    "rule_no": 8
   },
@@ -70,6 +78,7 @@
     "Remote interactive logon to domain controller by a non-admin account"
    ],
    "th": "ผู้ใช้ทั่วไป (ไม่ใช่ผู้ดูแลระบบ) รีโมตเข้าเซิร์ฟเวอร์หลัก (Domain Controller) ซึ่งไม่ปกติ ต้องตรวจว่าได้รับอนุญาตหรือไม่",
+   "en": "A regular (non-admin) user logged on remotely to a Domain Controller, which is unusual. Verify whether this was authorized.",
    "source": "vendor",
    "rule_no": 9
   },
@@ -78,6 +87,7 @@
     "Brute Force Success - Successful Login after Multiple Failed - Microsoft Windows"
    ],
    "th": "มีการล็อกอินล้มเหลวหลายครั้งแล้วเข้าสำเร็จ อาจเป็นการเดารหัสผ่านจนเข้าได้",
+   "en": "Multiple failed logons followed by a successful one, possibly a password guessing attack that succeeded.",
    "source": "vendor",
    "rule_no": 10
   },
@@ -86,6 +96,7 @@
     "Possible Password Spraying Attack detected - SIEM-Microsoft Windows"
    ],
    "th": "ผู้ไม่หวังดีลองรหัสผ่านเดียวกับผู้ใช้จำนวนมาก (Password Spraying) เพื่อเลี่ยงการถูกล็อกบัญชี",
+   "en": "An attacker tried the same password against many users (Password Spraying) to avoid account lockouts.",
    "source": "vendor",
    "rule_no": 11
   },
@@ -94,6 +105,7 @@
     "Member Added to Global Group"
    ],
    "th": "มีการเพิ่มบัญชีเข้ากลุ่มสิทธิ์สูงของโดเมน (Global Group) ควรเช็กว่าเป็นการเปลี่ยนแปลงที่ได้รับอนุญาต",
+   "en": "An account was added to a high-privilege domain group (Global Group). Verify the change was authorized.",
    "source": "vendor",
    "rule_no": 12
   },
@@ -102,6 +114,7 @@
     "Abnormal number of account enumeration attempts on a host"
    ],
    "th": "มีการไล่ค้นรายชื่อบัญชีผู้ใช้จำนวนมากบนเครื่อง มักเป็นขั้นเตรียมเดารหัสผ่าน",
+   "en": "An unusually large number of user account lookups on a host, often a preparation step for password guessing.",
    "source": "vendor",
    "rule_no": 13
   },
@@ -110,6 +123,7 @@
     "Browser Spawned Suspicious Child Process - LOLBIN Execution"
    ],
    "th": "เว็บเบราว์เซอร์สั่งเปิดโปรแกรมคำสั่ง (เช่น PowerShell, CMD) อาจเกิดจากไฟล์หรือเว็บอันตราย",
+   "en": "A web browser launched a command-line program (e.g. PowerShell, CMD), possibly caused by a malicious file or website.",
    "source": "vendor",
    "rule_no": 14
   },
@@ -118,6 +132,7 @@
     "Member Added to Local Group"
    ],
    "th": "มีการเพิ่มผู้ใช้เข้ากลุ่มสิทธิ์สูงประจำเครื่อง (เช่น Administrators) ควรเช็กว่าได้รับอนุญาต",
+   "en": "A user was added to a high-privilege local group (e.g. Administrators). Verify it was authorized.",
    "source": "vendor",
    "rule_no": 15
   },
@@ -126,6 +141,7 @@
     "Suspicious Process Activity using Log Clearing Analytics-Microsoft Windows ( Sandbox)"
    ],
    "th": "มีการลบ Log ของ Windows อาจเป็นการทำลายหลักฐานของผู้โจมตี",
+   "en": "Windows logs were cleared, possibly an attacker destroying evidence.",
    "source": "vendor",
    "rule_no": 16
   },
@@ -134,6 +150,7 @@
     "Possible Password Spraying Attempts from IP - Windows"
    ],
    "th": "พบการสุ่มรหัสผ่านใส่หลายบัญชีจาก IP เดียวกันบน Windows",
+   "en": "Password spraying against multiple accounts from the same IP was detected on Windows.",
    "source": "vendor",
    "rule_no": 17
   },
@@ -142,6 +159,7 @@
     "Successful Remote Desktop Protocol RDP Logon"
    ],
    "th": "มีการรีโมตเข้าเครื่องสำเร็จผ่าน Remote Desktop (RDP) แสดงผู้ใช้และ IP ต้นทางให้ตรวจสอบ",
+   "en": "A successful Remote Desktop (RDP) logon, showing the user and source IP for review.",
    "source": "vendor",
    "rule_no": 18
   },
@@ -150,6 +168,7 @@
     "Suspicious Privilege Escalation via Account Manipulation Commands"
    ],
    "th": "มีการใช้คำสั่ง Windows ตรวจหรือแก้สิทธิ์ หรือแอบเพิ่มผู้ดูแลระบบ อาจเป็นการยกระดับสิทธิ์",
+   "en": "Windows commands were used to check or change privileges, or to add an administrator, possibly privilege escalation.",
    "source": "vendor",
    "rule_no": 19
   },
@@ -158,6 +177,7 @@
     "Abnormal number of host access attempts - Logon Failure-WEL"
    ],
    "th": "บัญชีเดียวล็อกอินล้มเหลวไปยังหลายเครื่อง อาจเป็นการเดารหัสผ่านข้ามเครื่อง",
+   "en": "One account failed to log on to many machines, possibly password guessing across hosts.",
    "source": "vendor",
    "rule_no": 20
   },
@@ -166,6 +186,7 @@
     "Use of credential dumpers"
    ],
    "th": "พบการรันโปรแกรมดึงรหัสผ่านจากหน่วยความจำเครื่อง (Credential Dumper)",
+   "en": "A program that extracts passwords from memory (Credential Dumper) was run.",
    "source": "vendor",
    "rule_no": 21
   },
@@ -174,6 +195,7 @@
     "Abnormal number of account creation"
    ],
    "th": "มีการสร้างบัญชีผู้ใช้ใหม่จำนวนมากผิดปกติใน Active Directory",
+   "en": "An unusually large number of new user accounts were created in Active Directory.",
    "source": "vendor",
    "rule_no": 22
   },
@@ -182,6 +204,7 @@
     "User Account Added to Admin Group - Windows - SIEM"
    ],
    "th": "มีบัญชีถูกเพิ่มเข้ากลุ่มผู้ดูแลระบบ (Admin) ควรเช็กว่าได้รับอนุญาต",
+   "en": "An account was added to an administrators (Admin) group. Verify it was authorized.",
    "source": "vendor",
    "rule_no": 23
   },
@@ -190,6 +213,7 @@
     "Rare Client observed accessing Mailbox"
    ],
    "th": "มีอุปกรณ์หรือโปรแกรมที่ไม่เคยใช้มาก่อนเข้าถึงกล่องอีเมล Microsoft 365 เป็นครั้งแรก",
+   "en": "A device or application never seen before accessed a Microsoft 365 mailbox for the first time.",
    "source": "vendor",
    "rule_no": 24
   },
@@ -198,6 +222,7 @@
     "Multiple Inbox Rules Created - Microsoft 365 (Sandbox)"
    ],
    "th": "มีการสร้างกฎอีเมลหลายข้อพร้อมกัน มักใช้ซ่อนหรือส่งต่ออีเมลหลังถูกยึดบัญชี",
+   "en": "Several mail rules were created at once, often used to hide or forward emails after an account takeover.",
    "source": "vendor",
    "rule_no": 25
   },
@@ -206,6 +231,7 @@
     "Mailbox Folder Permissions - Microsoft 365 Exchange (Sandbox)"
    ],
    "th": "มีการเพิ่มหรือเปลี่ยนสิทธิ์โฟลเดอร์ในกล่องอีเมล อาจเพื่อแอบอ่านอีเมลต่อไป",
+   "en": "Folder permissions in a mailbox were added or changed, possibly to keep reading emails covertly.",
    "source": "vendor",
    "rule_no": 26
   },
@@ -214,6 +240,7 @@
     "Mailbox Delegation - Microsoft 365 Exchange (Sandbox)"
    ],
    "th": "มีการมอบสิทธิ์ให้บัญชีอื่นอ่านหรือตอบอีเมลแทนเจ้าของกล่อง",
+   "en": "Another account was granted permission to read or reply to emails on behalf of the mailbox owner.",
    "source": "vendor",
    "rule_no": 27
   },
@@ -222,6 +249,7 @@
     "Possible BEC Delete Emails Setup Analytic - Microsoft 365 Exchange (Sandbox)"
    ],
    "th": "มีการตั้งกฎลบอีเมลขาเข้าอัตโนมัติ มักใช้ซ่อนการแจ้งเตือนในการโจมตีแบบ BEC (หลอกให้โอนเงิน)",
+   "en": "A rule to automatically delete incoming emails was set up, often used to hide alerts in a BEC (payment fraud) attack.",
    "source": "vendor",
    "rule_no": 28
   },
@@ -230,6 +258,7 @@
     "Large Frequency of Failed SSH Authentication Attempts From an IP"
    ],
    "th": "มีการล็อกอิน SSH ล้มเหลวถี่ ๆ จาก IP เดียวกันบน Linux อาจเป็นการเดารหัสผ่าน (Brute Force)",
+   "en": "Frequent failed SSH logons from the same IP on Linux, possibly a password guessing (Brute Force) attack.",
    "source": "vendor",
    "rule_no": 29
   },
@@ -238,6 +267,7 @@
     "Password spraying attempts from an IP"
    ],
    "th": "พบการสุ่มรหัสผ่านใส่หลายบัญชีจาก IP เดียวกันบน Linux",
+   "en": "Password spraying against multiple accounts from the same IP was detected on Linux.",
    "source": "vendor",
    "rule_no": 30
   },
@@ -246,6 +276,7 @@
     "Password spraying attempts from an IP - Unix-Linux-AIX"
    ],
    "th": "พบการสุ่มรหัสผ่านใส่หลายบัญชีจาก IP เดียวกันบน Unix/Linux/AIX",
+   "en": "Password spraying against multiple accounts from the same IP was detected on Unix/Linux/AIX.",
    "source": "vendor",
    "rule_no": 31
   },
@@ -254,6 +285,7 @@
     "Spike In Failed SSHD Logs-Behavior"
    ],
    "th": "จำนวนการล็อกอิน SSH ที่ล้มเหลวสูงผิดปกติในบัญชีใดบัญชีหนึ่ง",
+   "en": "An unusually high number of failed SSH logons for a single account.",
    "source": "vendor",
    "rule_no": 32
   },
@@ -262,6 +294,7 @@
     "Detection of password retrievals from a file that was not secured"
    ],
    "th": "มีความพยายามอ่านไฟล์เก็บรหัสผ่านของ Linux (/etc/passwd, /etc/shadow)",
+   "en": "An attempt to read Linux password files (/etc/passwd, /etc/shadow).",
    "source": "vendor",
    "rule_no": 33
   },
@@ -270,6 +303,7 @@
     "Possible Cryptocurrency Mining CommandLine Analytic - Unix-Linux-AIX"
    ],
    "th": "พบคำสั่งที่เกี่ยวกับการขุดเหรียญคริปโตบน Linux/Unix อาจมีคนแอบใช้ทรัพยากรเครื่อง",
+   "en": "Commands related to cryptocurrency mining were found on Linux/Unix; someone may be secretly using the machine's resources.",
    "source": "vendor",
    "rule_no": 34
   },
@@ -278,6 +312,7 @@
     "Detected Successful SSH login"
    ],
    "th": "มีการล็อกอินเข้า Linux สำเร็จผ่าน SSH แจ้งเพื่อให้ตรวจสอบว่าเป็นผู้ที่ควรเข้าหรือไม่",
+   "en": "A successful SSH logon to Linux, reported so it can be verified that the user should have access.",
    "source": "vendor",
    "rule_no": 35
   },
@@ -286,6 +321,7 @@
     "Brute Force Followed By a Successful Login from internal account- SIEM"
    ],
    "th": "พบการเดารหัสผ่านแล้วล็อกอินสำเร็จจากเครื่องภายในองค์กร",
+   "en": "Password guessing followed by a successful logon from an internal machine.",
    "source": "vendor",
    "rule_no": 36
   },
@@ -294,6 +330,7 @@
     "Rare Basic Service Operation detected"
    ],
    "th": "พบการทำงานของบริการพื้นฐานที่นาน ๆ จะเกิดขึ้น (พฤติกรรมไม่ปกติ)",
+   "en": "A rarely seen basic service operation was detected (unusual behavior).",
    "source": "vendor",
    "rule_no": 37
   },
@@ -302,6 +339,7 @@
     "Password Reset Attempted - Microsoft Windows"
    ],
    "th": "มีการพยายามรีเซ็ตรหัสผ่านบัญชีใน Windows แจ้งไว้เพื่อติดตามว่าทำโดยผู้ที่มีสิทธิ์",
+   "en": "An attempt to reset an account password in Windows, reported to confirm it was done by an authorized person.",
    "source": "vendor",
    "rule_no": 38
   },
@@ -310,6 +348,7 @@
     "Mass User Password Reset - Microsoft Windows"
    ],
    "th": "บัญชีเดียวรีเซ็ตรหัสผ่านให้หลายบัญชีพร้อมกัน (เกิน 5 บัญชีใน 10 นาที)",
+   "en": "One account reset passwords for many accounts at once (more than 5 accounts in 10 minutes).",
    "source": "vendor",
    "rule_no": 39
   },
@@ -318,6 +357,7 @@
     "User Account Disabled - Microsoft Windows"
    ],
    "th": "มีการสั่งปิดใช้งานบัญชีผู้ใช้",
+   "en": "A user account was disabled.",
    "source": "vendor",
    "rule_no": 40
   },
@@ -326,6 +366,7 @@
     "RDP Successful Logons - Microsoft Windows"
    ],
    "th": "จำนวนการรีโมตเข้าใช้งาน (Remote Desktop) สำเร็จสูงขึ้นผิดปกติ",
+   "en": "An unusually high number of successful Remote Desktop logons.",
    "source": "vendor",
    "rule_no": 41
   },
@@ -334,6 +375,7 @@
     "Account Added or Removed from Security Group - Microsoft Windows"
    ],
    "th": "มีการเพิ่มหรือลบสมาชิกในกลุ่มความปลอดภัย (Security Group) ของ Windows",
+   "en": "A member was added to or removed from a Windows Security Group.",
    "source": "vendor",
    "rule_no": 42
   },
@@ -342,6 +384,7 @@
     "User Account Enabled - Microsoft Windows"
    ],
    "th": "มีการเปิดใช้งานบัญชีผู้ใช้ที่เคยถูกปิดไว้",
+   "en": "A previously disabled user account was enabled.",
    "source": "vendor",
    "rule_no": 43
   },
@@ -350,6 +393,7 @@
     "Successful Linux Login Using Privileged Account"
    ],
    "th": "มีการล็อกอินเข้า Linux ด้วยบัญชีสิทธิ์สูง เช่น root",
+   "en": "A logon to Linux with a privileged account such as root.",
    "source": "vendor",
    "rule_no": 44
   },
@@ -358,6 +402,7 @@
     "User Account Created - Microsoft Windows"
    ],
    "th": "มีการสร้างบัญชีผู้ใช้ใหม่ในระบบ Windows",
+   "en": "A new user account was created in Windows.",
    "source": "vendor",
    "rule_no": 45
   },
@@ -366,6 +411,7 @@
     "Detection of Asymmetric Pre-Authentication in TGT Requests in Active Directory"
    ],
    "th": "พบการขอบัตรยืนยันตัวตน (TGT) ด้วยใบรับรองดิจิทัลลักษณะผิดปกติ เสี่ยงถูกโจมตีแบบ NTLM Relay",
+   "en": "A Kerberos ticket (TGT) was requested with an unusual digital certificate, a risk of an NTLM Relay attack.",
    "source": "vendor",
    "rule_no": 46
   },
@@ -374,6 +420,7 @@
     "User Removed from Administrators Group"
    ],
    "th": "มีการถอดผู้ใช้ออกจากกลุ่มผู้ดูแลระบบ (Administrators)",
+   "en": "A user was removed from the Administrators group.",
    "source": "vendor",
    "rule_no": 47
   },
@@ -382,6 +429,7 @@
     "Suspicious NoFilter PrivEsc Attack Behavior Analytic"
    ],
    "th": "พบพฤติกรรมคล้ายการโจมตีเพื่อขโมยสิทธิ์ระดับ SYSTEM ผ่านกลไกของ Windows (NoFilter)",
+   "en": "Behavior resembling an attack to gain SYSTEM-level privileges through a Windows mechanism (NoFilter) was found.",
    "source": "vendor",
    "rule_no": 48
   },
@@ -390,6 +438,7 @@
     "Short Lived Scheduled Task (Sandbox)"
    ],
    "th": "มีการสร้างงานตั้งเวลาแล้วลบทิ้งในเวลาสั้น ๆ อาจเป็นการรันมัลแวร์แล้วลบหลักฐาน",
+   "en": "A scheduled task was created and deleted within a short time, possibly running malware and then removing evidence.",
    "source": "vendor",
    "rule_no": 49
   },
@@ -398,6 +447,7 @@
     "Possible Privilege Enumeration on a host"
    ],
    "th": "มีการสแกนค้นหาสิทธิ์บนเครื่อง (ผ่าน LDAP) เพื่อหาช่องยกระดับสิทธิ์",
+   "en": "Privileges on a host were scanned (via LDAP) to look for a way to escalate privileges.",
    "source": "vendor",
    "rule_no": 50
   },
@@ -406,6 +456,7 @@
     "Usage of potential Trusted Developer Utilities"
    ],
    "th": "มีการใช้เครื่องมือนักพัฒนาบนเครื่องของผู้ใช้ทั่วไป อาจถูกใช้แอบรันโค้ดอันตราย",
+   "en": "Developer tools were used on a regular user's machine; they may be abused to run malicious code.",
    "source": "vendor",
    "rule_no": 51
   },
@@ -414,6 +465,7 @@
     "Possible NTLM Password Spraying attempt on Host"
    ],
    "th": "พบการสุ่มรหัสผ่านผ่านการยืนยันตัวตนแบบ NTLM บนเครื่องเป้าหมาย",
+   "en": "Password spraying via NTLM authentication was detected on a target host.",
    "source": "vendor",
    "rule_no": 52
   },
@@ -422,6 +474,7 @@
     "Peak LsaRegisterLogonProcess Increase Analytic"
    ],
    "th": "มีโปรแกรมเข้าถึงบริการยืนยันตัวตน (LSA) สูงผิดปกติ อาจเป็นเครื่องมือโจมตี Kerberos เช่น Rubeus",
+   "en": "A program accessed the authentication service (LSA) unusually often, possibly a Kerberos attack tool such as Rubeus.",
    "source": "vendor",
    "rule_no": 53
   },
@@ -430,6 +483,7 @@
     "Failed Login Using Expired User Account"
    ],
    "th": "มีการล็อกอินล้มเหลวด้วยบัญชีที่หมดอายุแล้ว",
+   "en": "A failed logon using an expired account.",
    "source": "vendor",
    "rule_no": 54
   },
@@ -438,6 +492,7 @@
     "A user account was deleted"
    ],
    "th": "มีบัญชีผู้ใช้ใน Active Directory ถูกลบ",
+   "en": "A user account in Active Directory was deleted.",
    "source": "vendor",
    "rule_no": 55
   },
@@ -446,6 +501,7 @@
     "Domain Account Created -Microsoft Windows"
    ],
    "th": "มีการสร้างบัญชีโดเมนใหม่ใน Active Directory",
+   "en": "A new domain account was created in Active Directory.",
    "source": "vendor",
    "rule_no": 56
   },
@@ -454,6 +510,7 @@
     "New Inbox Rule Created - Microsoft 365"
    ],
    "th": "มีการสร้างกฎอีเมลใหม่ใน Microsoft 365 (การเฝ้าระวังทั่วไป)",
+   "en": "A new mail rule was created in Microsoft 365 (general monitoring).",
    "source": "vendor",
    "rule_no": 57
   },
@@ -462,6 +519,7 @@
     "ForwardingSMTP Address Redirector Setup - Microsoft 365"
    ],
    "th": "มีการตั้งค่าส่งต่ออีเมลไปยังที่อยู่ภายนอกองค์กร",
+   "en": "Email forwarding to an address outside the organization was set up.",
    "source": "vendor",
    "rule_no": 58
   },
@@ -470,6 +528,7 @@
     "Abnormal Number of Distinct Emails Deleted - Exchange-CAAU"
    ],
    "th": "มีการลบอีเมลจำนวนมากผิดปกติ อาจเป็นการทำลายหลักฐาน",
+   "en": "An unusually large number of emails were deleted, possibly to destroy evidence.",
    "source": "vendor",
    "rule_no": 59
   },
@@ -478,6 +537,7 @@
     "Multiple Lockouts - SIEM"
    ],
    "th": "บัญชีผู้ใช้ถูกล็อกซ้ำหลายครั้ง อาจเกิดจากการเดารหัสผ่านหรือผู้ใช้ลืมรหัสผ่าน (อ้างอิง MITRE T1110 Brute Force)",
+   "en": "A user account was locked out repeatedly, possibly due to password guessing or a forgotten password (ref. MITRE T1110 Brute Force).",
    "source": "inferred"
   },
   {
@@ -485,6 +545,7 @@
     "Multiple Accounts Locked Out"
    ],
    "th": "หลายบัญชีถูกล็อกในเวลาใกล้กัน เข้าข่ายการเดารหัสผ่านแบบหว่านหลายบัญชี (อ้างอิง MITRE T1110.003 Password Spraying)",
+   "en": "Several accounts were locked out around the same time, consistent with password guessing across many accounts (ref. MITRE T1110.003 Password Spraying).",
    "source": "inferred"
   },
   {
@@ -492,6 +553,7 @@
     "[DTGO] ESET Repeated Access to Same Blocked URL"
    ],
    "th": "เครื่องพยายามเข้าเว็บที่ ESET บล็อกไว้ซ้ำ ๆ อาจติดมัลแวร์หรือผู้ใช้เข้าเว็บเสี่ยง",
+   "en": "A machine repeatedly tried to access a website blocked by ESET; it may be infected or the user is visiting risky sites.",
    "source": "inferred"
   },
   {
@@ -499,6 +561,7 @@
     "ESET Inspect Alert with Severity Score"
    ],
    "th": "การแจ้งเตือนจาก ESET Inspect (ระบบตรวจจับภัยที่เครื่องผู้ใช้) พร้อมคะแนนความรุนแรง",
+   "en": "An alert from ESET Inspect (endpoint threat detection) with a severity score.",
    "source": "inferred"
   },
   {
@@ -506,6 +569,7 @@
     "Scheduled Task with Password Content"
    ],
    "th": "พบงานตั้งเวลา (Scheduled Task) ที่มีรหัสผ่านอยู่ในคำสั่ง เสี่ยงรหัสผ่านรั่วไหล (อ้างอิง MITRE T1053.005 Scheduled Task)",
+   "en": "A Scheduled Task containing a password in its command was found, a risk of password exposure (ref. MITRE T1053.005 Scheduled Task).",
    "source": "inferred"
   },
   {
@@ -513,6 +577,7 @@
     "MS Exchange unified messaging service spawning potentially suspicious child process - Microsoft Windows"
    ],
    "th": "บริการ Exchange (Unified Messaging) เปิดโปรแกรมย่อยที่น่าสงสัย เข้าข่ายการโจมตีช่องโหว่ของ Exchange (อ้างอิง MITRE T1190 Exploit Public-Facing Application)",
+   "en": "The Exchange Unified Messaging service launched a suspicious child process, consistent with exploitation of an Exchange vulnerability (ref. MITRE T1190 Exploit Public-Facing Application).",
    "source": "inferred"
   },
   {
@@ -520,6 +585,7 @@
     "User Account Deleted - Microsoft Windows"
    ],
    "th": "มีการลบบัญชีผู้ใช้ในระบบ Windows (ปกติเป็นงานของผู้ดูแลระบบ ควรตรวจว่าตรงกับงานที่ขอหรือไม่)",
+   "en": "A user account was deleted in Windows (normally an administrator task; check it matches a requested change).",
    "source": "inferred"
   },
   {
@@ -527,6 +593,7 @@
     "Brute Force Attempt - Multiple Logon Failures - Microsoft Windows"
    ],
    "th": "มีการล็อกอินล้มเหลวหลายครั้งติดกัน เข้าข่ายการเดารหัสผ่าน (อ้างอิง MITRE T1110 Brute Force)",
+   "en": "Multiple consecutive failed logons, consistent with password guessing (ref. MITRE T1110 Brute Force).",
    "source": "inferred"
   },
   {
@@ -534,6 +601,7 @@
     "Spike in number of password resets"
    ],
    "th": "จำนวนการรีเซ็ตรหัสผ่านพุ่งสูงผิดปกติ",
+   "en": "An unusual spike in the number of password resets.",
    "source": "inferred"
   },
   {
@@ -541,6 +609,7 @@
     "Activity towards a rare hostname never connected before-UNX"
    ],
    "th": "เครื่อง Unix/Linux เชื่อมต่อไปยังปลายทางที่ไม่เคยติดต่อมาก่อน",
+   "en": "A Unix/Linux machine connected to a destination it has never contacted before.",
    "source": "inferred"
   }
  ]

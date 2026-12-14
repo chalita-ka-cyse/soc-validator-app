@@ -298,7 +298,8 @@ function execRenderGlossary() {
             ? ` <span class="text-[11px] text-amber-300 border border-amber-800/60 rounded px-1 whitespace-nowrap" title="${T('ไม่มีใน Rule Set ของ vendor อธิบายจากชื่อกฎ ควรให้ vendor ยืนยัน', 'Not in the vendor Rule Set; described from the rule name, pending vendor confirmation')}">${T('คาดการณ์', 'Inferred')}</span>`
             : item.source === 'custom'
                 ? ` <span class="text-[11px] text-sky-300 border border-sky-800/60 rounded px-1 whitespace-nowrap" title="${T('Analyst แก้ไขเอง', 'Edited by an Analyst')}">${T('แก้ไขโดย Analyst', 'Edited by Analyst')}</span>` : '';
-        const desc = item ? escapeHtml(item.description)
+        // ภาษาอังกฤษมาจากไฟล์ค่าเริ่มต้น / ที่ AI แปลตอนบันทึก (ยังไม่มี = แสดงภาษาไทย)
+        const desc = item ? escapeHtml(T(item.description, item.description_en || item.description))
             : `<span class="text-slate-500">${T('ยังไม่มีคำอธิบายของเหตุการณ์นี้ กด <i class="ic ic-edit"></i> เพื่อเพิ่ม', 'No description yet. Click <i class="ic ic-edit"></i> to add.')}</span>`;
         return `<tr class="border-b border-slate-800/60 align-top">
             <td class="p-2.5 text-slate-200 break-words">${escapeHtml(name)}</td>
@@ -310,8 +311,13 @@ function execRenderGlossary() {
 
     const warn = execPolicyDesc === null
         ? `<div class="text-xs font-mono text-red-400 mb-2">${T('โหลดคำอธิบายไม่สำเร็จ (ตรวจสอบว่าเซิร์ฟเวอร์ทำงานอยู่ แล้วเปิดแท็บนี้ใหม่)', 'Failed to load descriptions (check the server is running, then reopen this tab)')}</div>` : '';
+    // คำอธิบายที่ Analyst แก้ไว้ก่อนมีปุ่ม TH/EN ยังไม่มีภาษาอังกฤษ: ปุ่มให้ AI แปลครั้งเดียวแล้วเก็บไว้
+    const missingEn = execPolicyDesc ? Object.values(execPolicyDesc).filter(it => it.source === 'custom' && !it.description_en).length : 0;
+    const translateBtn = missingEn
+        ? `<button type="button" id="execTranslateMissingBtn" onclick="execTranslateMissing()" title="${T('ให้ AI แปลคำอธิบายที่ยังไม่มีภาษาอังกฤษ แล้วเก็บไว้ใช้ต่อ (แปลครั้งเดียว)', 'Let AI translate descriptions that have no English yet and keep them (one-time)')}"
+            class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-normal">${T(`แปลเป็นภาษาอังกฤษ (${fmtNum(missingEn)} รายการ)`, `Translate to English (${fmtNum(missingEn)} items)`)}</button>` : '';
     box.innerHTML = `
-        <h4 class="font-bold text-lg mb-1 text-slate-100"><i class="ic ic-book"></i> ${T('คำอธิบายเหตุการณ์', 'Event Glossary')}</h4>
+        <h4 class="font-bold text-lg mb-1 text-slate-100 flex flex-wrap items-center justify-between gap-2"><span><i class="ic ic-book"></i> ${T('คำอธิบายเหตุการณ์', 'Event Glossary')}</span>${translateBtn}</h4>
         <p class="text-xs text-slate-400 mb-3 font-mono">${T('เหตุการณ์ในตาราง Top 5 ด้านบนของเดือนนี้ คืออะไรโดยสังเขป · เรียบเรียงจาก Rule Set ของ vendor (BMSP) · ป้าย "คาดการณ์" = ไม่มีใน Rule Set อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยันจาก vendor',
             'Brief description of events in the Top 5 tables above · Based on the vendor (BMSP) Rule Set · "Inferred" = not in the Rule Set, described from the rule name, not yet confirmed by vendor')}</p>
         ${warn}
@@ -334,9 +340,14 @@ function execEditPolicyDesc(i) {
     if (!cell || execPolicyDesc === null) return;
     const resetBtn = item && item.source === 'custom' && item.default_description
         ? `<button type="button" onclick="execResetPolicyDesc(${i})" class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">↺ ${T('ใช้ค่าเริ่มต้น', 'Reset to default')}</button>` : '';
+    const label = 'block text-[11px] font-mono text-slate-400 mb-1';
     cell.innerHTML = `
+        <label class="${label}">${T('ภาษาไทย', 'Thai')}</label>
         <textarea id="execDescInput_${i}" rows="2" maxlength="600"
             class="w-full bg-[#030509] border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500">${escapeHtml(item ? item.description : '')}</textarea>
+        <label class="${label} mt-2">${T('ภาษาอังกฤษ (เว้นว่าง = ให้ AI แปลให้ตอนบันทึก)', 'English (leave empty = AI translates on save)')}</label>
+        <textarea id="execDescInputEn_${i}" rows="2" maxlength="1200"
+            class="w-full bg-[#030509] border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500">${escapeHtml(item ? (item.description_en || '') : '')}</textarea>
         <div class="flex flex-wrap items-center gap-2 mt-2">
             <button type="button" onclick="execSavePolicyDesc(${i})" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-mono font-bold"><i class="ic ic-save"></i> ${T('บันทึก', 'Save')}</button>
             <button type="button" onclick="execRenderGlossary()" class="px-2.5 py-1 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono">${T('ยกเลิก', 'Cancel')}</button>
@@ -346,15 +357,15 @@ function execEditPolicyDesc(i) {
 }
 
 // ส่งคำอธิบายเหตุการณ์ที่แก้ไปบันทึกที่เซิร์ฟเวอร์
-async function execPutPolicyDesc(i, description) {
+async function execPutPolicyDesc(i, description, descriptionEn) {
     const name = execGlossaryNames[i];
     const msg = document.getElementById(`execDescMsg_${i}`);
-    if (msg) msg.textContent = T('กำลังบันทึก...', 'Saving...');
+    if (msg) msg.textContent = descriptionEn || !description.trim() ? T('กำลังบันทึก...', 'Saving...') : T('กำลังบันทึกและแปลเป็นภาษาอังกฤษ...', 'Saving and translating...');
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/policy-descriptions`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ policy_name: name, description })
+            body: JSON.stringify({ policy_name: name, description, description_en: descriptionEn || '' })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
@@ -366,13 +377,35 @@ async function execPutPolicyDesc(i, description) {
 }
 
 // กดบันทึกคำอธิบายเหตุการณ์ที่พิมพ์
+// แก้ภาษาไทยแต่ไม่ได้แตะช่องอังกฤษ = คำแปลเดิมไม่ตรงแล้ว ส่งว่างให้ AI แปลใหม่
 function execSavePolicyDesc(i) {
-    execPutPolicyDesc(i, document.getElementById(`execDescInput_${i}`).value);
+    const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(execGlossaryNames[i])] : null;
+    const th = document.getElementById(`execDescInput_${i}`).value;
+    let en = document.getElementById(`execDescInputEn_${i}`).value.trim();
+    if (item && th.trim() !== item.description && en === (item.description_en || '')) en = '';
+    execPutPolicyDesc(i, th, en);
 }
 
 // ล้างคำอธิบายที่แก้ กลับไปใช้ค่าเริ่มต้น
 function execResetPolicyDesc(i) {
-    if (confirm(T('ล้างข้อความที่แก้ไว้ และกลับไปใช้คำอธิบายเริ่มต้น?', 'Clear the edited text and use the default description?'))) execPutPolicyDesc(i, '');
+    if (confirm(T('ล้างข้อความที่แก้ไว้ และกลับไปใช้คำอธิบายเริ่มต้น?', 'Clear the edited text and use the default description?'))) execPutPolicyDesc(i, '', '');
+}
+
+// ให้ AI แปลคำอธิบายที่ Analyst แก้ไว้แต่ยังไม่มีภาษาอังกฤษ (ครั้งเดียว เก็บผลไว้ใน DB)
+async function execTranslateMissing() {
+    const btn = document.getElementById('execTranslateMissingBtn');
+    if (btn) { btn.disabled = true; btn.textContent = T('กำลังแปล...', 'Translating...'); }
+    try {
+        const res = await fetch(`${CONFIG.API_BASE_URL}/policy-descriptions/translate-missing`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        await execLoadPolicyDescriptions();
+        execRenderGlossary();
+        if (data.failed) alert(T(`แปลสำเร็จ ${data.translated} รายการ ไม่สำเร็จ ${data.failed} รายการ (ลองกดอีกครั้งภายหลัง)`, `Translated ${data.translated}, failed ${data.failed} (please try again later)`));
+    } catch (e) {
+        alert(T(`แปลไม่สำเร็จ: ${e.message}`, `Translation failed: ${e.message}`));
+        execRenderGlossary();
+    }
 }
 
 // โหลดข้อความ "ผลเดือน" ของเดือนที่เลือก
@@ -409,6 +442,13 @@ function execRenderNotesBox(editing, statusMsg) {
             <label class="block text-xs font-mono text-slate-400 mt-3 mb-1">Keynote</label>
             <textarea id="execKeynoteInput" rows="3" maxlength="5000"
                 class="w-full bg-[#030509] border border-slate-700 text-slate-200 rounded p-2 text-sm focus:outline-none focus:border-sky-500">${escapeHtml(execNotes.keynote)}</textarea>
+            <div class="text-xs font-mono text-slate-400 mt-4 mb-1">${T('ภาษาอังกฤษ (สำหรับปุ่ม EN) เว้นว่าง = ให้ AI แปลจากภาษาไทยให้ตอนบันทึก', 'English (for the EN button). Leave empty = AI translates from Thai on save')}</div>
+            <label class="block text-xs font-mono text-slate-400 mb-1">Monthly Highlights (English)</label>
+            <textarea id="execHighlightsInputEn" rows="6" maxlength="5000"
+                class="w-full bg-[#030509] border border-slate-700 text-slate-200 rounded p-2 text-sm focus:outline-none focus:border-sky-500">${escapeHtml(execNotes.highlights_en || '')}</textarea>
+            <label class="block text-xs font-mono text-slate-400 mt-3 mb-1">Keynote (English)</label>
+            <textarea id="execKeynoteInputEn" rows="3" maxlength="5000"
+                class="w-full bg-[#030509] border border-slate-700 text-slate-200 rounded p-2 text-sm focus:outline-none focus:border-sky-500">${escapeHtml(execNotes.keynote_en || '')}</textarea>
             <div class="flex items-center gap-2 mt-3">
                 <button onclick="execSaveNotes()" class="${btn} bg-sky-900/60 border-sky-700 text-sky-200 hover:bg-sky-800"><i class="ic ic-save"></i> ${T('บันทึก', 'Save')}</button>
                 <button onclick="execRenderNotesBox(false)" class="${btn} bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700">${T('ยกเลิก', 'Cancel')}</button>
@@ -417,9 +457,10 @@ function execRenderNotesBox(editing, statusMsg) {
         return;
     }
 
-    const lines = execNotes.highlights.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const notesText = execNotesText(execNotes);
+    const lines = notesText.highlights.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     const items = lines.map(l => `<li>${escapeHtml(l)}</li>`);
-    if (execNotes.keynote.trim()) items.push(`<li><strong>Keynote:</strong> ${escapeHtml(execNotes.keynote.trim())}</li>`);
+    if (notesText.keynote.trim()) items.push(`<li><strong>Keynote:</strong> ${escapeHtml(notesText.keynote.trim())}</li>`);
     const body = items.length
         ? `<ul class="list-disc pl-5 space-y-2 text-base leading-relaxed text-slate-200">${items.join('')}</ul>`
         : `<div class="text-xs font-mono text-slate-500">${T('ยังไม่มีข้อความสรุปของเดือนนี้ กด "แก้ไข" เพื่อเพิ่ม', 'No summary for this month yet. Click "Edit" to add.')}</div>`;
@@ -435,15 +476,31 @@ function execRenderNotesBox(editing, statusMsg) {
         </div>${body}`;
 }
 
+// ข้อความ "ผลเดือน" ตามภาษาที่เลือก (ภาษาอังกฤษยังว่าง = ใช้ภาษาไทย) ใช้ทั้งหน้าเว็บและรายงาน PDF
+function execNotesText(notes) {
+    const en = getLang() === 'en';
+    return {
+        highlights: (en && (notes.highlights_en || '').trim()) ? notes.highlights_en : (notes.highlights || ''),
+        keynote: (en && (notes.keynote_en || '').trim()) ? notes.keynote_en : (notes.keynote || '')
+    };
+}
+
 // บันทึกข้อความ "ผลเดือน"
+// แก้ภาษาไทยแต่ไม่ได้แตะช่องอังกฤษ = คำแปลเดิมไม่ตรงแล้ว ส่งว่างให้ AI แปลใหม่
 async function execSaveNotes() {
     const ym = document.getElementById('execMonthSelect').value;
     const status = document.getElementById('execNotesStatus');
     const payload = {
         highlights: document.getElementById('execHighlightsInput').value,
-        keynote: document.getElementById('execKeynoteInput').value
+        keynote: document.getElementById('execKeynoteInput').value,
+        highlights_en: document.getElementById('execHighlightsInputEn').value.trim(),
+        keynote_en: document.getElementById('execKeynoteInputEn').value.trim()
     };
-    if (status) status.textContent = T('กำลังบันทึก...', 'Saving...');
+    ['highlights', 'keynote'].forEach(k => {
+        if (payload[k].trim() !== (execNotes[k] || '') && payload[`${k}_en`] === (execNotes[`${k}_en`] || '')) payload[`${k}_en`] = '';
+    });
+    const willTranslate = ['highlights', 'keynote'].some(k => payload[k].trim() && !payload[`${k}_en`]);
+    if (status) status.textContent = willTranslate ? T('กำลังบันทึกและแปลเป็นภาษาอังกฤษ...', 'Saving and translating...') : T('กำลังบันทึก...', 'Saving...');
     try {
         const res = await fetch(`${CONFIG.API_BASE_URL}/executive-notes/${encodeURIComponent(ym)}`, {
             method: 'PUT',

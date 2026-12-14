@@ -25,6 +25,7 @@ from backend import policy_info
 from backend import system_status
 from backend.ocr_service import extract_text_from_file, FileRejectedError, PdfPasswordError
 from backend.log_parser import process_log_analysis, analyze_raw_evidence
+from backend import log_parser   # log_parser.translate_to_english (เรียกผ่านโมดูล ให้ smoke test แทนที่ได้)
 from backend import excel_evidence
 from backend import vendor_sla_import
 from backend import mitre_ref
@@ -503,6 +504,7 @@ async def update_case_status(payload: CaseStatusPayload, user: dict = Depends(au
 class PolicyDescriptionPayload(BaseModel):
     policy_name: str
     description: str = ""          # ว่าง = ลบค่าที่แก้ กลับเป็นค่าเริ่มต้น
+    description_en: str = ""       # ภาษาอังกฤษ ว่าง = ให้ AI แปลจากภาษาไทยครั้งเดียวตอนบันทึก (แปลไม่สำเร็จ = ไม่มี หน้าเว็บแสดงไทย)
 
 @app.get("/api/v1/policy-descriptions")
 async def get_policy_descriptions(user: dict = Depends(auth.require("view"))):
@@ -515,12 +517,33 @@ async def get_policy_descriptions(user: dict = Depends(auth.require("view"))):
 # บันทึกคำอธิบายเหตุการณ์ที่ Analyst แก้ (หรือลบเพื่อกลับไปใช้ค่าเริ่มต้น)
 @app.put("/api/v1/policy-descriptions")
 async def save_policy_description(payload: PolicyDescriptionPayload, user: dict = Depends(auth.require("edit_notes"))):
+    desc_en = payload.description_en.strip()
+    translated = False
+    if payload.description.strip() and not desc_en and len(payload.description) <= policy_info.MAX_DESC_CHARS:
+        desc_en = await log_parser.translate_to_english(payload.description) or ""
+        translated = bool(desc_en)
     try:
-        saved = policy_info.save(payload.policy_name, payload.description)
+        saved = policy_info.save(payload.policy_name, payload.description, desc_en)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     auth.audit(user, "policy_description", payload.policy_name[:120], "ล้างค่าที่แก้" if not payload.description.strip() else "แก้คำอธิบาย")
-    return saved
+    return {**saved, "translated": translated}
+
+# แปลคำอธิบายที่ Analyst แก้ไว้ก่อนมีปุ่ม TH/EN (ยังไม่มีภาษาอังกฤษ) ด้วย AI ครั้งเดียวแล้วเก็บไว้ ไม่เกิน 50 รายการต่อครั้ง
+@app.post("/api/v1/policy-descriptions/translate-missing")
+async def translate_missing_policy_descriptions(user: dict = Depends(auth.require("edit_notes"))):
+    done = failed = 0
+    missing = policy_info.missing_english()
+    for name, desc in missing[:50]:
+        en = await log_parser.translate_to_english(desc)
+        if en:
+            policy_info.save(name, desc, en)
+            done += 1
+        else:
+            failed += 1
+    if done:
+        auth.audit(user, "policy_description", "translate-missing", f"แปลภาษาอังกฤษ {done} รายการ")
+    return {"translated": done, "failed": failed, "remaining": max(0, len(missing) - done)}
 
 # รูปแบบข้อมูลที่รับเมื่อส่งออก Excel (รหัส Ticket ที่เลือก)
 class ExportIncidentsPayload(BaseModel):
@@ -743,6 +766,8 @@ async def get_incident(incident_id: str, user: dict = Depends(auth.require("view
 class ExecNotesPayload(BaseModel):
     highlights: str = ""
     keynote: str = ""
+    highlights_en: str = ""   # ภาษาอังกฤษ ว่าง = ให้ AI แปลจากภาษาไทยครั้งเดียวตอนบันทึก
+    keynote_en: str = ""
 
 # ตรวจว่าเดือนอยู่ในรูป YYYY-MM ไม่งั้นตอบ 400
 def _check_month(month: str):
@@ -759,9 +784,14 @@ async def get_executive_notes(month: str, user: dict = Depends(auth.require("vie
 @app.put("/api/v1/executive-notes/{month}")
 async def save_executive_notes(month: str, payload: ExecNotesPayload, user: dict = Depends(auth.require("edit_notes"))):
     _check_month(month)
-    if len(payload.highlights) > 5000 or len(payload.keynote) > 5000:
+    if any(len(v) > 5000 for v in (payload.highlights, payload.keynote, payload.highlights_en, payload.keynote_en)):
         raise HTTPException(status_code=400, detail="text too long (max 5000 characters)")
-    saved = db_manager.save_exec_notes(month, payload.highlights.strip(), payload.keynote.strip())
+    texts = {"highlights": payload.highlights.strip(), "keynote": payload.keynote.strip()}
+    en = {"highlights": payload.highlights_en.strip(), "keynote": payload.keynote_en.strip()}
+    for k in texts:   # ช่องอังกฤษว่างแต่มีภาษาไทย = ให้ AI แปลครั้งเดียว (ไม่สำเร็จ = ว่าง หน้าเว็บแสดงไทย)
+        if texts[k] and not en[k]:
+            en[k] = await log_parser.translate_to_english(texts[k]) or ""
+    saved = db_manager.save_exec_notes(month, texts["highlights"], texts["keynote"], en["highlights"], en["keynote"])
     auth.audit(user, "executive_notes", month)
     return saved
 
