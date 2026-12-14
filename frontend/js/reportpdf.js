@@ -39,13 +39,18 @@ function rpThaiDate(v) {
     const m = d ? null : /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
     if (!d && !m) return String(v || '');
     const y = d ? d.getFullYear() : +m[1], mo = d ? d.getMonth() : +m[2] - 1, day = d ? d.getDate() : +m[3];
-    return `${day} ${RP_TH_MONTHS[mo]} ${y}`;
+    return `${day} ${rpMonthNames()[mo]} ${y}`;
 }
 
-// เดือน YYYY-MM เป็น "ตุลาคม 2026"
+// เดือน YYYY-MM เป็น "ตุลาคม 2026" (ภาษาอังกฤษ = "October 2026")
 function rpThaiMonth(ym) {
     const [y, m] = ym.split('-');
-    return `${RP_TH_MONTHS[parseInt(m, 10) - 1] || m} ${y}`;
+    return `${rpMonthNames()[parseInt(m, 10) - 1] || m} ${y}`;
+}
+
+// ชื่อเดือนตามภาษาที่เลือก (ปุ่ม TH/EN, i18n.js) EXEC_MONTHS อยู่ใน executive.js
+function rpMonthNames() {
+    return getLang() === 'en' ? EXEC_MONTHS : RP_TH_MONTHS;
 }
 
 // วันนี้แบบ YYYY-MM-DD (เวลาเครื่อง) ใช้ในชื่อไฟล์/เลขที่เอกสาร
@@ -68,10 +73,10 @@ function rpPct(part, total) {
 
 // ข้อความเทียบเดือนก่อน เช่น "เดือนก่อน 120 (▲ 8%)"
 function rpDelta(cur, prev) {
-    if (!prev) return 'เดือนก่อนไม่มีข้อมูลเทียบ';
+    if (!prev) return T('เดือนก่อนไม่มีข้อมูลเทียบ', 'No previous-month data');
     const diff = cur - prev;
-    if (diff === 0) return `เท่าเดือนก่อน (${fmtNum(prev)})`;
-    return `เดือนก่อน ${fmtNum(prev)} (${diff > 0 ? '▲' : '▼'} ${fmtNum(Math.round((Math.abs(diff) / prev) * 100))}%)`;
+    if (diff === 0) return T(`เท่าเดือนก่อน (${fmtNum(prev)})`, `Same as previous month (${fmtNum(prev)})`);
+    return `${T('เดือนก่อน', 'Previous month')} ${fmtNum(prev)} (${diff > 0 ? '▲' : '▼'} ${fmtNum(Math.round((Math.abs(diff) / prev) * 100))}%)`;
 }
 
 // แปลงกราฟ Chart.js เป็นรูป (หยุดแอนิเมชันแล้ววาดสถานะสุดท้ายก่อน ไม่งั้นได้ภาพกราฟที่ยังวาดไม่เสร็จ)
@@ -205,9 +210,9 @@ function rpStyle(doc) {
         @page {
             size: A4 portrait; margin: 22mm 16mm 20mm 16mm;
             @top-left { content: ${rpCssStr(doc.header)}; ${box} }
-            @top-right { content: ${rpCssStr(`ลับ · ${RP_CLASS_EN}`)}; ${box} color: #b91c1c; font-weight: 700; }
+            @top-right { content: ${rpCssStr(T(`ลับ · ${RP_CLASS_EN}`, RP_CLASS_EN))}; ${box} color: #b91c1c; font-weight: 700; }
             @bottom-left { content: ${rpCssStr(doc.footer)}; ${box} }
-            @bottom-right { content: "หน้า " counter(page) " / " counter(pages); ${box} }
+            @bottom-right { content: ${rpCssStr(T('หน้า ', 'Page '))} counter(page) " / " counter(pages); ${box} }
         }
         @page :first {
             margin: 0;
@@ -275,36 +280,38 @@ function rpStyle(doc) {
 
 // หน้าปก (ทุกค่าที่ส่งเข้ามาเป็นข้อความล้วน จะ escape ในนี้)
 function rpCover(c) {
+    const en = getLang() === 'en';   // ภาษาอังกฤษ = ไม่ต้องมีคำไทยกำกับ
     const meta = [
-        ['เลขที่เอกสาร (Document No.)', c.docNo],
-        ['ช่วงเวลาที่รายงาน (Reporting Period)', c.period],
-        ['ขอบเขตข้อมูล (Scope)', c.scope],
-        ['จัดทำโดย (Prepared by)', rpPreparedBy()],
-        ['วันที่ออกรายงาน (Issue Date)', rpThaiDate(new Date())],
-        ['ระดับชั้นความลับ (Classification)', `${RP_CLASS_EN} (ลับ)`]
+        [T('เลขที่เอกสาร (Document No.)', 'Document No.'), c.docNo],
+        [T('ช่วงเวลาที่รายงาน (Reporting Period)', 'Reporting Period'), c.period],
+        [T('ขอบเขตข้อมูล (Scope)', 'Scope'), c.scope],
+        [T('จัดทำโดย (Prepared by)', 'Prepared by'), rpPreparedBy()],
+        [T('วันที่ออกรายงาน (Issue Date)', 'Issue Date'), rpThaiDate(new Date())],
+        [T('ระดับชั้นความลับ (Classification)', 'Classification'), T(`${RP_CLASS_EN} (ลับ)`, RP_CLASS_EN)]
     ].map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join('');
     return `
         <div class="rp-cover">
             <div class="rp-cover-band">
-                <div><div class="rp-cover-org">${escapeHtml(RP_ORG)}</div><div class="rp-cover-unit">${escapeHtml(RP_UNIT_TH)} · ${escapeHtml(RP_UNIT_EN)}</div></div>
+                <div><div class="rp-cover-org">${escapeHtml(RP_ORG)}</div><div class="rp-cover-unit">${en ? '' : `${escapeHtml(RP_UNIT_TH)} · `}${escapeHtml(RP_UNIT_EN)}</div></div>
                 <div class="rp-cover-tag">${escapeHtml(RP_CLASS_EN)}</div>
             </div>
             <div class="rp-cover-accent"></div>
             <div class="rp-cover-body">
                 <div class="rp-cover-kicker">${escapeHtml(c.kicker)}</div>
-                <div class="rp-cover-title">${escapeHtml(c.titleTh)}</div>
-                <div class="rp-cover-en">${escapeHtml(c.titleEn)}</div>
+                <div class="rp-cover-title">${escapeHtml(en ? c.titleEn : c.titleTh)}</div>
+                ${en ? '' : `<div class="rp-cover-en">${escapeHtml(c.titleEn)}</div>`}
                 <div><span class="rp-cover-period">${escapeHtml(c.period)}</span></div>
             </div>
             <table class="rp-cover-meta">${meta}</table>
-            <div class="rp-cover-class"><b>${escapeHtml(RP_CLASS_EN)}</b>${escapeHtml(RP_CLASS_TH)}</div>
+            <div class="rp-cover-class"><b>${escapeHtml(RP_CLASS_EN)}</b>${escapeHtml(T(RP_CLASS_TH, 'For internal company use only. Do not distribute to external parties.'))}</div>
         </div>`;
 }
 
-// หัวข้อเนื้อหา: เลขลำดับ + ชื่อไทย + ชื่ออังกฤษกำกับ (body เป็น HTML ที่ escape แล้ว)
+// หัวข้อเนื้อหา: เลขลำดับ + ชื่อไทย + ชื่ออังกฤษกำกับ (body เป็น HTML ที่ escape แล้ว) ภาษาอังกฤษ = ชื่ออังกฤษอย่างเดียว
 function rpSection(no, th, en, body) {
+    const isEn = getLang() === 'en';
     return `<div class="rp-sec">
-        <div class="rp-sec-head"><span class="rp-sec-no">${no}.</span><span class="rp-sec-th">${escapeHtml(th)}</span><span class="rp-sec-en">${escapeHtml(en)}</span></div>
+        <div class="rp-sec-head"><span class="rp-sec-no">${no}.</span><span class="rp-sec-th">${escapeHtml(isEn ? en : th)}</span>${isEn ? '' : `<span class="rp-sec-en">${escapeHtml(en)}</span>`}</div>
         ${body}</div>`;
 }
 
@@ -321,7 +328,7 @@ function rpTable(cols, rows, emptyText) {
     const cls = c => { const k = [c.num ? 'rp-num' : '', c.tone ? `rp-t-${c.tone}` : ''].filter(Boolean).join(' '); return k ? ` class="${k}"` : ''; };
     const cell = (v, c) => `<td${cls(c)}>${v && v.html !== undefined ? v.html : escapeHtml(v)}</td>`;
     const body = rows.length ? rows.map(r => `<tr>${r.map((v, i) => cell(v, cols[i])).join('')}</tr>`).join('')
-        : `<tr><td colspan="${cols.length}" class="rp-muted" style="text-align:center">${escapeHtml(emptyText || 'ไม่มีข้อมูล')}</td></tr>`;
+        : `<tr><td colspan="${cols.length}" class="rp-muted" style="text-align:center">${escapeHtml(emptyText || T('ไม่มีข้อมูล', 'No data'))}</td></tr>`;
     return `<table class="rp-table">
         <colgroup>${cols.map(c => `<col style="width:${c.w}">`).join('')}</colgroup>
         <thead><tr>${cols.map(c => `<th${cls(c)}>${escapeHtml(c.th)}</th>`).join('')}</tr></thead>
@@ -330,7 +337,7 @@ function rpTable(cols, rows, emptyText) {
 
 // รูปกราฟพร้อมคำบรรยาย (img = data URL จาก rpChartImage; ว่าง = ไม่มีข้อมูล)
 function rpFigure(img, caption, small) {
-    const pic = img ? `<img src="${img}"${small ? ' class="rp-small"' : ''}>` : '<div class="rp-muted" style="text-align:center;padding:8mm 0">ไม่มีข้อมูลสำหรับแสดงกราฟ</div>';
+    const pic = img ? `<img src="${img}"${small ? ' class="rp-small"' : ''}>` : '<div class="rp-muted" style="text-align:center;padding:8mm 0">' + escapeHtml(T('ไม่มีข้อมูลสำหรับแสดงกราฟ', 'No data to chart')) + '</div>';
     return `<div class="rp-fig">${pic}<div class="rp-fig-cap">${escapeHtml(caption)}</div></div>`;
 }
 
@@ -341,7 +348,7 @@ function rpNotes(lines) {
 
 // ท้ายกระดาษ: หน่วยงาน · เลขที่เอกสาร · วันที่ออก
 function rpFooter(docNo) {
-    return `${RP_ORG} · เลขที่เอกสาร ${docNo} · ออกเมื่อ ${rpThaiDate(new Date())}`;
+    return `${RP_ORG} · ${T('เลขที่เอกสาร', 'Document No.')} ${docNo} · ${T('ออกเมื่อ', 'Issued')} ${rpThaiDate(new Date())}`;
 }
 
 // ---------- พิมพ์ ----------
@@ -366,7 +373,7 @@ async function rpPrint(doc) {
     document.body.appendChild(frame);
     const fdoc = frame.contentDocument;
     fdoc.open();
-    fdoc.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title>`
+    fdoc.write(`<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title>`
         + (fontLink ? `<link rel="stylesheet" href="${escapeHtml(fontLink.href)}">` : '')
         + `${rpStyle(doc)}</head><body>${doc.html}</body></html>`);
     fdoc.close();
@@ -406,12 +413,12 @@ async function rpRun(redraw, build) {
         try { await redraw(false); } catch (e) { console.error(e); }   // คืนกราฟบนหน้าจอเป็นสีของธีมเดิม
     }
     try {
-        if (!doc) alert('สร้างรายงานไม่สำเร็จ ลองโหลดหน้าใหม่แล้วกดอีกครั้ง');
+        if (!doc) alert(T('สร้างรายงานไม่สำเร็จ ลองโหลดหน้าใหม่แล้วกดอีกครั้ง', 'Could not build the report. Reload the page and try again.'));
         else if (doc.error) alert(doc.error);
         else await rpPrint(doc);
     } catch (e) {
         console.error('Report print failed:', e);
-        alert('เปิดหน้าต่างพิมพ์ไม่สำเร็จ ลองโหลดหน้าใหม่แล้วกดอีกครั้ง');
+        alert(T('เปิดหน้าต่างพิมพ์ไม่สำเร็จ ลองโหลดหน้าใหม่แล้วกดอีกครั้ง', 'Could not open the print dialog. Reload the page and try again.'));
     } finally {
         rpBusy = false;
     }
@@ -526,32 +533,39 @@ function rpExportExecutive() {
 
 // สถานะรวมของเหตุการณ์ เป็นข้อความสีแบบป้ายสถานะในหน้าเว็บ (หลักเดียวกับ execEventStatusHtml)
 function rpEventStatus(g) {
-    if (g.st.closed === g.count) return rpTone(RP_STATUS_TONE.closed, 'ปิดแล้ว', true);
-    if (g.st.pending === g.count) return rpTone(RP_STATUS_TONE.pending, 'รอดำเนินการ', true);
-    return rpTone(RP_STATUS_TONE.in_progress, g.st.closed > 0 ? `กำลังดำเนินการ (ปิดแล้ว ${fmtNum(g.st.closed)}/${fmtNum(g.count)})` : 'กำลังดำเนินการ', true);
+    if (g.st.closed === g.count) return rpTone(RP_STATUS_TONE.closed, T('ปิดแล้ว', 'Closed'), true);
+    if (g.st.pending === g.count) return rpTone(RP_STATUS_TONE.pending, T('รอดำเนินการ', 'Pending'), true);
+    const done = `${fmtNum(g.st.closed)}/${fmtNum(g.count)}`;
+    return rpTone(RP_STATUS_TONE.in_progress, g.st.closed > 0 ? T(`กำลังดำเนินการ (ปิดแล้ว ${done})`, `In Progress (closed ${done})`) : T('กำลังดำเนินการ', 'In Progress'), true);
+}
+
+// ข้อความ "x จาก y Ticket" ตามภาษาที่เลือก
+function rpOfTickets(a, b) {
+    return T(`${fmtNum(a)} จาก ${fmtNum(b)} Ticket`, `${fmtNum(a)} of ${fmtNum(b)} Tickets`);
 }
 
 // ประกอบเนื้อหารายงาน Executive ของเดือนที่แสดงอยู่ (นับตาม Vendor Severity เหมือนหน้าเว็บ)
 // หัวข้อย่อยในหัวข้อ 4 ของรายงาน Executive: เทคนิคการโจมตีที่พบ (MITRE ATT&CK) เป็นตาราง (พิมพ์ภาษาไทยชัด ไม่ต้องแปลงเป็นรูป)
 // m = execMitreStats (execcharts.js) แถวเรียงตามขั้นของการโจมตี ชื่อ tactic แสดงเฉพาะแถวแรกของกลุ่ม
 function rpMitreSection(m) {
-    const cols = [{ th: 'ขั้นของการโจมตี (Tactic)', w: '26%' }, { th: 'เทคนิค (Technique)', w: '48%' },
-        { th: 'จำนวน', w: '13%', num: true }, { th: 'TP', w: '13%', num: true, tone: RP_SEV_TONE.critical }];
+    const cols = [{ th: T('ขั้นของการโจมตี (Tactic)', 'Tactic'), w: '26%' }, { th: T('เทคนิค (Technique)', 'Technique'), w: '48%' },
+        { th: T('จำนวน', 'Tickets'), w: '13%', num: true }, { th: 'TP', w: '13%', num: true, tone: RP_SEV_TONE.critical }];
     const rows = [];
     m.columns.filter(c => c.techniques.length).forEach(c => c.techniques.forEach((x, i) =>
         rows.push([i === 0 ? c.tactic : '', `${x.code} ${x.name}`.trim(), fmtNum(x.count), x.tp ? fmtNum(x.tp) : '—'])));
-    const missing = m.columns.filter(c => !c.techniques.length && EXEC_MITRE_TACTICS.includes(c.tactic)).map(c => c.tactic);
-    const notes = [missing.length ? `ไม่พบเหตุการณ์ในขั้น: ${missing.join(', ')}` : '',
-        m.unknown ? `ไม่ทราบรหัส (N/A) ${fmtNum(m.unknown)} Ticket ไม่นับในตาราง` : '',
-        'รหัสมาจากช่อง MITRE ของ vendor หรือตารางชื่อ policy ของระบบ · TP = True Positive (ภัยคุกคามจริง)'].filter(Boolean);
-    return `<div class="rp-sub">เทคนิคการโจมตีที่พบ (MITRE ATT&amp;CK)</div>`
-        + rpTable(cols, rows, 'ไม่มี Ticket ที่มีรหัส MITRE ในเดือนนี้')
+    const missing = m.columns.filter(c => !c.techniques.length && EXEC_MITRE_TACTICS.includes(c.tactic)).map(c => c.tactic).join(', ');
+    const notes = [missing ? T(`ไม่พบเหตุการณ์ในขั้น: ${missing}`, `No events in: ${missing}`) : '',
+        m.unknown ? T(`ไม่ทราบรหัส (N/A) ${fmtNum(m.unknown)} Ticket ไม่นับในตาราง`, `Unknown technique (N/A): ${fmtNum(m.unknown)} Tickets, not counted in the table`) : '',
+        T('รหัสมาจากช่อง MITRE ของ vendor หรือตารางชื่อ policy ของระบบ · TP = True Positive (ภัยคุกคามจริง)',
+          'Codes come from the vendor MITRE field or the system policy-name table · TP = True Positive (real threat)')].filter(Boolean);
+    return `<div class="rp-sub">${T('เทคนิคการโจมตีที่พบ (MITRE ATT&amp;CK)', 'Attack Techniques Observed (MITRE ATT&amp;CK)')}</div>`
+        + rpTable(cols, rows, T('ไม่มี Ticket ที่มีรหัส MITRE ในเดือนนี้', 'No Tickets with a MITRE code this month'))
         + `<div class="rp-muted" style="margin-top:1.5mm">${notes.map(escapeHtml).join('<br>')}</div>`;
 }
 
 function rpBuildExecutive() {
     const st = execChartState;
-    if (!st || !document.getElementById('execChartsView')) return { error: 'ยังไม่มีข้อมูลของเดือนที่เลือก จึงยังสร้างรายงานไม่ได้' };
+    if (!st || !document.getElementById('execChartsView')) return { error: T('ยังไม่มีข้อมูลของเดือนที่เลือก จึงยังสร้างรายงานไม่ได้', 'No data for the selected month yet, so the report cannot be built.') };
     const ym = st.ym;
     const prevYm = execShiftMonth(ym, -1);
     const items = st.items;
@@ -568,27 +582,32 @@ function rpBuildExecutive() {
     const severe = cur.critical + cur.high;
     const unknownSev = items.length - closed.counted;
     const [y, m] = ym.split('-').map(Number);
-    const period = `1 - ${new Date(y, m, 0).getDate()} ${rpThaiMonth(ym)}`;
+    const monthName = rpThaiMonth(ym);
+    const period = `1 - ${new Date(y, m, 0).getDate()} ${monthName}`;
     const docNo = `SOC-EXE-${ym.replace('-', '')}`;
+    const sevName = s => T(`${s.label} (${s.th})`, s.label);   // ภาษาอังกฤษไม่ต้องมีคำไทยกำกับ
 
-    // 1. บทสรุปผู้บริหาร: ประโยคสรุปอัตโนมัติ + "ผลเดือน" ที่ Analyst พิมพ์ไว้
-    const overview = `เดือน${rpThaiMonth(ym)} มี Ticket ทั้งหมด ${fmtNum(items.length)} รายการ (${rpDelta(items.length, prevItems.length)}) `
-        + `เป็นระดับ Critical + High ${fmtNum(severe)} รายการ ปิดงานแล้ว ${closed.text}% (${fmtNum(closed.closed)} จาก ${fmtNum(closed.counted)} Ticket) `
-        + `และรอ Analyst ตรวจสอบ ${needReview} Ticket`;
-    const hl = execNotes ? String(execNotes.highlights || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [];
-    const keynote = execNotes ? String(execNotes.keynote || '').trim() : '';
+    // 1. บทสรุปผู้บริหาร: ประโยคสรุปอัตโนมัติ + "ผลเดือน" ที่ Analyst พิมพ์ไว้ (ภาษาอังกฤษใช้ช่อง EN ถ้ามี ไม่มี = ไทย)
+    const nTotal = fmtNum(items.length), delta = rpDelta(items.length, prevItems.length), nSevere = fmtNum(severe);
+    const nClosed = fmtNum(closed.closed), nCounted = fmtNum(closed.counted), nReview = fmtNum(needReview);
+    const overview = T(`เดือน${monthName} มี Ticket ทั้งหมด ${nTotal} รายการ (${delta}) เป็นระดับ Critical + High ${nSevere} รายการ ปิดงานแล้ว ${closed.text}% (${nClosed} จาก ${nCounted} Ticket) และรอ Analyst ตรวจสอบ ${nReview} Ticket`,
+        `In ${monthName} there were ${nTotal} Tickets (${delta}), of which ${nSevere} were Critical + High. ${closed.text}% have been closed (${nClosed} of ${nCounted} Tickets) and ${nReview} Tickets await Analyst review.`);
+    const notesTxt = execNotes ? execNotesText(execNotes) : { highlights: '', keynote: '' };
+    const hl = String(notesTxt.highlights || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const keynote = String(notesTxt.keynote || '').trim();
     const notesBlock = (hl.length || keynote)
-        ? `<div class="rp-sub">ผลการดำเนินงานประจำเดือน (Monthly Highlights)</div>`
+        ? `<div class="rp-sub">${T('ผลการดำเนินงานประจำเดือน (Monthly Highlights)', 'Monthly Highlights')}</div>`
           + (hl.length ? rpNotes(hl) : '')
-          + (keynote ? `<div class="rp-card" style="margin-top:3mm"><div class="rp-card-title">ประเด็นสำคัญ (Keynote)</div><div style="white-space:pre-wrap">${escapeHtml(keynote)}</div></div>` : '')
+          + (keynote ? `<div class="rp-card" style="margin-top:3mm"><div class="rp-card-title">${T('ประเด็นสำคัญ (Keynote)', 'Keynote')}</div><div style="white-space:pre-wrap">${escapeHtml(keynote)}</div></div>` : '')
         : '';
     const kpis = rpKpis([
-        { label: 'Ticket ทั้งหมด (Total)', value: fmtNum(items.length), sub: rpDelta(items.length, prevItems.length), tone: 'neutral' },
+        { label: T('Ticket ทั้งหมด (Total)', 'Total Tickets'), value: fmtNum(items.length), sub: rpDelta(items.length, prevItems.length), tone: 'neutral' },
         { label: 'Critical + High', value: fmtNum(severe), sub: `Critical ${fmtNum(cur.critical)} · High ${fmtNum(cur.high)} · ${rpDelta(severe, prev.critical + prev.high)}`, tone: 'orange' },
-        { label: 'ปิดงานแล้ว (Closed)', value: `${closed.text}%`, sub: `${fmtNum(closed.closed)} จาก ${fmtNum(closed.counted)} Ticket`, tone: 'purple' },
-        { label: 'ภัยคุกคามจริง (True Positive)', value: rpPct(tp, items.length), sub: `${fmtNum(tp)} จาก ${fmtNum(items.length)} Ticket`, tone: 'red' },
-        { label: 'แจ้งเตือนผิดพลาด (False Positive)', value: rpPct(fp, items.length), sub: `${fmtNum(fp)} จาก ${fmtNum(items.length)} Ticket`, tone: 'green' },
-        { label: 'รอ Analyst ตรวจสอบ', value: fmtNum(needReview), sub: `ตรวจแล้ว ${fmtNum(reviewedDone)} จาก ${fmtNum(reviewTotal)} Ticket ที่ติดธง`, tone: 'yellow' }
+        { label: T('ปิดงานแล้ว (Closed)', 'Closed'), value: `${closed.text}%`, sub: rpOfTickets(closed.closed, closed.counted), tone: 'purple' },
+        { label: T('ภัยคุกคามจริง (True Positive)', 'True Positive'), value: rpPct(tp, items.length), sub: rpOfTickets(tp, items.length), tone: 'red' },
+        { label: T('แจ้งเตือนผิดพลาด (False Positive)', 'False Positive'), value: rpPct(fp, items.length), sub: rpOfTickets(fp, items.length), tone: 'green' },
+        { label: T('รอ Analyst ตรวจสอบ', 'Pending Analyst Review'), value: fmtNum(needReview), tone: 'yellow',
+          sub: T(`ตรวจแล้ว ${fmtNum(reviewedDone)} จาก ${fmtNum(reviewTotal)} Ticket ที่ติดธง`, `Reviewed ${fmtNum(reviewedDone)} of ${fmtNum(reviewTotal)} flagged Tickets`) }
     ]);
     const summary = `<p style="margin:0 0 4mm">${escapeHtml(overview)}</p>${kpis}${notesBlock}`;
 
@@ -597,15 +616,15 @@ function rpBuildExecutive() {
         const n = cur[s.key], p = prev[s.key];
         const diff = n - p;
         const diffText = diff === 0 ? '0' : `${diff > 0 ? '+' : ''}${fmtNum(diff)}`;
-        return [rpSevCell(s.key, `${s.label} (${s.th})`), rpTone(RP_SEV_TONE[s.key], fmtNum(n), true), rpPct(n, closed.counted), fmtNum(p),
+        return [rpSevCell(s.key, sevName(s)), rpTone(RP_SEV_TONE[s.key], fmtNum(n), true), rpPct(n, closed.counted), fmtNum(p),
             diff > 0 ? rpTone('red', diffText) : (diff < 0 ? rpTone('green', diffText) : diffText)];   // เพิ่มขึ้น = แดง ลดลง = เขียว (เหมือนการ์ดเทียบเดือนก่อน)
     });
-    const sevHtml = `<div class="rp-avoid">${rpTable([{ th: 'ระดับ (Vendor Severity)', w: '32%' }, { th: 'เดือนนี้', w: '15%', num: true }, { th: 'สัดส่วน', w: '16%', num: true },
-        { th: execMonthShort(prevYm), w: '18%', num: true }, { th: 'เปลี่ยนแปลง', w: '19%', num: true }], sevRows)}</div>`
-        + (unknownSev > 0 ? `<div class="rp-muted" style="margin-top:1mm">มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในตารางและกราฟ)</div>` : '')
+    const sevHtml = `<div class="rp-avoid">${rpTable([{ th: T('ระดับ (Vendor Severity)', 'Severity (Vendor)'), w: '32%' }, { th: T('เดือนนี้', 'This Month'), w: '15%', num: true }, { th: T('สัดส่วน', 'Share'), w: '16%', num: true },
+        { th: execMonthShort(prevYm), w: '18%', num: true }, { th: T('เปลี่ยนแปลง', 'Change'), w: '19%', num: true }], sevRows)}</div>`
+        + (unknownSev > 0 ? `<div class="rp-muted" style="margin-top:1mm">${escapeHtml(T(`มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง (ไม่นับในตารางและกราฟ)`, `${unknownSev} Tickets have no severity (not counted in the table or charts)`))}</div>` : '')
         + `<div style="margin-top:4mm"></div>`
-        + rpFigure(rpChartImage(execChartInstances.execChartSeverity, 'donut'), 'ภาพที่ 1 สัดส่วน Ticket ตามระดับความรุนแรง', true)
-        + rpFigure(rpChartImage(execChartInstances.execChartDaily), `ภาพที่ 2 จำนวน Ticket รายวัน เดือน${rpThaiMonth(ym)}`);
+        + rpFigure(rpChartImage(execChartInstances.execChartSeverity, 'donut'), T('ภาพที่ 1 สัดส่วน Ticket ตามระดับความรุนแรง', 'Figure 1 Tickets by Severity'), true)
+        + rpFigure(rpChartImage(execChartInstances.execChartDaily), T(`ภาพที่ 2 จำนวน Ticket รายวัน เดือน${monthName}`, `Figure 2 Daily Tickets, ${monthName}`));
 
     // 3. แนวโน้มและการจัดการ
     const span = st.history.length;
@@ -613,11 +632,13 @@ function rpBuildExecutive() {
     const sla = execVendorSlaStats(items);
     const slaPrev = execVendorSlaStats(prevItems);
     const slaTone = sla.pct === null ? 'slate' : (sla.pct >= EXEC_VENDOR_SLA_TARGET ? 'green' : 'red');
+    const slaPrevText = slaPrev.pct === null ? '' : T(` · เดือนก่อน ${slaPrev.pct}%`, ` · Previous month ${slaPrev.pct}%`);
     const slaKpis = rpKpis([
-        { label: 'Vendor แจ้งทัน SLA', value: sla.pct === null ? '—' : `${sla.pct}%`, tone: slaTone,
-          sub: `เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}%${slaPrev.pct === null ? '' : ` · เดือนก่อน ${slaPrev.pct}%`}` },
-        { label: 'เวลาแจ้งปกติ', value: sla.median === null ? '—' : vendorMinutesText(sla.median), tone: 'sky', sub: 'ตั้งแต่ vendor ตรวจพบ ถึงส่งเมล' },
-        { label: 'เกิน SLA', value: fmtNum(sla.breached), tone: sla.breached ? 'red' : 'neutral', sub: `มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket` }
+        { label: T('Vendor แจ้งทัน SLA', 'Vendor Notified Within SLA'), value: sla.pct === null ? '—' : `${sla.pct}%`, tone: slaTone,
+          sub: T(`เป้าหมาย ≥ ${EXEC_VENDOR_SLA_TARGET}%`, `Target ≥ ${EXEC_VENDOR_SLA_TARGET}%`) + slaPrevText },
+        { label: T('เวลาแจ้งปกติ', 'Typical Notify Time'), value: sla.median === null ? '—' : vendorMinutesText(sla.median), tone: 'sky', sub: T('ตั้งแต่ vendor ตรวจพบ ถึงส่งเมล', 'From vendor detection to email') },
+        { label: T('เกิน SLA', 'SLA Breached'), value: fmtNum(sla.breached), tone: sla.breached ? 'red' : 'neutral',
+          sub: T(`มีข้อมูล ${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket`, `Data for ${fmtNum(sla.withData)} of ${fmtNum(sla.total)} Tickets`) }
     ]);
     const dashTxt = '—';
     const slaRows = sla.bySev.map(r => [
@@ -628,66 +649,71 @@ function rpBuildExecutive() {
         r.median === null ? dashTxt : vendorMinutesText(r.median),
         r.max === null ? dashTxt : vendorMinutesText(r.max)
     ]);
-    const slaHtml = `<div class="rp-avoid"><div class="rp-sub">การแจ้งเตือนของ vendor เทียบ SLA ตามสัญญา (Vendor SLA · Response)</div>${slaKpis}`
-        + rpTable([{ th: 'ระดับความรุนแรง', w: '17%' }, { th: 'ต้องแจ้งภายใน', w: '13%' }, { th: 'จำนวน Ticket', w: '11%', num: true }, { th: '% แจ้งทันกำหนด', w: '14%', num: true },
-            { th: 'แจ้งช้าเกินกำหนด (Ticket)', w: '15%', num: true }, { th: 'เวลาแจ้งปกติ', w: '14%', num: true }, { th: 'Ticket ที่แจ้งช้าที่สุด', w: '16%', num: true }], slaRows)
-        + '<div class="rp-muted">เวลาแจ้งปกติ = ค่ากลาง (ครึ่งหนึ่งของ Ticket แจ้งเร็วกว่านี้) ไม่เพี้ยนเพราะ Ticket ที่ช้าผิดปกติ</div>'
+    const slaHtml = `<div class="rp-avoid"><div class="rp-sub">${T('การแจ้งเตือนของ vendor เทียบ SLA ตามสัญญา (Vendor SLA · Response)', 'Vendor Notification vs Contract SLA (Response)')}</div>${slaKpis}`
+        + rpTable([{ th: T('ระดับความรุนแรง', 'Severity'), w: '17%' }, { th: T('ต้องแจ้งภายใน', 'Notify Within'), w: '13%' }, { th: T('จำนวน Ticket', 'Tickets'), w: '11%', num: true }, { th: T('% แจ้งทันกำหนด', '% On Time'), w: '14%', num: true },
+            { th: T('แจ้งช้าเกินกำหนด (Ticket)', 'Late (Tickets)'), w: '15%', num: true }, { th: T('เวลาแจ้งปกติ', 'Typical Notify Time'), w: '14%', num: true }, { th: T('Ticket ที่แจ้งช้าที่สุด', 'Slowest Ticket'), w: '16%', num: true }], slaRows)
+        + `<div class="rp-muted">${T('เวลาแจ้งปกติ = ค่ากลาง (ครึ่งหนึ่งของ Ticket แจ้งเร็วกว่านี้) ไม่เพี้ยนเพราะ Ticket ที่ช้าผิดปกติ', 'Typical notify time = median (half of the Tickets were notified faster); not skewed by unusually slow Tickets')}</div>`
         + '</div>';
-    const trendHtml = rpFigure(rpChartImage(execChartInstances.execChartHistory), `ภาพที่ 3 จำนวน Ticket รายเดือนแยกตามระดับ (${span} เดือน)`)
-        + rpFigure(rpChartImage(execChartInstances.execChartStatus), `ภาพที่ 4 สถานะการจัดการ Ticket รายเดือน (${span} เดือน) เป็นสถานะปัจจุบันของ Ticket ในแต่ละเดือน`)
+    const trendHtml = rpFigure(rpChartImage(execChartInstances.execChartHistory), T(`ภาพที่ 3 จำนวน Ticket รายเดือนแยกตามระดับ (${span} เดือน)`, `Figure 3 Monthly Tickets by Severity (${span} months)`))
+        + rpFigure(rpChartImage(execChartInstances.execChartStatus), T(`ภาพที่ 4 สถานะการจัดการ Ticket รายเดือน (${span} เดือน) เป็นสถานะปัจจุบันของ Ticket ในแต่ละเดือน`, `Figure 4 Monthly Ticket Handling Status (${span} months), showing the current status of each Ticket`))
         + slaHtml;
 
     // 4. Top 5
-    const sevCols = [{ th: 'ลำดับ', w: '10%', num: true }, { th: 'ชื่อ', w: '42%' }, { th: 'รวม', w: '12%', num: true },
+    const sevCols = [{ th: T('ลำดับ', 'Rank'), w: '10%', num: true }, { th: T('ชื่อ', 'Name'), w: '42%' }, { th: T('รวม', 'Total'), w: '12%', num: true },
         { th: 'Crit.', w: '9%', num: true, tone: 'red' }, { th: 'High', w: '9%', num: true, tone: 'orange' }, { th: 'Med.', w: '9%', num: true, tone: 'yellow' }, { th: 'Low', w: '9%', num: true, tone: 'green' }];
     const sevGroupRows = g => g.rows.map((r, i) => [String(i + 1), rpTone('sky', r.name), { html: `<b>${fmtNum(r.total)}</b>` }, fmtNum(r.sev.critical), fmtNum(r.sev.high), fmtNum(r.sev.medium), fmtNum(r.sev.low)]);
     const users = execGroupBySeverity(st.buckets, it => execAssetName(it.account_name || it.username));
     const hosts = execGroupBySeverity(st.buckets, it => execAssetName(it.hostname));
-    const topHtml = rpFigure(rpChartImage(execChartInstances.execChartEvents), `ภาพที่ 5 Top ${EXEC_TOP_N} เหตุการณ์ที่พบบ่อย แยกตามระดับ`)
-        + rpFigure(rpChartImage(execChartInstances.execChartSystems), `ภาพที่ 6 Top ${EXEC_TOP_N} ระบบต้นทาง (Log Source)${st.systems.missing ? ` · ไม่ระบุระบบ ${st.systems.missing} Ticket` : ''}`)
-        + `<div class="rp-avoid"><div class="rp-sub">บัญชีผู้ใช้ที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Users)</div>${rpTable(sevCols, sevGroupRows(users), 'ไม่มีข้อมูล User')}</div>`
-        + `<div class="rp-avoid"><div class="rp-sub">เครื่องที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Hosts)</div>${rpTable(sevCols, sevGroupRows(hosts), 'ไม่มีข้อมูล Host')}</div>`
+    const sysMissing = st.systems.missing ? T(` · ไม่ระบุระบบ ${st.systems.missing} Ticket`, ` · No log source: ${st.systems.missing} Tickets`) : '';
+    const topHtml = rpFigure(rpChartImage(execChartInstances.execChartEvents), T(`ภาพที่ 5 Top ${EXEC_TOP_N} เหตุการณ์ที่พบบ่อย แยกตามระดับ`, `Figure 5 Top ${EXEC_TOP_N} Events by Severity`))
+        + rpFigure(rpChartImage(execChartInstances.execChartSystems), T(`ภาพที่ 6 Top ${EXEC_TOP_N} ระบบต้นทาง (Log Source)`, `Figure 6 Top ${EXEC_TOP_N} Log Sources`) + sysMissing)
+        + `<div class="rp-avoid"><div class="rp-sub">${T(`บัญชีผู้ใช้ที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Users)`, `Top ${EXEC_TOP_N} Users`)}</div>${rpTable(sevCols, sevGroupRows(users), T('ไม่มีข้อมูล User', 'No user data'))}</div>`
+        + `<div class="rp-avoid"><div class="rp-sub">${T(`เครื่องที่เกี่ยวข้องบ่อย (Top ${EXEC_TOP_N} Hosts)`, `Top ${EXEC_TOP_N} Hosts`)}</div>${rpTable(sevCols, sevGroupRows(hosts), T('ไม่มีข้อมูล Host', 'No host data'))}</div>`
         + rpMitreSection(st.mitre || execMitreStats(items));
 
     // 5. รายละเอียดเหตุการณ์ตามระดับ (ตารางเดียวกับส่วนรายละเอียดในหน้าเว็บ)
-    const evCols = [{ th: 'เหตุการณ์', w: '30%' }, { th: 'จำนวน', w: '10%', num: true }, { th: 'ระบบ', w: '15%' },
-        { th: 'เครื่อง', w: '17%' }, { th: 'ทีม', w: '12%' }, { th: 'สถานะ', w: '16%' }];
+    const evCols = [{ th: T('เหตุการณ์', 'Event'), w: '30%' }, { th: T('จำนวน', 'Tickets'), w: '10%', num: true }, { th: T('ระบบ', 'System'), w: '15%' },
+        { th: T('เครื่อง', 'Host'), w: '17%' }, { th: T('ทีม', 'Team'), w: '12%' }, { th: T('สถานะ', 'Status'), w: '16%' }];
     const detailHtml = EXEC_SEVERITIES.filter(s => st.buckets[s.key].length > 0).map(s => {
         const events = execTopEvents(st.buckets[s.key]);
         const rest = events.slice(EXEC_TOP_N);
         const stc = execStatusCounts(st.buckets[s.key]);
         const rows = events.slice(0, EXEC_TOP_N).map(g => [g.name, fmtNum(g.count), execSystemText(g), execHostText(g), execTeamText(g), rpEventStatus(g)]);
-        return `<div class="rp-sub">${rpSevCell(s.key, `ระดับ ${s.label} (${s.th})`).html}: ${fmtNum(st.buckets[s.key].length)} Ticket</div>`
-            + `<div class="rp-muted" style="margin-bottom:1.5mm">${rpTone(RP_STATUS_TONE.closed, `ปิดแล้ว ${fmtNum(stc.closed)}`).html} · ${rpTone(RP_STATUS_TONE.in_progress, `กำลังดำเนินการ ${fmtNum(stc.in_progress)}`).html} · ${rpTone(RP_STATUS_TONE.pending, `รอดำเนินการ ${fmtNum(stc.pending)}`).html}</div>`
+        const nBucket = fmtNum(st.buckets[s.key].length);
+        const restN = fmtNum(rest.length), restT = fmtNum(rest.reduce((a, g) => a + g.count, 0));
+        return `<div class="rp-sub">${rpSevCell(s.key, T(`ระดับ ${s.label} (${s.th})`, s.label)).html}: ${T(`${nBucket} Ticket`, `${nBucket} Tickets`)}</div>`
+            + `<div class="rp-muted" style="margin-bottom:1.5mm">${rpTone(RP_STATUS_TONE.closed, `${T('ปิดแล้ว', 'Closed')} ${fmtNum(stc.closed)}`).html} · ${rpTone(RP_STATUS_TONE.in_progress, `${T('กำลังดำเนินการ', 'In Progress')} ${fmtNum(stc.in_progress)}`).html} · ${rpTone(RP_STATUS_TONE.pending, `${T('รอดำเนินการ', 'Pending')} ${fmtNum(stc.pending)}`).html}</div>`
             + rpTable(evCols, rows)
-            + (rest.length ? `<div class="rp-muted" style="margin-top:1.5mm">และอีก ${fmtNum(rest.length)} เหตุการณ์ (รวม ${fmtNum(rest.reduce((a, g) => a + g.count, 0))} Ticket)</div>` : '');
-    }).join('') || '<div class="rp-muted">ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้</div>';
+            + (rest.length ? `<div class="rp-muted" style="margin-top:1.5mm">${T(`และอีก ${restN} เหตุการณ์ (รวม ${restT} Ticket)`, `and ${restN} more events (${restT} Tickets)`)}</div>` : '');
+    }).join('') || `<div class="rp-muted">${T('ไม่มี Incident ที่ระบุระดับความรุนแรงในเดือนนี้', 'No incidents with a severity this month')}</div>`;
 
-    // 6. คำอธิบายเหตุการณ์
+    // 6. คำอธิบายเหตุการณ์ (ภาษาอังกฤษใช้ description_en ถ้ามี ไม่มี = ไทย)
     let inferred = 0;
     const glossRows = execGlossaryNames.map(name => {
         const item = execPolicyDesc ? execPolicyDesc[execPolicyKey(name)] : null;
         if (item && item.source === 'inferred') inferred++;
-        const tag = item && item.source === 'inferred' ? '<span class="rp-tag">คาดการณ์</span>' : '';
-        return [name, { html: (item ? escapeHtml(item.description) : '<span class="rp-muted">ยังไม่มีคำอธิบาย</span>') + tag }];
+        const tag = item && item.source === 'inferred' ? `<span class="rp-tag">${T('คาดการณ์', 'Inferred')}</span>` : '';
+        return [name, { html: (item ? escapeHtml(T(item.description, item.description_en || item.description)) : `<span class="rp-muted">${T('ยังไม่มีคำอธิบาย', 'No description yet')}</span>`) + tag }];
     });
-    const glossHtml = rpTable([{ th: 'เหตุการณ์', w: '34%' }, { th: 'คืออะไร', w: '66%' }], glossRows, 'ไม่มีเหตุการณ์ในเดือนนี้');
+    const glossHtml = rpTable([{ th: T('เหตุการณ์', 'Event'), w: '34%' }, { th: T('คืออะไร', 'Description'), w: '66%' }], glossRows, T('ไม่มีเหตุการณ์ในเดือนนี้', 'No events this month'));
 
     // 7. หมายเหตุ
     const noteLines = [
-        'รายงานผู้บริหารนับตามระดับความรุนแรงที่ vendor ประเมิน (Vendor Severity)',
-        'สถานะของเดือนก่อนหน้าในกราฟเปรียบเทียบเป็นสถานะปัจจุบันของ Ticket ไม่ใช่สถานะ ณ สิ้นเดือนนั้น',
-        `Ticket ที่รอ Analyst ตรวจสอบ (${needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลังยืนยัน`
+        T('รายงานผู้บริหารนับตามระดับความรุนแรงที่ vendor ประเมิน (Vendor Severity)', 'This executive report counts Tickets by the severity assessed by the vendor (Vendor Severity)'),
+        T('สถานะของเดือนก่อนหน้าในกราฟเปรียบเทียบเป็นสถานะปัจจุบันของ Ticket ไม่ใช่สถานะ ณ สิ้นเดือนนั้น', 'Statuses for earlier months in the comparison charts are the current status of each Ticket, not the status at that month end'),
+        T(`Ticket ที่รอ Analyst ตรวจสอบ (${needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลังยืนยัน`, `Tickets awaiting Analyst review (${needReview}) may change these figures once confirmed`)
     ];
-    if (unknownSev > 0) noteLines.push(`มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง จึงไม่นับในตารางและกราฟตามระดับ`);
-    noteLines.push(`Vendor SLA คือเวลาตั้งแต่ vendor ตรวจพบถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor (คนละชุดกับ SLA ตามระเบียบบริษัท) คิดเฉพาะ Ticket ที่มีข้อมูลเวลาแจ้ง (${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket)`);
-    if (inferred > 0) noteLines.push(`คำอธิบายที่มีป้าย "คาดการณ์" (${inferred} รายการ) ไม่มีใน Rule Set ของ vendor อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยัน`);
+    if (unknownSev > 0) noteLines.push(T(`มี ${unknownSev} Ticket ที่ไม่ระบุระดับความรุนแรง จึงไม่นับในตารางและกราฟตามระดับ`, `${unknownSev} Tickets have no severity and are not counted in the severity tables and charts`));
+    noteLines.push(T(`Vendor SLA คือเวลาตั้งแต่ vendor ตรวจพบถึงส่งเมลแจ้ง เทียบ Response ตามสัญญา vendor (คนละชุดกับ SLA ตามระเบียบบริษัท) คิดเฉพาะ Ticket ที่มีข้อมูลเวลาแจ้ง (${fmtNum(sla.withData)} จาก ${fmtNum(sla.total)} Ticket)`,
+        `Vendor SLA is the time from vendor detection to the notification email, compared with the Response target in the vendor contract (separate from the company policy SLA). Only Tickets with a notification time are counted (${fmtNum(sla.withData)} of ${fmtNum(sla.total)} Tickets)`));
+    if (inferred > 0) noteLines.push(T(`คำอธิบายที่มีป้าย "คาดการณ์" (${inferred} รายการ) ไม่มีใน Rule Set ของ vendor อธิบายจากชื่อกฎ ยังไม่ได้รับการยืนยัน`,
+        `Descriptions tagged "Inferred" (${inferred}) are not in the vendor Rule Set; they are derived from the rule name and not yet confirmed`));
 
     const html = rpCover({
-            kicker: 'รายงานประจำเดือนสำหรับผู้บริหาร',
+            kicker: T('รายงานประจำเดือนสำหรับผู้บริหาร', 'Monthly Report for Executives'),
             titleTh: 'รายงานสรุปสถานการณ์ความปลอดภัยไซเบอร์',
             titleEn: 'Monthly Cybersecurity Executive Report',
-            period, docNo, scope: `Incident จาก vendor ประจำเดือน${rpThaiMonth(ym)} ทั้งหมด ${fmtNum(items.length)} Ticket`
+            period, docNo, scope: T(`Incident จาก vendor ประจำเดือน${monthName} ทั้งหมด ${fmtNum(items.length)} Ticket`, `All vendor incidents for ${monthName}: ${fmtNum(items.length)} Tickets`)
         })
         + rpSection(1, 'บทสรุปผู้บริหาร', 'Executive Summary', summary)
         + rpSection(2, 'ภาพรวมตามระดับความรุนแรง', 'Severity Overview', sevHtml)
@@ -699,6 +725,6 @@ function rpBuildExecutive() {
     return {
         html, footer: rpFooter(docNo),
         title: `DTGO_SOC_Executive_Report_${ym}`,
-        header: `รายงานสรุปสถานการณ์ความปลอดภัยไซเบอร์ · ${rpThaiMonth(ym)}`
+        header: T(`รายงานสรุปสถานการณ์ความปลอดภัยไซเบอร์ · ${monthName}`, `Monthly Cybersecurity Executive Report · ${monthName}`)
     };
 }
