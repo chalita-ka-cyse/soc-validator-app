@@ -25,6 +25,20 @@ const INSIGHT_RULES = {
 // กฎกลุ่มบัญชี/สิทธิ์/การเข้าระบบ: ไม่แนะนำ Whitelist ทั้งกฎ (อาจบังตาทีม SOC เอง)
 const INSIGHT_SENSITIVE_RE = /password|credential|logon|login|account|privileg|admin|domain|kerberos|ntlm|brute|lockout|group|ssh/i;
 
+// คำค้นชื่อ policy ที่ระบบตัดสิน True Positive อัตโนมัติ ต้องตรงกับ VERDICT_POLICY_KEYWORDS ใน backend/log_parser.py (smoke test เช็กให้)
+// ใช้ในการ์ด Verdict Rule Review: Ticket เก่า (ก่อนเพิ่มคำค้น) ที่ Analyst ปรับเป็น TP แต่กฎปัจจุบันตัดสิน TP ให้แล้ว ไม่ต้องทบทวนกฎซ้ำ
+const INSIGHT_TP_POLICY_KEYWORDS = [
+    'credential dumper', 'failed ssh', 'brute force', 'vssadmin', 'petitpotam', 'ntlm relay',
+    'password spraying', 'mimikatz', 'hash passing', 'unpac-the-hash', 'cobalt strike', 'cryptocurrency mining',
+    'log clearing', 'pre-authentication', 'unified messaging', 'threat detected and not remediated',
+    'lsass', 'dcsync', 'ntds', 'golden ticket', 'kerberoast', 'as-rep', 'pass the hash', 'ransomware', 'web shell'
+];
+// ชื่อ policy ของ Ticket นี้ตรงคำค้น TP ของกฎปัจจุบันหรือไม่
+function insRuleSaysTP(x) {
+    const p = String(x.policy_name || '').toLowerCase();
+    return INSIGHT_TP_POLICY_KEYWORDS.some(k => p.includes(k));
+}
+
 // Verdict สุดท้ายของ Ticket (Override ถ้ามี ไม่งั้นใช้ของระบบ)
 function insVerdict(x) { return x.override_verdict || x.verdict; }
 // Ticket นี้เป็น True Positive (หลังพิจารณา Override) หรือไม่
@@ -253,13 +267,18 @@ function buildDashboardInsights(items, prevItems, prevRange, start, end) {
     }
 
     // 5) Analyst ปรับ Verdict บ่อย = กฎตัดสินอัตโนมัติอาจคลาดเคลื่อน
-    const overridden = items.filter(x => x.override_verdict && x.override_verdict !== x.verdict);
+    //    ไม่นับ Ticket ที่ Analyst ปรับเป็น TP และกฎปัจจุบันตัดสิน TP ให้แล้ว (Ticket เก่าก่อนเพิ่มคำค้น เช่น Password spraying)
+    const overriddenAll = items.filter(x => x.override_verdict && x.override_verdict !== x.verdict);
+    const ruleFixed = overriddenAll.filter(x => x.override_verdict === 'True Positive' && insRuleSaysTP(x));
+    const overridden = overriddenAll.filter(x => !ruleFixed.includes(x));
     if (overridden.length >= R.overrideMin) {
         const toTp = overridden.filter(x => x.override_verdict === 'True Positive').length;
         const topOv = insCountBy(overridden, x => x.policy_name)[0];
         const nToTp = fmtNum(toTp), nToFp = fmtNum(overridden.length - toTp);
         const evOv = [T('Analyst ปรับ Verdict ', 'Analysts changed the Verdict on '), { b: T(`${fmtNum(overridden.length)} Ticket`, `${fmtNum(overridden.length)} Tickets`) },
             T(` (เป็น True Positive ${nToTp}, เป็น False Positive ${nToFp})`, ` (to True Positive ${nToTp}, to False Positive ${nToFp})`)];
+        if (ruleFixed.length) evOv.push(T(` ไม่นับอีก ${fmtNum(ruleFixed.length)} Ticket ที่กฎปัจจุบันตัดสินเป็น True Positive ตรงกับ Analyst แล้ว`,
+            `, excluding ${fmtNum(ruleFixed.length)} more Tickets that the current rule already marks True Positive`));
         if (topOv) evOv.push(T(' เหตุการณ์ที่ถูกปรับบ่อยสุดคือ ', '. Most changed event: '), { n: topOv[0] }, T(` (${fmtNum(topOv[1])} Ticket)`, ` (${fmtNum(topOv[1])} Tickets).`));
         evOv.push(REC + T('ทบทวนกฎตัดสิน TP/FP ของเหตุการณ์เหล่านี้เพื่อลดงานแก้ด้วยมือ', 'review the TP/FP rules for these events to reduce manual corrections.'));
         add(5, 'Verdict Rule Review', 'sky', insSeg(...evOv));

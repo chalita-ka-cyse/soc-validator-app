@@ -2370,6 +2370,13 @@ def main():
         "Policyname: Password spraying attempts from an IP - Unix-Linux-AIX\nHostname: pc-spray-1\nSeverity: Low\nUsername: u"))
     check("verdict: Ticket ชื่อ Password spraying ตัดสิน TP จากกฎชื่อ policy",
           r_spray["verdict"] == "True Positive", r_spray["verdict"])
+    # การ์ด Verdict Rule Review ใน dashinsights.js ใช้คำค้นชุดเดียวกัน (ไม่นับ Ticket เก่าที่กฎปัจจุบันตัดสิน TP ตรงกับ Analyst แล้ว)
+    _di_kw_src = open(os.path.join(BASE, "frontend", "js", "dashinsights.js"), encoding="utf-8").read()
+    _di_kw_m = re.search(r"INSIGHT_TP_POLICY_KEYWORDS = \[(.*?)\];", _di_kw_src, re.S)
+    _di_kw = set(re.findall(r"'([^']+)'", _di_kw_m.group(1))) if _di_kw_m else set()
+    check("Dashboard: INSIGHT_TP_POLICY_KEYWORDS ใน dashinsights.js ตรงกับ VERDICT_POLICY_KEYWORDS และการ์ด Verdict Rule Review ไม่นับ Ticket ที่กฎปัจจุบันตัดสินตรงแล้ว",
+          _di_kw == set(_lp.VERDICT_POLICY_KEYWORDS) and "insRuleSaysTP(x)" in _di_kw_src and "ruleFixed" in _di_kw_src,
+          f"JS เกิน {_di_kw - set(_lp.VERDICT_POLICY_KEYWORDS)} / JS ขาด {set(_lp.VERDICT_POLICY_KEYWORDS) - _di_kw}")
 
     # --- ส่วน Rawevent ใน PDF ของ vendor: แยกส่งให้ AI + แยกช่อง (JSON / key=value) + AI ได้เนื้อหา log และหมายเหตุ FP ค่าเริ่มต้น ---
     _rawev_log = ("Policyname: Routine housekeeping\nHostname: host-test-1\nSeverity: Low\nOutcome\nFailure\nRawevent\n"
