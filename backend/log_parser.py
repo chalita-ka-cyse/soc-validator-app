@@ -84,6 +84,11 @@ VERDICT_POLICY_KEYWORDS = (
 # IP สาธารณะในเคสที่ AbuseIPDB ให้คะแนน >= ค่านี้ (%) = ตัดสิน True Positive แม้ชื่อ policy ไม่ตรงกฎ (เจ้าของกำหนด 10 พ.ย. 2026)
 # ยังติดธงรอตรวจสอบ เพราะระบบแยกไม่ได้ว่า IP เป็นต้นทางหรือปลายทาง; คะแนนต่ำกว่านี้แต่ is_malicious = ติดธงอย่างเดียว (FP)
 INTEL_TP_ABUSE_SCORE = 75
+# เกณฑ์ AbuseIPDB เฉพาะ policy (ชื่อ policy ตัวพิมพ์เล็ก ตรงบางส่วน -> คะแนนขั้นต่ำ %) ต่ำกว่าเกณฑ์ทั่วไปเพราะ policy นี้มักเป็นการโจมตีจริง
+# เจ้าของกำหนด 16 ธ.ค. 2026: Failed Login Using Expired User Account + AbuseIPDB >= 5% = TP (ส่วนใหญ่เป็นผู้โจมตีนำบัญชีที่หมดอายุมาลองเข้าระบบ)
+POLICY_INTEL_TP_RULES = {
+    "failed login using expired user account": 5,
+}
 
 def extract_labeled(labels: str, text: str, default=None, value_pattern: str = r"[^\r\n]+"):
     """
@@ -357,6 +362,7 @@ async def generate_ai_analysis(payload: dict) -> dict:
                           f"{_prompt_text(payload['evidence_summary'], 7000)}\n")
     verdict_basis_note = {
         "threat_intel": f" (ตัดสินจาก Threat Intel: มี IP ที่ AbuseIPDB >= {INTEL_TP_ABUSE_SCORE}% ไม่ใช่จากชื่อ policy)",
+        "policy_intel": " (ตัดสินจากชื่อ policy ร่วมกับ Threat Intel: policy นี้มีเกณฑ์ AbuseIPDB เฉพาะที่ต่ำกว่าเกณฑ์ทั่วไป และ IP ในเหตุการณ์ถึงเกณฑ์)",
         "policy_default": " (ค่าเริ่มต้น: ชื่อ policy ไม่ตรงกฎคำค้น TP ระบบยังไม่ได้ประเมินเนื้อหา log ให้ตัดสินจากหลักฐานใน log)",
     }.get(payload.get("verdict_basis"), "")
     log_excerpt_line = (f"- เนื้อหา log (ข้อความจากไฟล์/รายงาน vendor ตัดให้สั้น ใช้เป็นหลักฐานหลัก):\n{_prompt_text(payload['log_excerpt'], LOG_EXCERPT_CHARS)}\n"
@@ -770,17 +776,25 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
     policy_lower = policy_name.lower()
     is_malicious = any(k in policy_lower for k in VERDICT_POLICY_KEYWORDS)
     try:
-        intel_tp = (not is_malicious) and float(best_abuse or 0) >= INTEL_TP_ABUSE_SCORE
+        _abuse = float(best_abuse or 0)
     except (TypeError, ValueError):
-        intel_tp = False
+        _abuse = 0.0
+    intel_tp = (not is_malicious) and _abuse >= INTEL_TP_ABUSE_SCORE
+    # policy ที่มีเกณฑ์ AbuseIPDB ของตัวเอง (POLICY_INTEL_TP_RULES) ใช้เมื่อเกณฑ์ทั่วไปไม่เข้า
+    policy_intel_min = next((v for k, v in POLICY_INTEL_TP_RULES.items() if k in policy_lower), None)
+    policy_intel_tp = (not is_malicious) and (not intel_tp) and policy_intel_min is not None and _abuse >= policy_intel_min
 
-    verdict = "True Positive" if (is_malicious or intel_tp) else "False Positive"
+    verdict = "True Positive" if (is_malicious or intel_tp or policy_intel_tp) else "False Positive"
     # policy_default = FP เพราะชื่อ policy ไม่ตรงคำค้น (ค่าเริ่มต้น ไม่ใช่ผลประเมิน log) บอก AI ให้วิเคราะห์จากหลักฐานใน log แทน
-    verdict_basis = "threat_intel" if intel_tp else "policy_rule" if is_malicious else "policy_default"
+    verdict_basis = ("threat_intel" if intel_tp else "policy_intel" if policy_intel_tp
+                     else "policy_rule" if is_malicious else "policy_default")
 
     if intel_tp:
         # ขึ้นต้น "Threat Intel พบ IP" เพื่อให้ตัวกรอง History จัดเป็นธงประเภท "ความเสี่ยง" (REVIEW_RISK_PATTERNS ใน history.js)
         review_reasons.append(f"Threat Intel พบ IP ที่ AbuseIPDB {best_abuse}% (>= {INTEL_TP_ABUSE_SCORE}%) แต่ชื่อ policy ไม่ตรงกฎ TP (ระบบตัดสิน TP จาก Threat Intel) ตรวจยืนยันว่า IP เป็นต้นทางการโจมตีจริง")
+    elif policy_intel_tp:
+        review_reasons.append(f"Threat Intel พบ IP ที่ AbuseIPDB {best_abuse}% (>= {policy_intel_min}% ตามเกณฑ์เฉพาะของ policy นี้) "
+                              f"(ระบบตัดสิน TP จาก Threat Intel) ตรวจยืนยันว่า IP เป็นต้นทางการโจมตีจริง")
     elif verdict == "False Positive" and is_any_ip_malicious:
         review_reasons.append("Threat Intel พบ IP ที่ถูกรายงานว่าเป็นอันตราย แต่ชื่อ policy ไม่ตรงกฎ TP (ระบบตัดสิน FP) ตรวจซ้ำ")
     if verdict == "False Positive" and re.search(r"domain\s*controller", log_text, re.IGNORECASE):

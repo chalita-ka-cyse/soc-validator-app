@@ -2360,6 +2360,33 @@ def main():
           str([p.get("verdict_basis") for p in _ai_payloads]))
     check("verdict: เกณฑ์ TP จาก Threat Intel ตั้งไว้ที่ INTEL_TP_ABUSE_SCORE = 75",
           getattr(_lp, "INTEL_TP_ABUSE_SCORE", None) == 75)
+    # เกณฑ์เฉพาะ policy (เจ้าของกำหนด 16 ธ.ค. 2026): Failed Login Using Expired User Account + AbuseIPDB >= 5% = TP
+    _lp.check_abuseipdb, _lp.check_virustotal = _bad_abuse, _bad_vt
+    _pol_ai = []
+
+    async def _spy_ai2(payload):
+        _pol_ai.append(payload.get("verdict_basis"))
+        return await _orig_ai(payload)
+
+    _lp.generate_ai_analysis = _spy_ai2
+    _expired = "Policyname: Failed Login Using Expired User Account\nHostname: {h}\nSeverity: Low\nUsername: u\nSource Address: 8.8.4.4"
+    try:
+        _abuse_score_now["v"] = 5
+        r_px5 = loop.run_until_complete(process_log_analysis(_expired.format(h="pcx1")))
+        _abuse_score_now["v"] = 4
+        r_px4 = loop.run_until_complete(process_log_analysis(_expired.format(h="pcx2")))
+        _abuse_score_now["v"] = 5
+        r_po5 = loop.run_until_complete(process_log_analysis(
+            "Policyname: Routine housekeeping\nHostname: pcx3\nSeverity: Low\nUsername: u\nSource Address: 8.8.4.4"))
+    finally:
+        _lp.check_abuseipdb, _lp.check_virustotal, _lp.generate_ai_analysis = _orig_abuse, _orig_vt, _orig_ai
+    check("verdict: Failed Login Using Expired User Account + AbuseIPDB >= 5% = TP (ติดธงความเสี่ยง), 4% = FP, policy อื่นที่ 5% = FP",
+          getattr(_lp, "POLICY_INTEL_TP_RULES", {}).get("failed login using expired user account") == 5
+          and r_px5["verdict"] == "True Positive" and r_px5["needs_review"] == 1
+          and "Threat Intel พบ IP" in r_px5["review_reasons"] and "เกณฑ์เฉพาะของ policy" in r_px5["review_reasons"]
+          and r_px4["verdict"] == "False Positive" and r_po5["verdict"] == "False Positive"
+          and _pol_ai == ["policy_intel", "policy_default", "policy_default"],
+          f"{r_px5['verdict']} / {r_px4['verdict']} / {r_po5['verdict']} / {_pol_ai}")
     # --- คำกฎ TP ที่เพิ่ม 30 พ.ย. 2026 (ชื่อ policy จริงที่พบใน DB + เทคนิค MITRE) และกลุ่มที่ตั้งใจไม่ให้เป็น TP ---
     def _kw_tp(name):
         return any(k in name.lower() for k in _lp.VERDICT_POLICY_KEYWORDS)
