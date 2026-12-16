@@ -100,6 +100,38 @@ def extract_labeled(labels: str, text: str, default=None, value_pattern: str = r
                 return val
     return default
 
+# Windows Security Event มี "Account Name" หลายตัว: ส่วน Subject = บัญชีที่ขอให้ระบบทำรายการแทน (มักเป็นบัญชีเครื่อง ลงท้าย $)
+# ส่วนบัญชีเป้าหมายอยู่หลังหัวข้อด้านล่าง (4625 / 4624 / 4740 / 4720 / 4726 ฯลฯ) ต้องใช้ตัวนี้เป็น Username (16 ธ.ค. 2026)
+# ข้อความจาก PDF อาจขึ้นบรรทัดใหม่กลางชื่อหัวข้อ จึงใช้ \s+ คั่นคำ และหัวข้อต้องตามด้วย "Security ID:" (รูปแบบของ Windows) กันจับช่องชื่อคล้ายกันของ SIEM
+WINDOWS_TARGET_SECTIONS = (
+    r"Account\s+For\s+Which\s+Logon\s+Failed",   # 4625 ล็อกอินไม่สำเร็จ
+    r"New\s+Logon",                              # 4624 ล็อกอินสำเร็จ
+    r"Account\s+That\s+Was\s+Locked\s+Out",      # 4740 บัญชีถูกล็อก
+    r"Target\s+Account",                         # 4723/4724/4726 ฯลฯ
+    r"New\s+Account",                            # 4720 สร้างบัญชี
+)
+_WIN_TARGET_RE = re.compile(
+    rf"(?:{'|'.join(WINDOWS_TARGET_SECTIONS)})\s*:\s*Security\s+ID\s*:.{{0,200}}?Account\s+Name\s*:\s*(\S+)",
+    re.IGNORECASE | re.DOTALL)
+_WIN_ACCOUNT_NAME_RE = re.compile(r"Account\s+Name\s*:\s*(\S+)", re.IGNORECASE)
+
+def _valid_account(val: str) -> bool:
+    return bool(val) and val not in ("-", "—") and val.lower() not in JUNK_VALUES \
+        and not PLACEHOLDER_RE.match(val) and not looks_like_label(val)
+
+def extract_windows_target_account(text: str):
+    """Username จาก Windows Security Event: บัญชีเป้าหมายก่อน; ไม่มีหัวข้อเป้าหมาย = Account Name ตัวแรกที่ไม่ใช่บัญชีเครื่อง ($)
+    คืน None ถ้าไม่ใช่ log แบบนี้ (ให้ใช้กฎเดิม)"""
+    for m in _WIN_TARGET_RE.finditer(text or ""):
+        if _valid_account(m.group(1)):
+            return m.group(1)
+    names = [v for v in _WIN_ACCOUNT_NAME_RE.findall(text or "") if _valid_account(v)]
+    if names and names[0].endswith("$"):
+        for v in names:
+            if not v.endswith("$"):
+                return v
+    return None
+
 # --- ป้องกัน prompt injection: ข้อความจาก log/PDF ของ vendor เป็นข้อมูลที่ไม่น่าเชื่อถือ (อาจมีคำสั่งแฝง) ---
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 # แท็กที่ prompt ใช้แบ่งส่วน (log_data = ข้อมูลไม่น่าเชื่อถือ, mitre_reference = ข้อมูลของระบบ) + แท็กบทบาทที่มักใช้ปลอมคำสั่ง
@@ -670,7 +702,9 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
         review_reasons.append("ไม่พบชื่อเครื่อง (hostname) ใน log")
 
     # 6. Extract Username
-    account_name = extract_labeled(r"Destination\s*Username|sourceusername|Account\s*Name|Username|Source\s*Accounts?|Target\s*Accounts?", log_text, "N/A")
+    # Windows Event: ใช้บัญชีเป้าหมาย ไม่ใช่บัญชีเครื่องในส่วน Subject (เช่น 4625 เดิมได้ SVR-EXCK2$ แทนผู้ใช้ที่ล็อกอินพลาด)
+    account_name = (extract_windows_target_account(log_text)
+                    or extract_labeled(r"Destination\s*Username|sourceusername|Account\s*Name|Username|Source\s*Accounts?|Target\s*Accounts?", log_text, "N/A"))
     account_name = account_name.split(" , ")[0].strip() or "N/A"
 
     # บัญชีเป้าหมาย (Destination Username) เก็บทั้งรายการ ส่งให้ AI ใช้เขียนบทวิเคราะห์ (สร้าง/ลบ/ปิด/เพิ่มกลุ่ม ฯลฯ) ไม่มีใน log = None

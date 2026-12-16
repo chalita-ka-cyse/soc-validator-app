@@ -2263,6 +2263,22 @@ def main():
     check("parser: ชื่อเครื่องจริง (มีขีด/จุด/ตัวเลข) ยังอ่านได้ ไม่ถูกตัดทิ้งเพราะเข้าใจผิดว่าเป็นชื่อช่อง",
           _real == ["svr-dc-01", "AD2.dtgsiam.local", "PC-OFFICE-08", "UAT-SOC"], str(_real))
 
+    # --- parser: Windows Event มี Account Name หลายตัว ต้องได้บัญชีเป้าหมาย ไม่ใช่บัญชีเครื่อง (Subject ลงท้าย $) ---
+    from backend.log_parser import extract_windows_target_account
+    _w4625 = ("4625 Microsoft-Windows-Security-Auditing Failure Audit SRV-T1.corp.local Logon An account failed to log on. "
+              "Subject: Security ID: S-1-5-18 Account Name: SRV-T1$ Account\nDomain: CORP Logon ID: 0x3E7 Logon Type: 8 "
+              "Account For Which Logon Failed: Security ID: S-1-0-\n0 Account Name: test_user@example.com Account Domain: "
+              "Failure Information: Failure Reason: The specified user account has expired.")
+    _w4624 = ("Subject: Security ID: S-1-5-18 Account Name: DC01$ Account Domain: CORP New\nLogon: Security ID: S-1-5-21-1 "
+              "Account Name: alice Account Domain: CORP")
+    _wsubj = "Subject: Security ID: S-1-5-18 Account Name: PC9$ Account Domain: CORP ... Account Name: bob Account Domain: CORP"
+    _wres = [extract_windows_target_account(t) for t in (_w4625, _w4624, _wsubj)]
+    check("parser: Windows Event (4625/4624) Username = บัญชีเป้าหมาย ไม่ใช่บัญชีเครื่องในส่วน Subject",
+          _wres == ["test_user@example.com", "alice", "bob"], str(_wres))
+    _wnone = [extract_windows_target_account(t) for t in ("Account Name: svc_backup", "Username: john", "")]
+    check("parser: log ที่ไม่ใช่ Windows Event หรือมี Account Name ตัวเดียว ใช้กฎเดิม (คืน None)",
+          _wnone == [None, None, None], str(_wnone))
+
     # --- ตาราง MITRE ในเครื่องและสคริปต์อัปเดต ---
     _mitre_path = os.path.join(BASE, "backend", "mitre_attack.json")
     _mitre = json.load(open(_mitre_path, encoding="utf-8")) if os.path.isfile(_mitre_path) else {}
