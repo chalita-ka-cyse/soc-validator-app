@@ -26,7 +26,7 @@ function caseStatusSectionHtml(item) {
                 <div>
                     <label class="block text-xs font-mono text-slate-300 mb-1">${T('ทีมที่รับเรื่อง', 'Assigned Team')}:</label>
                     <select id="csf_team" class="${selCls} text-slate-200">
-                        ${opt('', T('— ยังไม่ระบุ —', '— Not set —'), item.assigned_team || '')}${opt('Security', 'Security', item.assigned_team)}${opt('Infra', 'Infra', item.assigned_team)}${opt('Support', 'Support', item.assigned_team)}${opt('DevOps', 'DevOps', item.assigned_team)}${opt('Security / Infra', 'Security / Infra', item.assigned_team)}
+                        ${opt('', T('— ยังไม่ระบุ —', '— Not set —'), item.assigned_team || '')}${opt('Security', 'Security', item.assigned_team)}${opt('Infra', 'Infra', item.assigned_team)}${opt('Security / Infra', 'Security / Infra', item.assigned_team)}${opt('Security / Support', 'Security / Support', item.assigned_team)}
                     </select>
                 </div>
             </div>

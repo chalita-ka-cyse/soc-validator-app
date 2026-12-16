@@ -2917,8 +2917,8 @@ def main():
         _missing = [(where, t) for t in db.CASE_TEAMS for where, ok in (
             ("teamSelectFilter", t in _team_sel("teamSelectFilter")), ("bulkTeamSelect", t in _team_sel("bulkTeamSelect")),
             ("historycase.js", f"opt('{t}'" in _hc)) if not ok]
-        check("ทีม: ทุกทีมใน CASE_TEAMS (รวม DevOps) มีในตัวกรอง History, หน้าต่างตั้งหลาย Ticket และฟอร์มสถานะในหน้ารายละเอียด",
-              "DevOps" in db.CASE_TEAMS and not _missing, str(_missing))
+        check("ทีม: ทุกทีมใน CASE_TEAMS (รวม Security / Support) มีในตัวกรอง History, หน้าต่างตั้งหลาย Ticket และฟอร์มสถานะในหน้ารายละเอียด",
+              "Security / Support" in db.CASE_TEAMS and not _missing, str(_missing))
         check("หน้ารายละเอียดเคสแสดง Threat Intel (AbuseIPDB / VirusTotal)",
               "src_abuse_score" in hist and "vt_malicious_count" in hist and "INTEL_STATUS_TH" in hist)
         check("หน้าประวัติมีมุมมอง Severity Internal/Vendor/เปรียบเทียบ",

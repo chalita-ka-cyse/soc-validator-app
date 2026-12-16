@@ -189,7 +189,7 @@
   - ฟิลด์ที่แก้ได้ในหน้ารายละเอียดเคส (`INCIDENT_EDITABLE_FIELDS`: policy_name, vendor_severity, event_timestamp, hostname, account_name, log_source,
     source_address, destination_address, vendor_notify_minutes) -> `update_incident_details()` จด `edited_fields` / `edited_at` / `original_values` (ค่าเดิมจาก PDF)
     ON CONFLICT ใช้ `_keep_if_edited()` คงค่าที่แก้ไว้ และแก้ vendor_severity/hostname จะคำนวณ internal_severity ใหม่ (`needs_review` ของเคสที่เคยแก้จะไม่ถูกตั้งกลับ)
-- สถานะเคส: `pending` (รอดำเนินการ) / `in_progress` / `closed` ทีม: `Security` / `Infra` / `Support` / `DevOps` / `Security / Infra` (รายชื่ออยู่ที่ `CASE_TEAMS` ใน db_manager.py เพิ่มทีมต้องเพิ่มใน index.html 2 จุด + historycase.js ด้วย smoke test เช็กให้)
+- สถานะเคส: `pending` (รอดำเนินการ) / `in_progress` / `closed` ทีม: `Security` / `Infra` / `Security / Infra` / `Security / Support` (16 ธ.ค. 2026 ตัด Support / DevOps ออกจากตัวเลือก; รายชื่ออยู่ที่ `CASE_TEAMS` ใน db_manager.py เพิ่มทีมต้องเพิ่มใน index.html 2 จุด + historycase.js ด้วย smoke test เช็กให้)
   กฎเวลา: pending ล้างเวลา, in_progress ตั้งเวลารับทราบ (ค่าที่ให้ > ค่าเดิม > เวลาปัจจุบัน), closed ตั้งเวลาปิดเพิ่ม และเวลาปิดห้ามก่อนเวลารับทราบ
   **เคสที่ปิดจากไฟล์ Export ของ vendor ไม่มีเวลารับทราบ/ปิด (NULL)** การคำนวณ SLA/MTTR ในอนาคตต้องข้ามเคสพวกนี้ (ห้ามสร้างเวลาปลอม)
 - **ต้นทุน AI (เพิ่ม 21 ต.ค. 2026):** คอลัมน์ `ai_cost_usd` (USD) / `ai_tokens` / `ai_model` ขอจาก OpenRouter ด้วย `usage: {include: true}` (ต้นทุนจริงต่อคำขอ)
