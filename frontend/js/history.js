@@ -693,7 +693,7 @@ function renderPaginatedTable() {
                         ${selectedCaseIds.has(String(item.incident_id)) ? 'checked' : ''}
                         onchange="toggleSelectCase(this.dataset.id, this.checked)"></td>
                     <td class="py-3 px-4 whitespace-nowrap">
-                        <button onclick="openCaseDetail(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})"
+                        <button data-id="${escapeHtml(String(item.incident_id || ''))}" onclick="openCaseDetail(this.dataset.id)"
                             title="${T('ดูรายละเอียด / แก้ไขข้อมูล Ticket', 'View / edit Ticket')}"
                             class="text-sky-400 hover:text-sky-300 hover:underline text-left">${escapeHtml(item.incident_id || 'N/A')}</button>
                     </td>

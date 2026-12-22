@@ -418,7 +418,7 @@ function renderCaseDetail(editing, msg) {
         <!-- แถบปุ่มติดขอบล่างของป๊อปอัป (เจ้าของเลือก 3 ธ.ค. 2026) เลื่อนอ่านตรงไหนก็กดได้ ไม่ต้องเลื่อนลงล่างสุด -->
         <div class="sticky bottom-0 z-10 -mx-6 -mb-6 mt-4 px-6 py-3 bg-[#0b0f19] border-t border-slate-800 flex flex-wrap items-center gap-3">
             <button onclick="renderCaseDetail(true)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-edit"></i> ${T('แก้ไขข้อมูล', 'Edit Details')}</button>
-            <button onclick="openOverrideModal(${escapeHtml(JSON.stringify(String(item.incident_id || '')))})" class="px-4 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono"><i class="ic ic-scale"></i> ${T('แก้ Verdict', 'Override Verdict')}</button>
+            <button data-id="${escapeHtml(String(item.incident_id || ''))}" onclick="openOverrideModal(this.dataset.id)" class="px-4 py-2 bg-amber-950/80 hover:bg-slate-700 border border-amber-800/60 text-amber-300 rounded-lg text-xs font-mono"><i class="ic ic-scale"></i> ${T('แก้ Verdict', 'Override Verdict')}</button>
             <button id="caseEvidenceBtn" onclick="pickRawEvidence()" title="${T('ใช้เมื่อค้น raw log ใน SIEM ไม่เจอแล้ว vendor ส่งมาเป็นไฟล์', 'Use when the raw log is not in the SIEM and the vendor sent it as a file')}" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-mono"><i class="ic ic-file"></i> ${T('แนบ Raw Log (Excel/CSV)', 'Attach Raw Log (Excel/CSV)')}</button>
             ${msgHtml}<span class="ml-auto">${editedInfo}</span>
         </div>`;

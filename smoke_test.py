@@ -2902,8 +2902,11 @@ def main():
               and "url_intel_details" in hist and "ipBadgeLevels(item)" in hist.split("function historyIpCell")[1][:600]
               and "getElementById('intelSelectFilter').value = 'ALL'" in hist)
         check("หน้ารายละเอียดเคสมีปุ่มแก้ Verdict (openOverrideModal(caseId) + หน้าต่าง Override อยู่เหนือหน้ารายละเอียด)",
-              "openOverrideModal(${escapeHtml" in hist and "overrideFromHistory" in ui
+              "onclick=\"openOverrideModal(this.dataset.id)\"" in hist and "overrideFromHistory" in ui
               and 'id="overrideModal"' in html and "z-[60]" in html.split('id="overrideModal"')[1][:200])
+        check("Incident ID ไม่ถูกฝังใน onclick (ปุ่มอ่านจาก data-id: openCaseDetail / openOverrideModal)",
+              "JSON.stringify(String(item.incident_id" not in hist
+              and "onclick=\"openCaseDetail(this.dataset.id)\"" in hist)
         check("ฟอร์มแก้ไข Ticket แสดง Internal Severity + ปุ่มเปลี่ยนผ่าน Override (ไม่ให้แก้ค่าตรงๆ)",
               "${sevBox}" in hist and "function caseOverrideFromEdit" in hist
               and "openOverrideModal(String(caseDetailId" in hist and "cdf_internal_severity" not in hist)
