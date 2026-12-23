@@ -8,7 +8,8 @@ from datetime import datetime  # วันที่และเวลา
 from typing import Dict, Any, Optional  # ชนิดข้อมูลสำหรับ type hint
 
 from backend.threat_intel import check_abuseipdb, check_virustotal, is_public_ip, extract_urls, check_virustotal_url, URL_MAX_CHECK, strip_vendor_portal_urls
-from backend.threat_intel import extract_hashes, check_virustotal_hash, HASH_MAX_CHECK
+from backend.threat_intel import extract_hashes, check_virustotal_hash, HASH_MAX_CHECK, url_host
+from backend import domain_blocklist   # รายชื่อ DNS blocklist (HaGeZi/OISD) เทียบในเครื่อง
 from backend.internal_policy import SEVERITY_POLICY, determine_internal_severity, is_core_asset, is_domain_controller
 from backend.mitre_ref import vendor_mitre, technique_exists, format_technique, mitigations_for, policy_mitre
 from backend.log_source_ref import log_source_type
@@ -351,7 +352,8 @@ async def generate_ai_analysis(payload: dict) -> dict:
         src_line = f"- Log Source: {_prompt_text(payload['log_source'], 100)}" + (f" (ชนิด: {src_type[1]})" if src_type else " (ไม่อยู่ในตารางชนิด Log Source)") + "\n"
     log_ports = extract_ports(payload.get("raw_log", ""))   # {พอร์ต: src/dst/None} ใช้ทั้งใน prompt และเติมวงเล็บในคำตอบ
     port_line = f"- พอร์ตที่พบใน log (ความหมายจากตารางพอร์ตของระบบ): {ports_prompt_line(log_ports)}\n" if log_ports else ""
-    url_line = (f"- URL/โดเมนที่พบใน log (ผลตรวจ VirusTotal: จำนวน engine ที่ระบุว่าอันตราย/ทั้งหมด): {_prompt_text(payload['url_summary'], 1200)}\n"
+    url_line = (f"- URL/โดเมนที่พบใน log (ผลตรวจ VirusTotal: จำนวน engine ที่ระบุว่าอันตราย/ทั้งหมด; วงเล็บเหลี่ยม = พบในรายชื่อ DNS blocklist "
+                f"[ภัยคุกคาม: ...] = รายชื่อภัยคุกคาม, [โฆษณา/ติดตาม: ...] = โดเมนโฆษณา/ติดตามผู้ใช้ ซึ่งไม่ได้แปลว่าเป็นมัลแวร์): {_prompt_text(payload['url_summary'], 1200)}\n"
                 if payload.get("url_summary") else "")
     hash_line = (f"- Hash ไฟล์ที่พบใน log (ผลตรวจ VirusTotal: ชื่อไฟล์ที่ VirusTotal รู้จัก และจำนวน engine ที่ระบุว่าอันตราย/ทั้งหมด): {_prompt_text(payload['hash_summary'], 1500)}\n"
                  if payload.get("hash_summary") else "")
@@ -607,13 +609,30 @@ async def check_urls_intel(urls) -> dict:
         lines.append(line)
     for u in list(urls)[URL_MAX_CHECK:]:
         details.append({"url": u, "status": "unchecked"})
-        lines.append(f"{u[:120]} (ไม่ได้ตรวจ เพราะเกิน {URL_MAX_CHECK} รายการต่อ Ticket)")
+        lines.append(f"{u[:120]} (ไม่ได้ตรวจ VirusTotal เพราะเกิน {URL_MAX_CHECK} รายการต่อ Ticket)")
+
+    # DNS blocklist (HaGeZi/OISD) เทียบในเครื่องทุกรายการ ไม่จำกัดจำนวน (23 ธ.ค. 2026)
+    # ภัยคุกคาม = ติดธงความเสี่ยง (ใน process_log_analysis), โฆษณา/ติดตาม = แสดงป้ายอย่างเดียว (เจ้าของเลือก)
+    bl = domain_blocklist.lookup([url_host(d["url"]) for d in details])
+    for i, d in enumerate(details):
+        hits = bl.get(url_host(d["url"]))
+        if not hits:
+            continue
+        d["blocklists"] = hits
+        threat = [h["name"] for h in hits if h["kind"] == "threat"]
+        ads = [h["name"] for h in hits if h["kind"] != "threat"]
+        if threat:
+            lines[i] += f" [ภัยคุกคาม: {', '.join(threat)}]"
+        if ads:
+            lines[i] += f" [โฆษณา/ติดตาม: {', '.join(ads)}]"
 
     statuses = [d["status"] for d in details if d["status"] != "unchecked"]
     done = [st in ("ok", "not_found") for st in statuses]
     status = "no_url" if not statuses else "ok" if all(done) else "partial" if any(done) else "unavailable"
     malicious = [d for d in details if d.get("is_malicious")]
-    return {"details": details, "display": "\n".join(lines) if lines else "N/A", "status": status, "malicious": malicious}
+    blocklist_threat = [d for d in details if any(h["kind"] == "threat" for h in d.get("blocklists", []))]
+    return {"details": details, "display": "\n".join(lines) if lines else "N/A", "status": status, "malicious": malicious,
+            "blocklist_threat": blocklist_threat}
 
 
 # ตรวจ hash ของไฟล์ที่พบใน log กับ VirusTotal (พร้อมกัน ไม่เกิน HASH_MAX_CHECK ค่า) คืนผลแยกทีละ hash + ข้อความแสดง 1 hash ต่อบรรทัด
@@ -753,6 +772,12 @@ async def process_log_analysis(log_text: str, manual_incident_id: Optional[str] 
                               f"(สูงสุด {worst['url'][:80]} VT {worst['vt_malicious']}/{worst['vt_total']}) ระบบไม่เปลี่ยน Verdict ตรวจซ้ำ")
     elif url_intel["status"] in ("partial", "unavailable"):
         review_reasons.append("Threat Intel ตรวจ URL/โดเมนไม่สำเร็จ (ไม่มีผล ไม่ได้แปลว่าปลอดภัย)")
+    if url_intel["blocklist_threat"]:
+        first = url_intel["blocklist_threat"][0]
+        names = sorted({h["name"] for d in url_intel["blocklist_threat"] for h in d["blocklists"] if h["kind"] == "threat"})
+        # ขึ้นต้น "Threat Intel พบ URL" เหมือนธงของ VirusTotal = ธงประเภท "ความเสี่ยง" ไม่เปลี่ยน Verdict (เจ้าของเลือก 23 ธ.ค. 2026)
+        review_reasons.append(f"Threat Intel พบ URL/โดเมนในรายชื่อภัยคุกคาม ({', '.join(names)}) {len(url_intel['blocklist_threat'])} รายการ "
+                              f"(เช่น {url_host(first['url'])[:80]}) ระบบไม่เปลี่ยน Verdict ตรวจซ้ำ")
 
     # 🎯 7.6 Hash ของไฟล์ใน log ตรวจกับ VirusTotal (SHA256/SHA1 ทุกค่า, MD5 เฉพาะที่มีป้ายกำกับ)
     hash_intel = await check_hashes_intel(extract_hashes(log_text))

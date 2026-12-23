@@ -7,6 +7,7 @@ import stat
 from datetime import date
 
 from backend import db_manager
+from backend import domain_blocklist
 from backend import log_parser
 from backend import ocr_service
 from backend import sso
@@ -83,8 +84,19 @@ def _check_db():
         return "error", f"เปิดฐานข้อมูลไม่ได้ ({type(e).__name__})"
 
 
-# ตรวจว่ามี key AbuseIPDB/VirusTotal ใน .env (ดูแค่ว่ามี ไม่ยิง API)
+# ตรวจ key + รายชื่อ DNS blocklist รวมเป็นไอคอนเดียว (ตัวที่แย่กว่าชนะ; blocklist ทำให้แย่สุดแค่ warn)
 def _check_intel():
+    status, message = _check_intel_keys()
+    bl = domain_blocklist.status()   # None = ปิดอัปเดตและไม่เคยมีรายชื่อ (ไม่ได้ใช้)
+    if bl:
+        if status == "ok" and bl[0] != "ok":
+            status = bl[0]
+        message = f"{message} / {bl[1]}"
+    return status, message
+
+
+# ตรวจว่ามี key AbuseIPDB/VirusTotal ใน .env (ดูแค่ว่ามี ไม่ยิง API)
+def _check_intel_keys():
     has_abuse, has_vt = bool(ti.ABUSEIPDB_KEYS), bool(ti.VIRUSTOTAL_KEYS)
     if has_abuse and has_vt:
         return "ok", "Threat Intel พร้อม (มี key AbuseIPDB และ VirusTotal)"

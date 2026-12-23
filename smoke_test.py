@@ -66,6 +66,8 @@ os.environ["SOC_LOCAL_LOGIN"] = "0"
 os.environ["SOC_TRUST_PROXY"] = "0"
 os.environ["SOC_TRUSTED_PROXIES"] = ""
 os.environ["SOC_AUDIT_SYSLOG"] = "0"   # ไม่ส่ง syslog จริงตอนเทส auth_tests() ใช้ตัวรับจำลอง
+os.environ["SOC_BLOCKLIST_UPDATE"] = "0"   # ไม่ดาวน์โหลดรายชื่อ DNS blocklist จริง (เทสใช้รายชื่อปลอม)
+os.environ["SOC_BLOCKLIST_DB"] = ""        # ไฟล์รายชื่ออยู่ในโฟลเดอร์ชั่วคราวข้าง DB เทส
 
 # 2) กันโหลด EasyOCR
 _fake_ocr = types.ModuleType("backend.ocr_service")
@@ -2646,6 +2648,87 @@ def main():
     check("URL: รายงาน Tab 1 มีบรรทัด URL ต่อจาก Action, หน้ารายละเอียด Ticket แสดง url_intel_details ผ่าน escapeHtml, ธงจัดเป็นความเสี่ยง",
           "Action: ${data.action || 'Detected'}\nURL: ${" in _ui_js and "item.url_intel_details" in _hc_js
           and "escapeHtml(d.url" in _hc_js and "'Threat Intel พบ URL'" in _hi_js)
+
+    # --- DNS blocklist (HaGeZi/OISD, 23 ธ.ค. 2026): เทียบในเครื่อง โฆษณา/ติดตาม = ป้ายอย่างเดียว, ภัยคุกคาม (TIF) = ธงความเสี่ยง ไม่เปลี่ยน Verdict ---
+    from backend import domain_blocklist as _bl
+    _bl_saved = (_bl.BLOCKLIST_DB, _bl._fetch_lines, _bl.AUTO_UPDATE)
+    _bl.BLOCKLIST_DB = os.path.join(_TMP, "blocklist_test.db")
+    _bl_src = {
+        "hagezi_tif": ["# comment", "evil-tif.com", "*.phish.net", "bad1.org", "bad2.org", ""],
+        "hagezi_multi": ["ads-net.com", "||tracker.io^"],
+        "oisd_big": ["*.ads-net.com", "0.0.0.0 popup.xyz", "not a domain line"],
+    }
+    _bl_fail = set()
+
+    def _fake_fetch(url):
+        name = next(n for n, f in _bl.FEEDS.items() if f["url"] == url)
+        if name in _bl_fail:
+            raise OSError("blocked in smoke test")
+        for line in _bl_src[name]:
+            yield line + "\n"
+
+    _bl._fetch_lines = _fake_fetch
+    try:
+        check("Blocklist: อ่านบรรทัดได้หลายรูปแบบ (domain / *.domain / ||domain^ / hosts) ข้ามคอมเมนต์ IP และชื่อที่ไม่มีจุด",
+              [_bl.parse_line(x) for x in ("*.a.com", "||b.io^", "0.0.0.0 c.net", "# x", "1.2.3.4", "localhost", "d.org # note")]
+              == ["a.com", "b.io", "c.net", None, None, None, "d.org"])
+        check("Blocklist: ยังไม่มีไฟล์รายชื่อ = lookup ว่าง ไม่ล้ม", _bl.lookup(["evil-tif.com"]) == {})
+        _bl_first = _bl.update_if_needed()
+        _hit = _bl.lookup(["sub.evil-tif.com", "x.phish.net", "ads-net.com", "a.b.tracker.io", "popup.xyz", "google.com", "com"])
+        check("Blocklist: ดาวน์โหลดครบ 3 รายการ เทียบโดเมนแม่ได้ ภัยคุกคามขึ้นก่อน และไม่เทียบถึงระดับ .com",
+              len(_bl_first) == 3 and all(r["ok"] for r in _bl_first)
+              and _hit.get("sub.evil-tif.com") == [{"name": "HaGeZi TIF", "kind": "threat"}]
+              and "x.phish.net" in _hit and [h["name"] for h in _hit.get("ads-net.com", [])] == ["HaGeZi Multi", "OISD Big"]
+              and "a.b.tracker.io" in _hit and "popup.xyz" in _hit and "google.com" not in _hit and "com" not in _hit,
+              f"{_bl_first} / {_hit}")
+        _again = _bl.update_if_needed()
+        _bl_src["hagezi_tif"] = ["evil-tif.com"]
+        _bl_fail.add("hagezi_multi")
+        _forced = {r["feed"]: r["ok"] for r in _bl.update_if_needed(force=True)}
+        _after = _bl.lookup(["phish.net", "ads-net.com"])
+        check("Blocklist: ยังใหม่ไม่ดาวน์โหลดซ้ำ, ไฟล์ใหม่เล็กผิดปกติ/ดาวน์โหลดไม่ได้ = ใช้รายชื่อเดิมต่อ",
+              _again == [] and _forced == {"hagezi_tif": False, "hagezi_multi": False, "oisd_big": True}
+              and "phish.net" in _after and [h["name"] for h in _after.get("ads-net.com", [])] == ["HaGeZi Multi", "OISD Big"],
+              f"{_again} / {_forced} / {_after}")
+
+        async def _clean_vt_url(u):
+            return {"url": u, "checked_as": "url", "vt_malicious": 0, "vt_suspicious": 0, "vt_total": 90,
+                    "is_malicious": False, "status": "ok"}
+
+        _lp.check_virustotal_url = _clean_vt_url
+        try:
+            r_ads = loop.run_until_complete(process_log_analysis(
+                "Policyname: ESET Filtered Website\nHostname: pc-bl-1\nSeverity: Low\nUsername: u\nDeviceaction: Blocked URL\n"
+                "URL: http://cdn.ads-net.com/x"))
+            r_tif = loop.run_until_complete(process_log_analysis(
+                "Policyname: ESET Filtered Website\nHostname: pc-bl-2\nSeverity: Low\nUsername: u\nDeviceaction: Blocked URL\n"
+                "URL: http://m.evil-tif.com/p"))
+        finally:
+            _lp.check_virustotal_url = _orig_vt_url
+        check("Blocklist: โดเมนโฆษณา/ติดตาม (VirusTotal สะอาด) แสดงป้ายในบรรทัด URL + เก็บใน url_intel_details แต่ไม่ติดธง",
+              r_ads["url_display"] == "http://cdn.ads-net.com/x (VT: 0/90) [โฆษณา/ติดตาม: HaGeZi Multi, OISD Big]"
+              and r_ads["url_intel_details"][0].get("blocklists") == [{"name": "HaGeZi Multi", "kind": "ads"}, {"name": "OISD Big", "kind": "ads"}]
+              and "Threat Intel พบ URL" not in (r_ads["review_reasons"] or ""),
+              f"{r_ads['url_display']} / {r_ads['review_reasons']}")
+        check("Blocklist: โดเมนในรายชื่อภัยคุกคาม (TIF) ติดธงความเสี่ยง (ขึ้นต้น Threat Intel พบ URL) แต่ไม่เปลี่ยน Verdict",
+              "[ภัยคุกคาม: HaGeZi TIF]" in r_tif["url_display"] and r_tif["verdict"] == "False Positive" and r_tif["needs_review"] == 1
+              and "Threat Intel พบ URL/โดเมนในรายชื่อภัยคุกคาม (HaGeZi TIF)" in (r_tif["review_reasons"] or ""),
+              f"{r_tif['url_display']} / {r_tif['verdict']} / {r_tif['review_reasons']}")
+        _bl_ok = _bl.status()
+        _bl.BLOCKLIST_DB = os.path.join(_TMP, "no-such-blocklist.db")
+        _bl.AUTO_UPDATE = False
+        _bl_off = _bl.status()
+        _bl.AUTO_UPDATE = True
+        _bl_missing = _bl.status()
+        check("Blocklist: สถานะ ok เมื่อมีรายชื่อครบ, ไม่มีรายชื่อ = warn, ปิดอัปเดตและไม่เคยมี = ไม่กระทบไอคอน",
+              _bl_ok and _bl_ok[0] == "ok" and _bl_off is None and _bl_missing and _bl_missing[0] == "warn",
+              f"{_bl_ok} / {_bl_off} / {_bl_missing}")
+    finally:
+        _bl.BLOCKLIST_DB, _bl._fetch_lines, _bl.AUTO_UPDATE = _bl_saved
+    _main_src = open(os.path.join(BASE, "main.py"), encoding="utf-8").read()
+    check("Blocklist: main.py อัปเดตรายชื่อด้วยงานเบื้องหลัง (ปิดได้ด้วย SOC_BLOCKLIST_UPDATE=0) และหน้า Ticket แสดงป้ายผ่าน escapeHtml",
+          "_blocklist_update_loop" in _main_src and "domain_blocklist.AUTO_UPDATE" in _main_src
+          and "d.blocklists" in _hc_js and "escapeHtml(String((b && b.name)" in _hc_js)
 
     # --- Hash ไฟล์ใน log: SHA256/SHA1 ทุกค่า, MD5 เฉพาะที่มีป้ายกำกับ, ตรวจ VirusTotal /files/{hash}, ติดธงอย่างเดียว (เจ้าของเลือก 2 ธ.ค. 2026) ---
     _h1 = "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d"

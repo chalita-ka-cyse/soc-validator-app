@@ -365,10 +365,17 @@ function renderCaseDetail(editing, msg) {
     try { urlIntel = JSON.parse(item.url_intel_details || '[]'); } catch (e) { urlIntel = []; }
     if (!Array.isArray(urlIntel)) urlIntel = [];
     const urlHost = u => { try { return new URL(u.includes('://') ? u : 'http://' + u).hostname; } catch (e) { return ''; } };
+    // ป้าย DNS blocklist (d.blocklists, 23 ธ.ค. 2026): ภัยคุกคาม = แดง (ติดธงความเสี่ยงแล้ว), โฆษณา/ติดตาม = เหลือง (ป้ายอย่างเดียว)
+    const blocklistBadges = d => (Array.isArray(d.blocklists) ? d.blocklists : []).map(b => {
+        const threat = b && b.kind === 'threat';
+        const cls = threat ? 'text-red-300 border-red-800/60' : 'text-amber-300 border-amber-800/60';
+        const kind = threat ? T('ภัยคุกคาม', 'Threat') : T('โฆษณา/ติดตาม', 'Ads/Tracking');
+        return ` <span class="text-[10px] ${cls} border rounded px-1 whitespace-nowrap">${kind}: ${escapeHtml(String((b && b.name) || ''))}</span>`;
+    }).join('');
     const urlRows = urlIntel.map(d => {
         const u = String(d.url || '');
         const main = `<span class="font-mono break-all">${escapeHtml(d.url || '')}</span>`;
-        const host = urlHost(u) ? `<span class="break-all">${escapeHtml(urlHost(u))}</span>` : '—';
+        const host = (urlHost(u) ? `<span class="break-all">${escapeHtml(urlHost(u))}</span>` : '—') + blocklistBadges(d);
         const asDomain = d.checked_as === 'domain' && u.includes('://') ? note(T('(ผลระดับโดเมน)', '(domain-level result)')) : '';
         return d.status === 'ok'
             ? intelRow('URL', main, 'Domain', host + asDomain, [vtRing(Number(d.vt_malicious || 0), Number(d.vt_total || 0))])

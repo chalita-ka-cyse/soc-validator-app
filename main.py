@@ -31,6 +31,7 @@ from backend import vendor_sla_import
 from backend import mitre_ref
 from backend import vendor_sla
 from backend import bulk_import
+from backend import domain_blocklist   # รายชื่อ DNS blocklist อัปเดตวันละครั้งด้วยงานเบื้องหลัง
 from starlette.concurrency import run_in_threadpool  # อ่านไฟล์ Excel ใน thread แยก ไม่ให้คำขออื่นค้าง
 from starlette.exceptions import HTTPException as StarletteHTTPException  # ดัก error ทุกตัวเพื่อแปลข้อความตามภาษา
 from fastapi.exception_handlers import http_exception_handler  # ตัวตอบ error มาตรฐานของ FastAPI
@@ -62,6 +63,17 @@ async def _daily_backup_loop():
         await run_in_threadpool(db_manager.backup_database)   # ทำใน thread แยก ไม่ให้คำขออื่นค้างระหว่างสำรอง
 
 
+# อัปเดตรายชื่อ DNS blocklist (HaGeZi/OISD) วันละครั้ง (23 ธ.ค. 2026): ตอนเปิดแอปอัปเดตทันทีถ้ายังไม่มี/เก่าเกิน 24 ชม.
+# แล้วตรวจทุก BACKUP_CHECK_SECONDS ดาวน์โหลดใน thread แยก ล้มก็ใช้รายชื่อเดิมต่อ ปิดได้ด้วย SOC_BLOCKLIST_UPDATE=0
+async def _blocklist_update_loop():
+    while True:
+        try:
+            await run_in_threadpool(domain_blocklist.update_if_needed)
+        except Exception as e:   # ไม่ให้งานเบื้องหลังหยุดถาวร
+            print(f"⚠️ [Blocklist] อัปเดตไม่สำเร็จ ({type(e).__name__}: {e})")
+        await asyncio.sleep(BACKUP_CHECK_SECONDS)
+
+
 class _RedactQueryFilter(logging.Filter):
     """log การเข้าเว็บของ uvicorn (app.log) จดที่อยู่พร้อม query string ทั้งหมด ตัดค่าที่เป็นความลับออกก่อนจด
     เช่น /api/v1/auth/sso/callback?code=...&state=... ที่ Microsoft ส่งกลับมา (ใช้ได้ครั้งเดียว + PKCE แต่ไม่ควรค้างใน log)
@@ -87,11 +99,14 @@ async def _lifespan(_app):
     _install_log_redaction()
     for warning in system_status.startup_warnings():   # สิทธิ์ .env / secret ใกล้หมดอายุ (ลง app.log)
         print(warning)
-    task = asyncio.create_task(_daily_backup_loop())
+    tasks = [asyncio.create_task(_daily_backup_loop())]
+    if domain_blocklist.AUTO_UPDATE:
+        tasks.append(asyncio.create_task(_blocklist_update_loop()))
     try:
         yield
     finally:
-        task.cancel()
+        for task in tasks:
+            task.cancel()
 
 
 # ปิดหน้า /docs /redoc /openapi.json (คนที่ไม่ล็อกอินจะเห็นรายการ API ทั้งหมด)
