@@ -6,6 +6,8 @@ let trendChartInstance = null;
 let severityChartInstance = null;
 let topPoliciesChartInstance = null;
 let dashReportData = null;   // ตัวเลขของช่วงที่แสดงอยู่ ใช้ทำรายงาน PDF (reportpdf.js) null = ไม่มีข้อมูล
+let attackMapChartInstance = null;   // แผนที่ประเทศต้นทาง (chartjs-chart-geo)
+let dashWorldGeo = null;             // รูปร่างประเทศจาก js/world-countries.json (โหลดครั้งเดียว)
 
 // โหลด Ticket ทั้งหมดมาคำนวณตัวเลขและวาดกราฟของ Tab Dashboard
 async function loadInternalDashboardData() {
@@ -39,6 +41,7 @@ async function loadInternalDashboardData() {
             if (severityChartInstance) severityChartInstance.destroy();
             if (topPoliciesChartInstance) topPoliciesChartInstance.destroy();
             renderTopTargetedAssets([]); // 🎯 ล้างข้อมูล User/Host
+            renderExternalSources([]);   // ล้าง IP ภายนอก / ประเทศ / แผนที่
             return;
         }
 
@@ -99,6 +102,7 @@ async function loadInternalDashboardData() {
         renderBiWeeklyTrendChart(items);
         renderSeverityDoughnutChart(criticalCnt, highCnt, mediumCnt, lowCnt);
         renderTopTargetedAssets(items); // 👈 สั่งเรียกตรงนี้!
+        renderExternalSources(items);   // Top 10 IP ภายนอก + ประเทศต้นทาง + แผนที่
 
     } catch (e) {
         console.error("Failed to load Internal Dashboard Data:", e);
@@ -561,4 +565,193 @@ function renderTopTargetedAssets(items) {
             ).join('');
         }
     }
+}
+
+// =========================================================
+// 🌐 6. Top 10 IP ภายนอก + ประเทศต้นทาง + แผนที่ (24 ธ.ค. 2026)
+// นับเฉพาะ IP สาธารณะในช่อง Source IP (เจ้าของเลือก: ระบบแยกจาก log เองไม่ได้ว่า IP เป็นผู้โจมตีหรือปลายทาง จึงใช้ช่อง Source ที่ vendor ให้มา)
+// นับเป็นจำนวน Ticket (IP เดิมซ้ำใน Ticket เดียว = 1) ประเทศมาจากผล Threat Intel ที่เก็บไว้ (ip_intel_details) ไม่ยิง API ใหม่
+// Ticket ก่อน 4 พ.ย. 2026 ไม่มีผลแยก IP: ใช้ src_country เฉพาะเมื่อทั้ง Ticket มี IP สาธารณะตัวเดียว (กฎเดียวกับหน้า Ticket ใน historycase.js)
+// แผนที่ใช้ปลั๊กอิน chartjs-chart-geo (CDN) + รูปร่างประเทศ js/world-countries.json (Natural Earth 1:50m ผ่าน world-atlas)
+//   ในไฟล์นั้นแต่ละประเทศมี soc = ชื่อแบบเดียวกับ threat_intel.get_country_name และ a2 = รหัส 2 ตัว ใช้จับคู่ชื่อประเทศ
+// =========================================================
+
+// IP สาธารณะ: IPv4 นอกช่วงภายใน/สงวน (10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, 100.64/10, 0/8, 224 ขึ้นไป) และ IPv6 นอก ::1 / fc00::/7 / fe80::/10
+function dashIsPublicIp(ip) {
+    const s = String(ip || '').trim();
+    const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (m) {
+        const p = m.slice(1).map(Number);
+        if (p.some(n => n > 255)) return false;
+        const [a, b] = p;
+        if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+        if ((a === 169 && b === 254) || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127)) return false;
+        return true;
+    }
+    if (s.includes(':') && /^[0-9a-f:]+$/i.test(s)) return !/^(::1?$|f[cd]|fe[89ab])/i.test(s);
+    return false;
+}
+
+function dashSplitIps(v) {
+    return String(v || '').split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+}
+
+// ชื่อประเทศที่ใช้ได้ ('' = ไม่ทราบ)
+function dashValidCountry(c) {
+    const s = String(c || '').trim();
+    return s && !['N/A', 'UNKNOWN', 'UNKNOWN COUNTRY', 'NONE', '—', '-'].includes(s.toUpperCase()) ? s : '';
+}
+
+// คืน { ips: [[ip, Ticket, ประเทศ]], countries: [[ประเทศ, Ticket]] (สูงสุด 10), tickets: Ticket ที่มี Source IP สาธารณะ, noCountry: Ticket ที่ไม่รู้ประเทศเลย }
+function dashExternalSourceStats(items) {
+    const ipCounts = {}, ipCountry = {}, countryCounts = {};
+    let tickets = 0, noCountry = 0;
+    (items || []).forEach(x => {
+        const ips = [...new Set(dashSplitIps(x.source_address).filter(dashIsPublicIp))];
+        if (!ips.length) return;
+        tickets++;
+        let details = [];
+        try { details = JSON.parse(x.ip_intel_details || '[]'); } catch (e) { details = []; }
+        if (!Array.isArray(details)) details = [];
+        const byIp = {};
+        details.forEach(d => { if (d && d.ip) byIp[String(d.ip).trim()] = d; });
+        const allPublic = new Set([...ips, ...dashSplitIps(x.destination_address).filter(dashIsPublicIp)]);
+        const legacy = !details.length && allPublic.size === 1 && ['ok', 'partial'].includes(x.intel_status) ? dashValidCountry(x.src_country) : '';
+        const countries = new Set();
+        ips.forEach(ip => {
+            ipCounts[ip] = (ipCounts[ip] || 0) + 1;
+            const c = dashValidCountry(byIp[ip] ? byIp[ip].country : legacy);
+            if (c) { ipCountry[ip] = c; countries.add(c); }
+        });
+        if (!countries.size) noCountry++;
+        countries.forEach(c => { countryCounts[c] = (countryCounts[c] || 0) + 1; });
+    });
+    const top10 = obj => Object.entries(obj).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
+    return { ips: top10(ipCounts).map(([ip, n]) => [ip, n, ipCountry[ip] || '']), countries: top10(countryCounts), tickets, noCountry };
+}
+
+// การ์ดอันดับแบบเดียวกับ Top Users/Hosts (sub = ข้อความเล็กต่อท้ายชื่อ เช่น ประเทศของ IP)
+function dashRankCard(name, sub, count, maxCount, colorClass, bgClass) {
+    const pct = maxCount > 0 ? ((count / maxCount) * 100).toFixed(0) : 0;
+    return `
+        <div class="p-2 rounded bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 transition-colors">
+            <div class="flex justify-between items-center mb-1 gap-2">
+                <span class="truncate" title="${escapeHtml(name)}"><span class="${colorClass}">${escapeHtml(name)}</span>${sub ? ` <span class="text-slate-400">· ${escapeHtml(sub)}</span>` : ''}</span>
+                <span class="text-slate-300 font-bold text-xs flex-shrink-0">${fmtNum(count)} <span class="text-[10px] font-normal text-slate-400">Ticket</span></span>
+            </div>
+            <div class="w-full bg-slate-800/80 h-1 rounded-full overflow-hidden">
+                <div class="${bgClass} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+        </div>
+    `;
+}
+
+function renderExternalSources(items) {
+    const st = dashExternalSourceStats(items);
+    if (dashReportData) Object.assign(dashReportData, { extIps: st.ips, countries: st.countries, extTickets: st.tickets, extNoCountry: st.noCountry });
+
+    const ipList = document.getElementById('topExtIpsList');
+    if (ipList) {
+        ipList.innerHTML = st.ips.length
+            ? st.ips.map(([ip, n, c]) => dashRankCard(ip, c || T('ไม่ทราบประเทศ', 'Unknown country'), n, st.ips[0][1], 'text-red-300', 'bg-red-500')).join('')
+            : `<div class="text-slate-500 py-4 text-center">${T('ไม่มีข้อมูล IP ภายนอก', 'No external IP data')}</div>`;
+    }
+    const countryList = document.getElementById('topCountriesList');
+    if (countryList) {
+        countryList.innerHTML = st.countries.length
+            ? st.countries.map(([c, n]) => dashRankCard(c, '', n, st.countries[0][1], 'text-orange-300', 'bg-orange-500')).join('')
+            : `<div class="text-slate-500 py-4 text-center">${T('ไม่มีข้อมูลประเทศ', 'No country data')}</div>`;
+    }
+    dashSetExtNote(st, []);
+    renderAttackMap(st);
+}
+
+// หมายเหตุใต้แผนที่: ขอบเขตการนับ + Ticket ที่ไม่รู้ประเทศ + ประเทศใน Top 10 ที่ไม่มีบนแผนที่ (offMap)
+function dashSetExtNote(st, offMap) {
+    const el = document.getElementById('extSourceNote');
+    if (!el) return;
+    const parts = [T(`นับเฉพาะ IP สาธารณะในช่อง Source IP (${fmtNum(st.tickets)} Ticket) ระบบยังยืนยันไม่ได้ว่าทุก IP เป็นผู้โจมตีจริง`,
+                     `Counts public IPs in the Source IP field only (${fmtNum(st.tickets)} Tickets); the system cannot confirm every IP is a real attacker`)];
+    if (st.noCountry) parts.push(T(`ไม่ทราบประเทศ ${fmtNum(st.noCountry)} Ticket (ไม่ได้ตรวจ Threat Intel หรือ Ticket เก่า) ไม่นับในประเทศ`,
+                                   `Unknown country: ${fmtNum(st.noCountry)} Tickets (no Threat Intel result or older Tickets), not counted by country`));
+    if (offMap.length) parts.push(T(`ไม่แสดงบนแผนที่: ${offMap.join(', ')}`, `Not shown on the map: ${offMap.join(', ')}`));
+    el.textContent = parts.join(' · ');
+}
+
+// โหลดรูปร่างประเทศครั้งแรกที่ต้องใช้ (ไฟล์ราว 750 KB) แล้วเก็บไว้ ไม่มีปลั๊กอิน = null
+async function dashLoadWorldGeo() {
+    if (dashWorldGeo) return dashWorldGeo;
+    if (typeof ChartGeo === 'undefined') return null;
+    const res = await fetch('js/world-countries.json');
+    if (!res.ok) throw new Error(`world-countries.json HTTP ${res.status}`);
+    const topo = await res.json();
+    dashWorldGeo = ChartGeo.topojson.feature(topo, topo.objects.countries).features;
+    return dashWorldGeo;
+}
+
+let dashMapSeq = 0;   // กันผลของการวาดรอบเก่า (โหลดไฟล์ช้ากว่า) มาทับรอบใหม่
+async function renderAttackMap(st) {
+    const seq = ++dashMapSeq;
+    const canvas = document.getElementById('chartAttackMap');
+    if (!canvas) return;
+    let features = null;
+    try { features = await dashLoadWorldGeo(); } catch (e) { console.error('Load world map failed:', e); }
+    if (seq !== dashMapSeq) return;
+    if (attackMapChartInstance) { attackMapChartInstance.destroy(); attackMapChartInstance = null; }
+    if (!features) {
+        const el = document.getElementById('extSourceNote');
+        if (el) el.textContent += T(' · โหลดแผนที่ไม่สำเร็จ (ต้องมีอินเทอร์เน็ต) ดูรายการประเทศด้านบนแทน', ' · Could not load the map (internet required); see the country list above');
+        return;
+    }
+
+    // จับคู่ด้วยชื่อแบบ backend (soc) หรือรหัส 2 ตัว (a2) เผื่อผลที่ได้มาเป็นรหัส
+    const counts = Object.fromEntries(st.countries);
+    const valueOf = f => counts[f.properties.soc] || counts[f.properties.a2] || 0;
+    const onMap = new Set();
+    features.forEach(f => { [f.properties.soc, f.properties.a2].forEach(k => { if (k && counts[k]) onMap.add(k); }); });
+    dashSetExtNote(st, st.countries.map(([c]) => c).filter(c => !onMap.has(c)));
+
+    const th = chartTheme();
+    const max = st.countries.length ? st.countries[0][1] : 0;
+    const heat = v => { const r = v / max; return th.mapHeat[r > 0.75 ? 3 : r > 0.5 ? 2 : r > 0.25 ? 1 : 0]; };
+    attackMapChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'choropleth',
+        data: {
+            labels: features.map(f => f.properties.soc || f.properties.name),
+            datasets: [{
+                label: 'Ticket',
+                outline: features,
+                data: features.map(f => ({ feature: f, value: valueOf(f) })),
+                backgroundColor: (ctx) => { const v = ctx.raw && ctx.raw.value; return v ? heat(v) : th.mapEmpty; },
+                borderColor: th.mapBorder,
+                borderWidth: 0.5,
+                hoverBorderColor: th.label,
+                hoverBorderWidth: 1.5
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            devicePixelRatio: chartDpr(),
+            animation: false,
+            showOutline: false,
+            showGraticule: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    filter: item => !!(item.raw && item.raw.value > 0),   // ชี้ประเทศที่ไม่อยู่ใน Top 10 = ไม่ขึ้นกล่อง
+                    titleFont: { family: 'JetBrains Mono', size: chartFontSize() },
+                    bodyFont: { family: 'JetBrains Mono', size: chartFontSize() },
+                    callbacks: {
+                        title: items => items.length ? items[0].chart.data.labels[items[0].dataIndex] : '',
+                        label: item => ` ${fmtNum(item.raw.value)} Ticket`
+                    }
+                }
+            },
+            scales: {
+                projection: { axis: 'x', projection: 'equalEarth' },
+                color: { axis: 'x', display: false }
+            }
+        }
+    });
 }

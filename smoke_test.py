@@ -3477,6 +3477,54 @@ def main():
               "ipCsvCell" in ipj and "'" in ipj and "Key" not in ipj.replace("keyword", ""))
         check("Dashboard: กรอบกราฟ 2 แถวสูงเท่ากัน (lg:h-[540px] ครบ 4 กรอบ)", html.count("lg:h-[540px]") == 4,
               f"พบ {html.count('lg:h-[540px]')} กรอบ")
+        # Top 10 IP ภายนอก + ประเทศต้นทาง + แผนที่ (24 ธ.ค. 2026): กล่องอยู่ต่อจาก Top Hosts, ปลั๊กอินแผนที่ล็อกเวอร์ชัน,
+        # ไฟล์รูปร่างประเทศมีชื่อแบบ threat_intel.get_country_name (soc) + รหัส 2 ตัว (a2), PDF Internal มีตาราง + กราฟแท่ง
+        _charts_js = open(os.path.join(fe, "js", "charts.js"), encoding="utf-8").read()
+        _rp_js = open(os.path.join(fe, "js", "reportpdf.js"), encoding="utf-8").read()
+        _geo_ok, _geo_info = False, ""
+        try:
+            _geo = json.load(open(os.path.join(fe, "js", "world-countries.json"), encoding="utf-8"))
+            _geo_g = _geo["objects"]["countries"]["geometries"]
+            _geo_soc = {g["properties"].get("soc") for g in _geo_g}
+            from backend import threat_intel as _ti_geo
+            _geo_need = {_ti_geo.get_country_name(c) for c in ("US", "GB", "TH", "SG", "HK", "CN", "RU", "KR", "VN", "NL", "DE", "BR")}
+            _geo_ok = len(_geo_g) >= 200 and _geo_need <= _geo_soc and all(g["properties"].get("name") for g in _geo_g)
+            _geo_info = f"ไม่มีบนแผนที่: {sorted(_geo_need - _geo_soc)}"
+        except Exception as _e:
+            _geo_info = str(_e)
+        check("Dashboard: Top 10 External Source IPs / Countries / แผนที่ อยู่ต่อจาก Top Hosts, ปลั๊กอิน chartjs-chart-geo ล็อกเวอร์ชัน, "
+              "world-countries.json ชื่อประเทศตรงกับ get_country_name, PDF Internal มีตาราง + กราฟแท่งประเทศ",
+              _geo_ok and all(f'id="{i}"' in html for i in ("topExtIpsList", "topCountriesList", "chartAttackMap", "extSourceNote"))
+              and html.find('id="topHostsList"') < html.find('id="topExtIpsList"') < html.find('id="chartAttackMap"')
+              and "chartjs-chart-geo@4.3.6/" in html and "renderExternalSources(items)" in _charts_js
+              and "renderExternalSources([])" in _charts_js and "type: 'choropleth'" in _charts_js
+              and "js/world-countries.json" in _charts_js and "rpCountryBarImage(countries)" in _rp_js and "d.extIps" in _rp_js,
+              _geo_info)
+        import shutil as _sh_geo
+        _node_geo = _sh_geo.which("node")
+        if _node_geo:
+            import subprocess as _sp_geo
+            _fn_src = "\n".join(re.search(r"function %s\(.*?\n\}" % n, _charts_js, re.S).group(0)
+                                for n in ("dashIsPublicIp", "dashSplitIps", "dashValidCountry", "dashExternalSourceStats"))
+            _geo_items = [
+                {"source_address": "8.8.8.8, 10.0.0.5", "ip_intel_details": json.dumps([{"ip": "8.8.8.8", "type": "public", "country": "USA"}])},
+                {"source_address": "8.8.8.8", "ip_intel_details": json.dumps([{"ip": "8.8.8.8", "country": "USA"}])},
+                {"source_address": "1.1.1.1", "destination_address": "192.168.1.1", "intel_status": "ok", "src_country": "Australia"},
+                {"source_address": "2.2.2.2", "destination_address": "3.3.3.3", "intel_status": "ok", "src_country": "France"},
+                {"source_address": "172.16.0.1", "destination_address": "5.5.5.5"},
+                {"source_address": "100.64.1.1, 999.1.1.1, N/A"},
+            ]
+            _js = _fn_src + "\nconsole.log(JSON.stringify(dashExternalSourceStats(" + json.dumps(_geo_items) + ")));"
+            _r = _sp_geo.run([_node_geo, "-e", _js], capture_output=True, text=True, encoding="utf-8")
+            try:
+                _geo_res = json.loads(_r.stdout)
+            except Exception:
+                _geo_res = {"error": (_r.stderr or "")[:200]}
+            check("Dashboard: นับ IP ภายนอกเฉพาะ Source IP สาธารณะ เป็นจำนวน Ticket (IP ภายใน/CGNAT/Destination ไม่นับ, Ticket เก่าใช้ src_country เฉพาะเมื่อมี IP สาธารณะตัวเดียว)",
+                  _geo_res.get("tickets") == 4 and _geo_res.get("noCountry") == 1
+                  and _geo_res.get("ips", [[None]])[0] == ["8.8.8.8", 2, "USA"]
+                  and sorted(i[0] for i in _geo_res.get("ips", [])) == ["1.1.1.1", "2.2.2.2", "8.8.8.8"]
+                  and _geo_res.get("countries") == [["USA", 2], ["Australia", 1]], str(_geo_res)[:300])
         app_js = open(os.path.join(fe, "js", "app.js"), encoding="utf-8").read()
         loading_pos = app_js.find("loadingState')?.classList.remove('hidden')")
         check("Tab 1: เริ่มวิเคราะห์เคสใหม่แล้วล้าง Verdict เดิม (updateVerdictBadges(null) ใน processValidation)",

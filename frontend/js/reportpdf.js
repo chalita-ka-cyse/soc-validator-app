@@ -183,6 +183,41 @@ function rpDrawBarValues(chart, ctx, horizontal) {
     }
 }
 
+// กราฟแท่งแนวนอน Top 10 ประเทศต้นทาง (หน้าเว็บเป็นแผนที่ รายงานใช้กราฟแท่งแทน เจ้าของเลือก 24 ธ.ค. 2026)
+// สร้างชั่วคราวนอกจอตอนอยู่ในธีมสว่าง แปลงเป็นรูปพร้อมตัวเลขท้ายแท่ง แล้วลบทิ้ง
+function rpCountryBarImage(countries) {
+    if (!countries || !countries.length) return '';
+    const holder = document.createElement('div');
+    holder.style.cssText = `position:fixed;left:-10000px;top:0;width:900px;height:${90 + countries.length * 34}px`;
+    const canvas = document.createElement('canvas');
+    holder.appendChild(canvas);
+    document.body.appendChild(holder);
+    let chart = null;
+    try {
+        const th = chartTheme();
+        const font = { family: 'JetBrains Mono', size: chartFontSize() };
+        chart = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: countries.map(c => c[0]),
+                datasets: [{ data: countries.map(c => c[1]), backgroundColor: th.mapHeat[2], borderRadius: 4, maxBarThickness: 26 }]
+            },
+            options: {
+                indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false, devicePixelRatio: chartDpr(),
+                plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                scales: {
+                    x: { grid: { color: th.grid }, ticks: { color: th.tick, precision: 0, font } },
+                    y: { grid: { display: false }, ticks: { color: th.label, font } }
+                }
+            }
+        });
+        return rpChartImage(chart, 'h');
+    } finally {
+        if (chart) chart.destroy();
+        holder.remove();
+    }
+}
+
 // ข้อความสีตาม tone (ใช้เป็นช่องตาราง { html } หรือแทรกใน HTML ก็ได้)
 function rpTone(tone, text, bold) {
     return { html: `<span class="rp-t-${tone}"${bold ? ' style="font-weight:700"' : ''}>${escapeHtml(text)}</span>` };
@@ -486,6 +521,16 @@ function rpBuildInternal(snap) {
     const assets = `<div class="rp-grid2">
         <div class="rp-avoid"><div class="rp-sub">${T('บัญชีผู้ใช้ (Top Users)', 'Top Users')}</div>${rpTable(assetCols, assetRows(d.users, 'sky'), T('ไม่มีข้อมูล User', 'No user data'))}</div>
         <div class="rp-avoid"><div class="rp-sub">${T('เครื่อง (Top Hosts)', 'Top Hosts')}</div>${rpTable(assetCols, assetRows(d.hosts, 'yellow'), T('ไม่มีข้อมูล Host', 'No host data'))}</div></div>`;
+    // IP ภายนอก + ประเทศต้นทาง (นับจาก Source IP สาธารณะ ดู renderExternalSources ใน charts.js) หน้าเว็บเป็นแผนที่ รายงานใช้กราฟแท่ง (เจ้าของเลือก)
+    const extIps = d.extIps || [], countries = d.countries || [];
+    const ipCols = [{ th: T('ลำดับ', 'Rank'), w: '14%', num: true }, { th: 'IP', w: '38%' }, { th: T('ประเทศ', 'Country'), w: '28%' }, { th: 'Ticket', w: '20%', num: true }];
+    const ipRows = extIps.map(([ip, n, c], i) => [String(i + 1), rpTone('red', ip), c || T('ไม่ทราบ', 'Unknown'), fmtNum(n)]);
+    const sources = `<div class="rp-grid2">
+        <div class="rp-avoid"><div class="rp-sub">${T('IP ภายนอก (Top External Source IPs)', 'Top External Source IPs')}</div>${rpTable(ipCols, ipRows, T('ไม่มีข้อมูล IP ภายนอก', 'No external IP data'))}</div>
+        <div class="rp-avoid"><div class="rp-sub">${T('ประเทศต้นทาง (Top Source Countries)', 'Top Source Countries')}</div>${rpTable(assetCols, assetRows(countries, 'orange'), T('ไม่มีข้อมูลประเทศ', 'No country data'))}</div></div>`
+        + (countries.length ? rpFigure(rpCountryBarImage(countries), T('ภาพที่ 4 ประเทศต้นทางของ Source IP ภายนอก (สูงสุด 10 อันดับ) นับเป็นจำนวน Ticket', 'Figure 4 Source countries of external Source IPs (top 10), by Ticket count')) : '')
+        + `<div class="rp-muted">${T(`นับเฉพาะ IP สาธารณะในช่อง Source IP (${fmtNum(d.extTickets || 0)} Ticket)`, `Counts public IPs in the Source IP field only (${fmtNum(d.extTickets || 0)} Tickets)`)}`
+        + (d.extNoCountry ? T(` · ไม่ทราบประเทศ ${fmtNum(d.extNoCountry)} Ticket ไม่นับในประเทศ`, ` · Unknown country: ${fmtNum(d.extNoCountry)} Tickets, not counted by country`) : '') + `</div>`;
 
     // 6. ข้อเสนอแนะ (การ์ดเดียวกับใน Dashboard)
     const { custom: customCards, cards } = snap.cards;
@@ -511,7 +556,9 @@ function rpBuildInternal(snap) {
         T('ผล True Positive / False Positive ตัดสินจากกฎของระบบตามชื่อเหตุการณ์ และใช้ผลที่ Analyst แก้ไข (Override) แทนเมื่อมี',
           'True Positive / False Positive is decided by system rules on the event name; an Analyst override replaces it when present'),
         T(`Ticket ที่ติดธงรอตรวจสอบ (${d.needReview} Ticket) อาจทำให้ตัวเลขเปลี่ยนแปลงหลัง Analyst ยืนยัน`,
-          `Tickets flagged for review (${d.needReview}) may change these figures after Analyst confirmation`)
+          `Tickets flagged for review (${d.needReview}) may change these figures after Analyst confirmation`),
+        T('IP ภายนอกและประเทศต้นทางนับจาก IP สาธารณะในช่อง Source IP ที่ vendor ให้มา ระบบยังยืนยันไม่ได้ว่าทุก IP เป็นผู้โจมตีจริง ประเทศมาจากผล Threat Intel ตอนวิเคราะห์ Ticket',
+          'External IPs and source countries come from public IPs in the vendor-provided Source IP field; the system cannot confirm every IP is a real attacker. Countries come from the Threat Intel result at analysis time')
     ]);
 
     const html = rpCover({
@@ -524,7 +571,7 @@ function rpBuildInternal(snap) {
         + rpSection(2, 'ตัวชี้วัดหลัก', 'Key Metrics', kpis + sevTable)
         + rpSection(3, 'แนวโน้มและสัดส่วน', 'Trend & Distribution', charts)
         + rpSection(4, 'เทคนิคการโจมตีที่พบ', 'MITRE ATT&CK', mitre)
-        + rpSection(5, 'เป้าหมายที่พบบ่อย', 'Top Targeted Assets', assets)
+        + rpSection(5, 'เป้าหมายและแหล่งที่มาที่พบบ่อย', 'Top Targets & Sources', assets + sources)
         + rpSection(6, 'ข้อเสนอแนะ', 'Recommendations', cardsHtml + cardsNote)
         + rpSection(7, 'หมายเหตุและขอบเขตข้อมูล', 'Notes & Scope', notesHtml);
     return {

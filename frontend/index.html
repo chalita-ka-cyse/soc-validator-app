@@ -30,6 +30,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"
         integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0"
         crossorigin="anonymous"></script>
+    <!-- ปลั๊กอินแผนที่ของ Chart.js (แผนที่ประเทศต้นทางใน Tab Dashboard) อัปเกรดต้องเปลี่ยน URL กับ integrity คู่กัน -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-geo@4.3.6/build/index.umd.min.js"
+        integrity="sha384-EW6qTcZh7bPyECHRcIzVvefbUO37nGjPkmDFEdcdAe7ex44EjBA0GWnoleczHbC/"
+        crossorigin="anonymous"></script>
 
     <!-- JS MODULES -->
     <script src="js/config.js"></script>
@@ -644,6 +648,49 @@
                     <div id="topHostsList" class="space-y-2 font-mono text-xs pt-1">
                         <div class="text-slate-500 py-4 text-center" data-en="No host data">ไม่มีข้อมูล Host</div>
                     </div>
+                </div>
+
+            </div>
+
+            <!-- 🌐 6. IP ภายนอก + ประเทศต้นทาง: นับเฉพาะ IP สาธารณะในช่อง Source IP เป็นจำนวน Ticket (charts.js renderExternalSources) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                <!-- 🛑 Top External Source IPs -->
+                <div class="lg:col-span-6 cyber-panel p-5 rounded-xl space-y-3">
+                    <h3
+                        class="text-sm font-bold text-red-400 uppercase tracking-wider flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><i class="ic ic-warn"></i> Top External Source IPs</span>
+                        <span class="text-[10px] text-slate-500 font-normal">By Source IP</span>
+                    </h3>
+                    <div id="topExtIpsList" class="space-y-2 font-mono text-xs pt-1">
+                        <div class="text-slate-500 py-4 text-center" data-en="No external IP data">ไม่มีข้อมูล IP ภายนอก</div>
+                    </div>
+                </div>
+
+                <!-- 🌍 Top Source Countries -->
+                <div class="lg:col-span-6 cyber-panel p-5 rounded-xl space-y-3">
+                    <h3
+                        class="text-sm font-bold text-orange-400 uppercase tracking-wider flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><i class="ic ic-globe"></i> Top Source Countries</span>
+                        <span class="text-[10px] text-slate-500 font-normal">By Source IP Country</span>
+                    </h3>
+                    <div id="topCountriesList" class="space-y-2 font-mono text-xs pt-1">
+                        <div class="text-slate-500 py-4 text-center" data-en="No country data">ไม่มีข้อมูลประเทศ</div>
+                    </div>
+                </div>
+
+                <!-- 🗺️ แผนที่ Top 10 ประเทศต้นทาง (ชี้ที่ประเทศเพื่อดูจำนวน Ticket) -->
+                <div class="lg:col-span-12 cyber-panel p-5 rounded-xl space-y-3">
+                    <h3
+                        class="text-sm font-bold text-orange-400 uppercase tracking-wider flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><i class="ic ic-pin"></i> Attack Source Map (Top 10 Countries)</span>
+                        <span class="text-[10px] text-slate-500 font-normal" data-en="Hover a country to see the Ticket count">ชี้ที่ประเทศเพื่อดูจำนวน Ticket</span>
+                    </h3>
+                    <div class="w-full relative" style="height: 460px">
+                        <canvas id="chartAttackMap"></canvas>
+                    </div>
+                    <!-- ข้อจำกัดของข้อมูล (Ticket ที่ไม่รู้ประเทศ / ประเทศที่ไม่มีบนแผนที่) เขียนโดย charts.js -->
+                    <div id="extSourceNote" class="text-xs font-mono text-slate-500"></div>
                 </div>
 
             </div>

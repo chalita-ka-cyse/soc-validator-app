@@ -78,11 +78,14 @@ function chartDpr() {
 }
 
 // สีของกราฟ (Chart.js) ตามธีมปัจจุบัน: ตัวเลข/ชื่อบนแกน, ข้อความ legend, เส้นกริด, ขอบแบ่งช่องวงกลม
+// แผนที่ประเทศต้นทาง (Dashboard): mapEmpty = ประเทศที่ไม่อยู่ใน Top 10, mapBorder = เส้นแบ่งประเทศ, mapHeat = สี 4 ระดับจากน้อยไปมาก
 function chartTheme() {
     const light = document.documentElement.classList.contains('light');
     return light
-        ? { tick: '#475b7d', label: '#182c4d', grid: 'rgba(90, 108, 136, 0.22)', sliceBorder: '#ffffff', bar: '#7a70ba', barFill: 'rgba(122, 112, 186, 0.9)' }
-        : { tick: '#aab8ce', label: '#e5ebf6', grid: 'rgba(170, 184, 206, 0.14)', sliceBorder: '#172033', bar: '#7a70ba', barFill: 'rgba(122, 112, 186, 0.9)' };
+        ? { tick: '#475b7d', label: '#182c4d', grid: 'rgba(90, 108, 136, 0.22)', sliceBorder: '#ffffff', bar: '#7a70ba', barFill: 'rgba(122, 112, 186, 0.9)',
+            mapEmpty: '#e2e8f0', mapBorder: '#ffffff', mapHeat: ['#fdba8c', '#f97316', '#dc2626', '#991b1b'] }
+        : { tick: '#aab8ce', label: '#e5ebf6', grid: 'rgba(170, 184, 206, 0.14)', sliceBorder: '#172033', bar: '#7a70ba', barFill: 'rgba(122, 112, 186, 0.9)',
+            mapEmpty: '#2a3650', mapBorder: '#172033', mapHeat: ['#7c2d12', '#c2410c', '#f97316', '#ef4444'] };
 }
 
 document.addEventListener('DOMContentLoaded', () => updateThemeButtons(getSavedTheme()));
