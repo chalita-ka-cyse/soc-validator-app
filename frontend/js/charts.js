@@ -670,10 +670,10 @@ function renderExternalSources(items) {
 function dashSetExtNote(st, offMap) {
     const el = document.getElementById('extSourceNote');
     if (!el) return;
-    const parts = [T(`นับเฉพาะ IP สาธารณะในช่อง Source IP (${fmtNum(st.tickets)} Ticket) ระบบยังยืนยันไม่ได้ว่าทุก IP เป็นผู้โจมตีจริง`,
-                     `Counts public IPs in the Source IP field only (${fmtNum(st.tickets)} Tickets); the system cannot confirm every IP is a real attacker`)];
-    if (st.noCountry) parts.push(T(`ไม่ทราบประเทศ ${fmtNum(st.noCountry)} Ticket (ไม่ได้ตรวจ Threat Intel หรือ Ticket เก่า) ไม่นับในประเทศ`,
-                                   `Unknown country: ${fmtNum(st.noCountry)} Tickets (no Threat Intel result or older Tickets), not counted by country`));
+    // ข้อความสั้นสำหรับผู้บริหาร (เจ้าของสั่ง 24 ธ.ค. 2026 เอาประโยคเตือนเชิงเทคนิคออก ข้อจำกัดอยู่ในหัวข้อหมายเหตุของ PDF)
+    const parts = [T(`นับจาก IP ภายนอกที่เป็นต้นทางของเหตุการณ์ (${fmtNum(st.tickets)} Ticket)`,
+                     `Based on external IPs that were the source of events (${fmtNum(st.tickets)} Tickets)`)];
+    if (st.noCountry) parts.push(T(`ระบุประเทศไม่ได้ ${fmtNum(st.noCountry)} Ticket`, `Country unknown: ${fmtNum(st.noCountry)} Tickets`));
     if (offMap.length) parts.push(T(`ไม่แสดงบนแผนที่: ${offMap.join(', ')}`, `Not shown on the map: ${offMap.join(', ')}`));
     el.textContent = parts.join(' · ');
 }

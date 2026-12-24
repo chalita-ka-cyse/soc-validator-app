@@ -529,8 +529,8 @@ function rpBuildInternal(snap) {
         <div class="rp-avoid"><div class="rp-sub">${T('IP ภายนอก (Top External Source IPs)', 'Top External Source IPs')}</div>${rpTable(ipCols, ipRows, T('ไม่มีข้อมูล IP ภายนอก', 'No external IP data'))}</div>
         <div class="rp-avoid"><div class="rp-sub">${T('ประเทศต้นทาง (Top Source Countries)', 'Top Source Countries')}</div>${rpTable(assetCols, assetRows(countries, 'orange'), T('ไม่มีข้อมูลประเทศ', 'No country data'))}</div></div>`
         + (countries.length ? rpFigure(rpCountryBarImage(countries), T('ภาพที่ 4 ประเทศต้นทางของ Source IP ภายนอก (สูงสุด 10 อันดับ) นับเป็นจำนวน Ticket', 'Figure 4 Source countries of external Source IPs (top 10), by Ticket count')) : '')
-        + `<div class="rp-muted">${T(`นับเฉพาะ IP สาธารณะในช่อง Source IP (${fmtNum(d.extTickets || 0)} Ticket)`, `Counts public IPs in the Source IP field only (${fmtNum(d.extTickets || 0)} Tickets)`)}`
-        + (d.extNoCountry ? T(` · ไม่ทราบประเทศ ${fmtNum(d.extNoCountry)} Ticket ไม่นับในประเทศ`, ` · Unknown country: ${fmtNum(d.extNoCountry)} Tickets, not counted by country`) : '') + `</div>`;
+        + `<div class="rp-muted">${T(`นับจาก IP ภายนอกที่เป็นต้นทางของเหตุการณ์ (${fmtNum(d.extTickets || 0)} Ticket)`, `Based on external IPs that were the source of events (${fmtNum(d.extTickets || 0)} Tickets)`)}`
+        + (d.extNoCountry ? T(` · ระบุประเทศไม่ได้ ${fmtNum(d.extNoCountry)} Ticket`, ` · Country unknown: ${fmtNum(d.extNoCountry)} Tickets`) : '') + `</div>`;
 
     // 6. ข้อเสนอแนะ (การ์ดเดียวกับใน Dashboard)
     const { custom: customCards, cards } = snap.cards;
