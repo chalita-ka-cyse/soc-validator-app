@@ -542,7 +542,7 @@
                             class="text-sm font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                             <i class="ic ic-bolt"></i> Automation Time Saved (ROI)
                         </h3>
-                        <p class="text-[11px] text-slate-400 font-mono mt-0.5" data-en="Compared with manual analysis">เทียบกับการวิเคราะห์ Manual</p>
+                        <p class="text-[11px] text-slate-400 font-mono mt-0.5" data-en="Compared with manual analysis, minus human review time">เทียบกับการวิเคราะห์ Manual หักเวลาที่คนตรวจแล้ว</p>
                     </div>
 
                     <!-- Big Display Badge -->
@@ -554,6 +554,10 @@
                         <div id="bigTxtWorkDays" class="text-sm font-mono text-emerald-300/80 mt-1">
                             (0.0 work days)
                         </div>
+                        <span class="inline-block mt-2 px-2 py-0.5 rounded border border-amber-700/60 bg-amber-950/40 text-amber-300 text-xs font-mono"
+                            title="นาทีต่อ Ticket เป็นค่าชั่วคราว ยังไม่ได้จับเวลาจริง ส่วนจำนวน Ticket นับจากข้อมูลจริง"
+                            data-en-title="Minutes per Ticket are provisional, not yet measured. Ticket counts are real."
+                            data-en="Estimate">ค่าประมาณ</span>
                     </div>
 
                     <!-- ต้นทุน AI (OpenRouter) รวมของ Ticket ในช่วงวันที่ที่เลือก เฉพาะ Ticket ที่มีบันทึกต้นทุน -->
@@ -565,9 +569,19 @@
 
                     <!-- Footnote Baseline -->
                     <div
-                        class="w-full pt-2 border-t border-emerald-900/50 flex justify-between items-center text-[11px] font-mono text-slate-400">
-                        <span>Manual Baseline:</span>
-                        <span class="text-emerald-400 font-bold">15 mins / case</span>
+                        class="w-full pt-2 border-t border-emerald-900/50 text-left text-[11px] font-mono text-slate-400">
+                        <div class="flex justify-between items-center gap-2">
+                            <span data-en="Not flagged">ไม่ติดธง</span>
+                            <span id="roiReadLine" class="text-emerald-400 font-bold">—</span>
+                        </div>
+                        <div class="flex justify-between items-center gap-2">
+                            <span data-en="Flagged / Override">เคยติดธง / Override</span>
+                            <span id="roiReviewLine" class="text-emerald-400 font-bold">—</span>
+                        </div>
+                        <div class="flex justify-between items-center gap-2">
+                            <span data-en="No AI analysis">AI ไม่ได้วิเคราะห์</span>
+                            <span id="roiNoneLine" class="text-emerald-400 font-bold">—</span>
+                        </div>
                     </div>
                 </div>
 

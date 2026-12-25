@@ -3500,6 +3500,11 @@ def main():
               and "renderExternalSources([])" in _charts_js and "type: 'choropleth'" in _charts_js
               and "js/world-countries.json" in _charts_js and "rpCountryBarImage(countries)" in _rp_js and "d.extIps" in _rp_js,
               _geo_info)
+        # การ์ด ROI: หักเวลาที่คนใช้ + แยกกลุ่ม Ticket จากข้อมูลจริง (25 ธ.ค. 2026)
+        check("Dashboard: การ์ด ROI ใช้ dashRoiStats (ค่านาทีที่ ROI_MINUTES จุดเดียว) มีป้ายค่าประมาณ + ที่มา 3 กลุ่ม",
+              "const ROI_MINUTES = {" in _charts_js and "dashRoiStats(items)" in _charts_js and "total * 15" not in _charts_js
+              and 'data-en="Estimate">ค่าประมาณ<' in html and "15 mins / case" not in html
+              and all(f'id="{i}"' in html and i in _charts_js for i in ("roiReadLine", "roiReviewLine", "roiNoneLine")))
         import shutil as _sh_geo
         _node_geo = _sh_geo.which("node")
         if _node_geo:
@@ -3525,6 +3530,14 @@ def main():
                   and _geo_res.get("ips", [[None]])[0] == ["8.8.8.8", 2, "USA"]
                   and sorted(i[0] for i in _geo_res.get("ips", [])) == ["1.1.1.1", "2.2.2.2", "8.8.8.8"]
                   and _geo_res.get("countries") == [["USA", 2], ["Australia", 1]], str(_geo_res)[:300])
+            _roi_src = "const ROI_MINUTES = { manual: 15, read: 2, review: 10 };\n" + re.search(r"function dashRoiStats\(.*?\n\}", _charts_js, re.S).group(0)
+            _roi_items = [{"ai_status": "ok", "needs_review": 0, "review_reasons": ""}, {"ai_status": "ok", "needs_review": 1},
+                          {"ai_status": "ok", "needs_review": 0, "review_reasons": "x", "reviewed_at": "2026-12-01"},
+                          {"ai_status": "ok", "override_verdict": "True Positive"}, {"ai_status": "skipped", "needs_review": 1}, {"ai_status": "fallback"}]
+            _r = _sp_geo.run([_node_geo, "-e", _roi_src + "\nconsole.log(JSON.stringify(dashRoiStats(" + json.dumps(_roi_items) + ")));"],
+                             capture_output=True, text=True, encoding="utf-8")
+            check("Dashboard: ROI หักเวลาคน (ไม่ติดธง 13 / เคยติดธงหรือ Override 5 / AI ไม่ได้วิเคราะห์ 0 นาที) ปลดธงแล้วยังนับว่าคนตรวจ",
+                  _r.stdout.strip() == '{"read":1,"review":3,"none":2,"minutes":28}', (_r.stdout + _r.stderr)[:200])
         app_js = open(os.path.join(fe, "js", "app.js"), encoding="utf-8").read()
         loading_pos = app_js.find("loadingState')?.classList.remove('hidden')")
         check("Tab 1: เริ่มวิเคราะห์เคสใหม่แล้วล้าง Verdict เดิม (updateVerdictBadges(null) ใน processValidation)",

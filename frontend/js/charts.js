@@ -9,6 +9,23 @@ let dashReportData = null;   // ตัวเลขของช่วงที่
 let attackMapChartInstance = null;   // แผนที่ประเทศต้นทาง (chartjs-chart-geo)
 let dashWorldGeo = null;             // รูปร่างประเทศจาก js/world-countries.json (โหลดครั้งเดียว)
 
+// นาทีต่อ Ticket ที่ใช้คำนวณการ์ด ROI (ค่าชั่วคราว ยังไม่ได้จับเวลาจริง แก้ที่นี่ที่เดียว)
+// manual = วิเคราะห์เองทั้งหมด / read = อ่านผลที่ไม่ติดธง / review = ตรวจ Ticket ที่ติดธงหรือถูก Override
+const ROI_MINUTES = { manual: 15, read: 2, review: 10 };
+
+// เวลาที่ประหยัดโดยประมาณ หักเวลาที่คนใช้แล้ว จำนวน Ticket แต่ละกลุ่มนับจากข้อมูลจริง
+// AI ไม่ได้วิเคราะห์ (ai_status ไม่ใช่ ok) = ไม่นับว่าประหยัด; ปลดธงแล้วยังนับเป็นกลุ่มที่คนตรวจ (review_reasons ยังเก็บไว้)
+function dashRoiStats(items) {
+    const r = { read: 0, review: 0, none: 0, minutes: 0 };
+    items.forEach(x => {
+        if (x.ai_status !== 'ok') r.none++;
+        else if (x.needs_review || x.reviewed_at || x.review_reasons || x.override_verdict || x.service_impact) r.review++;
+        else r.read++;
+    });
+    r.minutes = r.read * (ROI_MINUTES.manual - ROI_MINUTES.read) + r.review * (ROI_MINUTES.manual - ROI_MINUTES.review);
+    return r;
+}
+
 // โหลด Ticket ทั้งหมดมาคำนวณตัวเลขและวาดกราฟของ Tab Dashboard
 async function loadInternalDashboardData() {
     try {
@@ -57,16 +74,11 @@ async function loadInternalDashboardData() {
         const tpPct = ((tp / total) * 100).toFixed(1);
         const fpPct = ((fp / total) * 100).toFixed(1);
 
-        const totalMinsSaved = total * 15; // 15 นาทีต่อ Ticket
-        const hoursSaved = (totalMinsSaved / 60).toFixed(1);
-        const workDaysSaved = (hoursSaved / 8).toFixed(1); // คิดตามเวลาทำงานปกติวันละ 8 ชม.
-
-        // 🎯 ส่งทั้ง hoursSaved และ workDaysSaved เข้าไป
         // ต้นทุน AI: นับเฉพาะ Ticket ที่มีบันทึก (ai_cost_usd ไม่ใช่ null) Ticket เก่า/นำเข้าจาก Excel ไม่มีข้อมูล
         const aiTracked = items.filter(x => x.ai_cost_usd !== null && x.ai_cost_usd !== undefined);
         const aiCostUsd = aiTracked.reduce((s, x) => s + (Number(x.ai_cost_usd) || 0), 0);
 
-        updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved, aiCostUsd, aiTracked.length);
+        updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, dashRoiStats(items), aiCostUsd, aiTracked.length);
         dashReportData = {
             start: startDateVal || '', end: endDateVal || '', total, tp, fp, tpPct, fpPct,
             sev: { critical: criticalCnt, high: highCnt, medium: mediumCnt, low: lowCnt },
@@ -110,7 +122,7 @@ async function loadInternalDashboardData() {
 }
 
 // ใส่ตัวเลขลงการ์ด KPI (รวม ROI และต้นทุน AI) บน Dashboard
-function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workDaysSaved, aiCostUsd, aiTrackedCnt) {
+function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, roi, aiCostUsd, aiTrackedCnt) {
     if (document.getElementById('kpiTotal')) document.getElementById('kpiTotal').innerText = fmtNum(total);
     if (document.getElementById('kpiTP')) document.getElementById('kpiTP').innerText = fmtNum(tp);
     if (document.getElementById('kpiFP')) document.getElementById('kpiFP').innerText = fmtNum(fp);
@@ -120,8 +132,9 @@ function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workD
     if (document.getElementById('kpiFPPercent')) document.getElementById('kpiFPPercent').innerText = `${fpPct}% (Filtered Noise)`;
 
     // 🎯 อัปเดตกล่องใหญ่ ROI Time Saved
-    const safeHours = hoursSaved || '0.0';
-    const safeDays = workDaysSaved || (hoursSaved ? (hoursSaved / 8).toFixed(1) : '0.0');
+    const roiStats = roi || dashRoiStats([]);
+    const safeHours = fmtNum((roiStats.minutes / 60).toFixed(1));
+    const safeDays = fmtNum((roiStats.minutes / 60 / 8).toFixed(1)); // คิดตามเวลาทำงานปกติวันละ 8 ชม.
 
     if (document.getElementById('bigTxtTimeSaved')) {
         document.getElementById('bigTxtTimeSaved').innerText = `Saved ~${safeHours} hrs`;
@@ -129,6 +142,17 @@ function updateKPICards(total, tp, fp, highRisk, tpPct, fpPct, hoursSaved, workD
     if (document.getElementById('bigTxtWorkDays')) {
         document.getElementById('bigTxtWorkDays').innerText = `(${safeDays} work days saved)`;
     }
+    // ที่มาของตัวเลข: จำนวน Ticket แต่ละกลุ่ม x นาทีที่ประหยัด
+    const roiM = ROI_MINUTES;
+    const roiLines = {
+        roiReadLine: T(`${fmtNum(roiStats.read)} Ticket × (${roiM.manual} − ${roiM.read}) นาที`, `${fmtNum(roiStats.read)} Tickets × (${roiM.manual} − ${roiM.read}) min`),
+        roiReviewLine: T(`${fmtNum(roiStats.review)} Ticket × (${roiM.manual} − ${roiM.review}) นาที`, `${fmtNum(roiStats.review)} Tickets × (${roiM.manual} − ${roiM.review}) min`),
+        roiNoneLine: T(`${fmtNum(roiStats.none)} Ticket × 0 นาที`, `${fmtNum(roiStats.none)} Tickets × 0 min`)
+    };
+    Object.keys(roiLines).forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = roiLines[id];
+    });
     // 💲 ต้นทุน AI (USD) พร้อมบอกว่านับจากกี่ Ticket เพื่อไม่ให้เข้าใจว่าเป็นยอดทั้งหมด
     const aiCost = Number(aiCostUsd) || 0;
     const aiCnt = Number(aiTrackedCnt) || 0;
